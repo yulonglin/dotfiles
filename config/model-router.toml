@@ -326,7 +326,8 @@ aliases = ["deepseek"]
 name = "DeepSeek V4.1 Flash"
 provider = "openrouter"
 slug = "deepseek/deepseek-v4.1-flash"
-context-window = 1000000
+# OpenRouter /models reports 262144 for this slug (verify-providers, 2026-11-29).
+context-window = 262144
 
 [[models]]
 id = "glm-5.3"
