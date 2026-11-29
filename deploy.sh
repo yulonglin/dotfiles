@@ -1435,8 +1435,10 @@ if [[ "$DEPLOY_PUEUE" == "true" ]] && is_linux; then
             done
 
             if (( retries < 10 )); then
-                pueue group add experiments 2>/dev/null
-                pueue group add agents 2>/dev/null
+                # `group add` exits 1 when the group already exists; under
+                # `set -e` that aborted every re-deploy at this step.
+                pueue group add experiments 2>/dev/null || true
+                pueue group add agents 2>/dev/null || true
                 pueue parallel "$EXPERIMENTS_PARALLEL" --group experiments
                 pueue parallel "$AGENTS_PARALLEL" --group agents
                 log_success "Pueue groups: experiments(${EXPERIMENTS_PARALLEL}), agents(${AGENTS_PARALLEL})"
