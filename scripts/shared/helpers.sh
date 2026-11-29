@@ -1433,7 +1433,7 @@ gist_sync_id() {
 
 gist_sync_unset_message() {
     log_warning "GIST_SYNC_ID is not set - skipping gist sync (SSH config, authorized_keys, git identity)"
-    log_info "  Set GIST_SYNC_ID=<id> in config.local.sh or the environment, or store it in BWS: secrets edit GIST_SYNC_ID <id>"
+    log_info "  Set GIST_SYNC_ID=<id> in config.local.sh or the environment, or store it in BWS: secrets set GIST_SYNC_ID <id>"
 }
 
 sync_gist() {

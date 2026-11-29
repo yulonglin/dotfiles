@@ -15,7 +15,7 @@ Codex connects directly to Slack's official `https://mcp.slack.com/mcp` endpoint
 Store the token once through the hidden prompt, then launch Codex normally:
 
 ```bash
-secrets edit SLACK_MCP_USER_TOKEN
+secrets set SLACK_MCP_USER_TOKEN
 codex
 ```
 
