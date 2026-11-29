@@ -72,6 +72,7 @@ ALERT_EVERY = int(os.environ.get("KEY_HEALTH_ALERT_EVERY", str(6 * 3600)))
 # Per request. Worst case is an OpenRouter team key (3 sequential requests) plus
 # the BWS fetch, which must fit the 25 s SessionStart timeout in settings.json.
 TIMEOUT = 5.0
+BWS_TIMEOUT = float(os.environ.get("KEY_HEALTH_BWS_TIMEOUT", "15"))
 
 SWITCH_STATES = {"no_credit", "revoked", "rate_limited", "missing"}
 LOUD_STATES = {"revoked", "missing"}
@@ -113,7 +114,10 @@ def load_dump() -> dict[str, str]:
     if path:
         text = Path(path).read_text()
     else:
-        text = subprocess.run([str(SECRETS_BIN), "bws-dump"], check=True, capture_output=True, text=True).stdout
+        # Bounded: a slow or rate-limited BWS (HTTP 429) otherwise hangs `secrets check`
+        # with no output. 15 s leaves room for the probes inside the 25 s hook budget.
+        text = subprocess.run([str(SECRETS_BIN), "bws-dump"], check=True, capture_output=True,
+                              text=True, timeout=BWS_TIMEOUT).stdout
     out: dict[str, str] = {}
     for line in text.splitlines():
         parts = line.split("\t")
@@ -486,7 +490,15 @@ def main() -> int:
             print(json.dumps({"systemMessage": f"key-health: probe skipped ({type(e).__name__}: {str(e)[:160]})"}))
         return 0
 
-    order, status, choice, dump, reused = run(args.force)
+    try:
+        order, status, choice, dump, reused = run(args.force)
+    except subprocess.TimeoutExpired:
+        print(f"key-health: BWS fetch timed out after {BWS_TIMEOUT:g} s "
+              "(slow network or BWS rate limit; retry in a minute)", file=sys.stderr)
+        return 1
+    except subprocess.CalledProcessError as e:
+        print(f"key-health: BWS fetch failed: {(e.stderr or '').strip()[:300]}", file=sys.stderr)
+        return 1
     if not args.no_gateway and dump:
         msg = sync_gateway(choice, dump)
         if msg:
