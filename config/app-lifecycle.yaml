@@ -64,8 +64,8 @@ apps:
   FineTune:              {manual: close}
   Spark Desktop:         {slow: true}      # ignores keystrokes; poll up to 30 s
   FaceTime:              {manual: quit, auto: skip}   # never touched automatically
-  ScreenZen:             {manual: close}   # Yulong 2026-11-29: menu-bar agent (LSUIElement); close its window, keep it running
-  Cold Turkey Blocker:   {manual: quit}    # Yulong 2026-11-29: quits the GUI; the com.getcoldturkey.blocker.agent LaunchAgent is a separate process
+  ScreenZen:             {manual: close}   # Yulong 2026-11-29: close its window, keep it running (it enforces the focus-mode blocks). A menu-bar agent that System Events lists as background-only, so it is reached only through the agent pass in clear-mac-apps (get_agent_apps)
+  Cold Turkey Blocker:   {manual: close}   # Yulong 2026-11-29: close its window. It cannot be quit: it answers the quit Apple event with -128 (User canceled), and its root LaunchAgent (KeepAlive) would relaunch it anyway
 
 # Window-title substrings that spare a window from the close rung. This is NOT
 # what keeps Focusmate alive, and must not be read as a backstop for it: the

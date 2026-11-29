@@ -180,6 +180,56 @@ get_running_apps() {
     end tell'
 }
 
+# Menu-bar agents (LSUIElement apps such as ScreenZen) are `background only` to
+# System Events even while a window is up, so get_running_apps never sees them
+# and their config entries were dead letters. This pass finds the ones the
+# config NAMES with a gentle action (close, hide, minimise) that have at least
+# one window open, and emits them in get_running_apps' format.
+#
+# Deliberately narrow:
+#   - only named apps: the `quit` default must never reach an agent the config
+#     does not mention - quitting a menu-bar agent turns off what it does.
+#   - only by name, in one query: enumerating every background process and counting its
+#     windows took over two minutes on 2026-11-29 (some agents never answer).
+#   - only with a window: an agent with nothing on screen needs nothing done.
+# A failure here prints a warning and drops the agents for this run, never
+# fails the inventory: the rungs only take things away, so missing an agent
+# costs one closed window, not a wrong action.
+#
+# Usage: get_agent_apps "<name>"...
+get_agent_apps() {
+    local n
+    local -a terms=()
+    for n in "$@"; do
+        # A quote or backslash in a config name would break the script, and the
+        # parser does not forbid them. Skip such a name rather than escape it.
+        [[ "$n" == *[\"\\]* ]] && continue
+        terms+=("name is \"$n\"")
+    done
+    (( ${#terms} > 0 )) || return 0
+    # One `whose` over all names: a query per name cost 1.8 s for nine names
+    # on 2026-11-29, against 0.7 s combined.
+    # The matches are read into plain lists first: `repeat with p in (every
+    # process whose ...)` re-runs the query on every pass, which was slower
+    # and failed with "Invalid index" once the match list changed under it.
+    # A process that exits before its window count is read is skipped.
+    osascript -e "tell application \"System Events\"
+        set ids to unix id of every process whose background only is true and (${(j: or :)terms})
+        set output to \"\"
+        repeat with pid in ids
+            try
+                set p to first process whose unix id is pid
+                if (count windows of p) > 0 then
+                    set procBID to bundle identifier of p
+                    if procBID is missing value then set procBID to \"\"
+                    set output to output & (name of p) & \"|\" & procBID & \"|\" & (pid as text) & linefeed
+                end if
+            end try
+        end repeat
+        return output
+    end tell"
+}
+
 # The AppleScript specifier for one process, used by every System Events call
 # below. A unix id is the only handle that distinguishes two processes sharing a
 # name, which is the normal case for Safari web apps. Falling back to the name
@@ -802,6 +852,17 @@ main() {
         # dialog with an empty body. The --only caller reads the status.
         FAILED_ACTIONS+=("inventory: could not enumerate running applications")
         return 1
+    fi
+    # Menu-bar agents the config names with a gentle action (see get_agent_apps).
+    local -a agent_names=()
+    for key in "${ALC_APP_KEYS[@]}"; do
+        [[ "${ALC_MANUAL[$key]}" == (close|hide|minimise) ]] && agent_names+=("${ALC_NAME[$key]}")
+    done
+    local agents=""
+    if agents=$(get_agent_apps "${agent_names[@]}"); then
+        [[ -n "$agents" ]] && running+=$'\n'"$agents"
+    else
+        echo "clear-mac-apps: could not list menu-bar agents, leaving them alone this run" >&2
     fi
     local -a running_entries=()
     while IFS='|' read -r name bid pid; do

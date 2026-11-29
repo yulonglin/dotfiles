@@ -110,6 +110,11 @@ case "$script" in
         [[ -n "${STUB_QUIT_LOG:-}" ]] && print -r -- "$script" >> "$STUB_QUIT_LOG"
         : ;;
     *"to count windows"*)         print -r -- "${STUB_WINDOW_COUNT:-2}" ;;
+    *"background only is true"*)
+        # get_agent_apps. Logged so a test can read which names were asked about.
+        [[ -n "${STUB_AGENT_LOG:-}" ]] && print -r -- "$script" >> "$STUB_AGENT_LOG"
+        (( ${STUB_AGENT_RC:-0} != 0 )) && exit "${STUB_AGENT_RC}"
+        print -rn -- "${STUB_AGENT_LIST:-}" ;;
     *"background only is false"*) print -rn -- "${STUB_APP_LIST:-}" ;;
     *"Google Chrome"*)
         # Chrome's tabs are read twice in a real run: once to classify it, and
@@ -770,6 +775,38 @@ print -r -- "25. the config file is easy to find"
 check_eq "--config prints the config path" "$("$CMA" --config)" "$ROOT/config/app-lifecycle.yaml"
 check    "--help opens with the config path" "$("$CMA" --help | head -1)" "$ROOT/config/app-lifecycle.yaml"
 check_eq "--edit opens it in \$EDITOR" "$(VISUAL= EDITOR=echo "$CMA" --edit)" "$ROOT/config/app-lifecycle.yaml"
+
+print -r -- "26. menu-bar agents the config names gently are reached, others never"
+# ScreenZen and Cold Turkey are LSUIElement-style agents: System Events lists
+# them as background only, so the main inventory never sees them.
+print -r -- 'defaults:
+  manual: quit
+apps:
+  ScreenZen: {manual: close}
+  NordVPN:   {manual: hide}
+  Ghostty:   {manual: quit}
+  Lettera:   {manual: skip}' > "$ROOT/config/app-lifecycle.yaml"
+export STUB_APP_LIST="Ghostty|com.mitchellh.ghostty|101
+"
+export STUB_AGENT_LIST="ScreenZen|com.scottharvey.screenzenapp.ios|701
+"
+export STUB_AGENT_LOG="$WORK/agent26.log"
+: > "$STUB_AGENT_LOG"
+run --dry-run
+AGENT_Q="$(cat "$STUB_AGENT_LOG")"
+check     "the agent pass asks about ScreenZen"          "$AGENT_Q" 'name is "ScreenZen"'
+check     "and about a hide-listed agent"                "$AGENT_Q" 'name is "NordVPN"'
+check_not "never about a quit-listed app"                "$AGENT_Q" 'name is "Ghostty"'
+check_not "nor a skipped one"                            "$AGENT_Q" 'name is "Lettera"'
+check     "ScreenZen lands in the close bucket"          "$OUT" "Would CLOSE WINDOWS (1):"
+check     "by name"                                      "$OUT" "ScreenZen"
+check     "Ghostty is still quit"                        "$OUT" "Would QUIT (1):"
+export STUB_AGENT_RC=1
+run --dry-run
+check     "a failed agent pass is a warning"             "$ERR" "could not list menu-bar agents"
+check_eq  "not a failure"                                "$RC" "0"
+check     "and the main inventory still runs"            "$OUT" "Would QUIT (1):"
+unset STUB_AGENT_RC STUB_AGENT_LIST STUB_AGENT_LOG
 
 print -r -- "22. every AppleScript the suite sent compiles"
 if command -v osacompile >/dev/null 2>&1; then
