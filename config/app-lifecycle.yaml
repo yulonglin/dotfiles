@@ -44,7 +44,7 @@ defaults:
 apps:
   Ghostty:               {manual: quit, auto: skip}   # Yulong 2026-10-12: quit on the manual Shortcut; confirm-close-surface is off, so live shells and non-tmux sessions die with it. Never touched by the idle job
   Rex Beta:               {manual: quit, auto: skip}   # Yulong 2026-10-12: quit on the manual Shortcut; confirm-close-surface is off, so live shells and non-tmux sessions die with it. Never touched by the idle job
-  Lettera:               {manual: skip}
+  Lettera:               {manual: quit, auto: skip}   # Yulong 2026-11-29: quit on the manual Shortcut. NSDocument app (MarkdownDocument): a Cocoa quit either saves each edited document or holds on a save prompt, so nothing is lost silently. Never touched by the idle job, so that prompt only appears when asked for
   Super Productivity:    {manual: close}
   Things:                {manual: close}
   Things3:               {manual: close}
@@ -64,6 +64,8 @@ apps:
   FineTune:              {manual: close}
   Spark Desktop:         {slow: true}      # ignores keystrokes; poll up to 30 s
   FaceTime:              {manual: quit, auto: skip}   # never touched automatically
+  ScreenZen:             {manual: close}   # Yulong 2026-11-29: menu-bar agent (LSUIElement); close its window, keep it running
+  Cold Turkey Blocker:   {manual: quit}    # Yulong 2026-11-29: quits the GUI; the com.getcoldturkey.blocker.agent LaunchAgent is a separate process
 
 # Window-title substrings that spare a window from the close rung. This is NOT
 # what keeps Focusmate alive, and must not be read as a backstop for it: the
