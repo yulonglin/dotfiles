@@ -1094,10 +1094,10 @@
       "autoCompactWindow": 258400
     },
     "deepseek-v4.1-flash": {
-      "autoCompactWindow": 1000000
+      "autoCompactWindow": 262144
     },
     "deepseek": {
-      "autoCompactWindow": 1000000
+      "autoCompactWindow": 262144
     },
     "glm-5.3": {
       "autoCompactWindow": 262124
@@ -1160,6 +1160,7 @@
   "editorMode": "normal",
   "verbose": false,
   "autoCompactEnabled": true,
+  "switchModelsOnFlag": true,
   "teammateMode": "in-process",
   "remoteControlAtStartup": true,
   "inputNeededNotifEnabled": true,
