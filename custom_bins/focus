@@ -535,8 +535,8 @@ def load_config(path: Path) -> dict:
     if capped is not None and not isinstance(capped, dict):
         problems.append("'capped_modes' must map a mode to its limits")
         capped = None
-    for name, c in (capped or {}).items():
-        cfg["capped_modes"][name] = c = c or {}
+    for name, raw in (capped or {}).items():
+        cfg["capped_modes"][name] = c = raw or {}
         if name not in (cfg.get("modes") or {}):
             problems.append(f"capped_modes names unknown mode {name!r}")
         if not isinstance(c, dict) or set(c) - {"minutes", "day_minutes", "fallback"}:
@@ -670,6 +670,14 @@ def ct_apps(names: list[str]) -> tuple[list[str], list[str]]:
         else:
             missing.append(name)
     return found, missing
+
+
+def apps_not_in(apps: list[str], others: list[str]) -> list[str]:
+    """The app entries in apps that others lacks, ignoring case: macOS bundle ids are
+    case-insensitive and Cold Turkey can store one in another case than the app's
+    Info.plist (ru.keepcoder.telegram vs ru.keepcoder.Telegram)."""
+    have = {o.lower() for o in others}
+    return [a for a in apps if a.lower() not in have]
 
 
 def desired_apps(cfg: dict, mode: str) -> tuple[list[str], list[str]]:
@@ -1098,7 +1106,7 @@ def ask_reason(what: str) -> str:
                 reason = input(f"Why {what}? One line: ").strip()
             except (EOFError, KeyboardInterrupt):
                 print(file=sys.stderr)
-                raise Cancelled(gave_up)
+                raise Cancelled(gave_up) from None
             if reason:
                 return reason
             print(f"focus: {BLANK_REASON}, or Ctrl-C to cancel.", file=sys.stderr)
@@ -1317,7 +1325,7 @@ def cmd_install_agent() -> None:
         "ProgramArguments": tick_args(),
         "StartInterval": 60,
         "RunAtLoad": True,
-        "EnvironmentVariables": {"PATH": ":".join(extra + [path])},
+        "EnvironmentVariables": {"PATH": ":".join([*extra, path])},
         "StandardOutPath": str(Path.home() / "Library/Logs/focus-tick.log"),
         "StandardErrorPath": str(Path.home() / "Library/Logs/focus-tick.log"),
     }
@@ -1852,7 +1860,11 @@ def cmd_tick(cfg: dict) -> None:
         now = dt.datetime.now()
         for step in (default_start, scheduled_start, window_start):
             # each window is its own occurrence, so lunch's failure cannot hide dinner's
-            occ = f"{now:%Y-%m-%d} {in_window(cfg, now)}" if step is window_start else None
+            occ = (
+                f"{now:%Y-%m-%d} {in_window(cfg, now)}"
+                if step is window_start
+                else None
+            )
             with notify_once(step.__name__, occ):
                 step(cfg)
     finally:
@@ -1994,8 +2006,8 @@ def drift(cfg: dict, blocks: dict, mode: str) -> dict:
         "extra_web": [w for w in have_web if w not in want_web],
         "add_exc": [e for e in want_exc if e not in have_exc],
         "extra_exc": [e for e in have_exc if e not in want_exc],
-        "add_apps": [a for a in want_apps if a not in have_apps],
-        "extra_apps": [a for a in have_apps if a not in want_apps],
+        "add_apps": apps_not_in(want_apps, have_apps),
+        "extra_apps": apps_not_in(have_apps, want_apps),
         "missing_apps": missing_apps,
     }
 
@@ -2143,8 +2155,8 @@ def cmd_status(cfg: dict) -> None:
             "extra_web": [w for w in block["web"] if w not in want_web],
             "add_exc": [e for e in want_exc if e not in block["exceptions"]],
             "extra_exc": [e for e in block["exceptions"] if e not in want_exc],
-            "add_apps": [a for a in want_apps if a not in block["apps"]],
-            "extra_apps": [a for a in block["apps"] if a not in want_apps],
+            "add_apps": apps_not_in(want_apps, block["apps"]),
+            "extra_apps": apps_not_in(block["apps"], want_apps),
             "missing_apps": missing,
         }
         issues = {k: v for k, v in issues.items() if v}
@@ -2669,7 +2681,8 @@ def ct_held_bundles(modes: list[str]) -> set[str]:
     now. ScreenZen leaves them out of its 🚫 groups: a pause screen in front of an app
     Cold Turkey will block anyway is only noise (Yulong, 2026-11-20). Read from Cold
     Turkey, not the note, since the CLI cannot add apps and a block can lag the note.
-    Any failure to read gives the empty set, so ScreenZen keeps its entries."""
+    Any failure to read gives the empty set, so ScreenZen keeps its entries. Ids are
+    lowercased: Cold Turkey can store one in another case than the app has."""
     try:
         blocks = read_blocks()
     except (OSError, ValueError, TypeError, sqlite3.Error):
@@ -2678,7 +2691,9 @@ def ct_held_bundles(modes: list[str]) -> set[str]:
     for m in modes:
         b = blocks.get(PREFIX + m) or {}
         if b.get("enabled") == "true":
-            held |= {a.rsplit(":", 1)[-1] for a in b.get("apps") or [] if ":" in a}
+            held |= {
+                a.rsplit(":", 1)[-1].lower() for a in b.get("apps") or [] if ":" in a
+            }
     return held
 
 
@@ -2793,7 +2808,7 @@ def cmd_screenzen(
             # (Open Grind went from org.opengrind to org.opengrind.app), and ScreenZen
             # matches by id, so a stale entry silently stops blocking.
             entry = sz_app(app, old or APP_TEMPLATE) or old
-            if entry and entry["appBundle"] in held:
+            if entry and entry["appBundle"].lower() in held:
                 covered.append(app)  # the running mode's Cold Turkey block has it
                 continue
             (want_apps.append(entry) if entry else missing.append(app))
@@ -2995,7 +3010,7 @@ def pull_plan(cfg: dict, blocks: dict) -> list[dict]:
         entry(
             name,
             [w for w in block["web"] if w not in web],
-            [a for a in block["apps"] if a not in apps],
+            apps_not_in(block["apps"], apps),
             ("blocklists.cold_turkey", name, "block"),
         )
         entry(
@@ -3012,7 +3027,7 @@ def pull_plan(cfg: dict, blocks: dict) -> list[dict]:
         entry(
             TIMER_PREFIX + t,
             [w for w in block["web"] if w not in web],
-            [a for a in block["apps"] if a not in apps],
+            apps_not_in(block["apps"], apps),
             ("timers", t, "block"),
         )
     return plan
@@ -3244,8 +3259,7 @@ def only_defaults(cfg: dict) -> list[str]:
     pool = only_pool(cfg)
     apps = {a.replace(" ", "").lower(): a for a in ungrouped_apps(cfg)}
     keys: list[str] = []
-    for d in cfg["only"].get("default") or []:
-        d = str(d)
+    for d in map(str, cfg["only"].get("default") or []):
         a = apps.get(d.replace(" ", "").lower())
         key = d if d in pool else APP_PICK + a if a else None
         if key and key not in keys:
@@ -3686,7 +3700,7 @@ def type_back(cfg: dict, what: str, chars: int) -> None:
         typed = read_typed("> ")
     except (EOFError, KeyboardInterrupt):
         print(file=sys.stderr)
-        raise Cancelled("focus: cancelled; nothing changed")
+        raise Cancelled("focus: cancelled; nothing changed") from None
     except Pasted:
         print(file=sys.stderr)
         sys.exit("focus: that was pasted, not typed; nothing changed")
@@ -4191,7 +4205,7 @@ def alfred_only(cfg: dict, query: str) -> list[dict]:
                 "subtitle": f"{'default' if default else 'picked'} · ENTER takes it out",
                 "autocomplete": query_of(
                     [p for p in named if p != k],
-                    drops + [k] if k in defaults else drops,
+                    [*drops, k] if k in defaults else drops,
                 ),
                 "valid": False,
             }
