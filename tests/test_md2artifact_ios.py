@@ -1,4 +1,10 @@
-"""Guards the md2artifact comment flow, especially on iOS.
+"""Guards the annotation layer's comment flow on iOS, and md2artifact's build.
+
+Since 2026-11-30 md2artifact pages carry no annotation layer: they use the
+viewer's native comments. The layer lives on for hand-built pages through
+`annotate-html`, so the layer checks below run on an md2artifact page with the
+layer injected by `annotate-html`, and `test_an_md2artifact_page_has_no_layer`
+checks the plain build.
 
 Background: a md2artifact page opened the note box only from a `mouseup` event.
 iOS Safari fires no `mouseup` for a touch selection drag, so the page was not
@@ -40,6 +46,7 @@ from pathlib import Path
 import pytest
 
 MD2REVIEW = Path(__file__).resolve().parent.parent / "custom_bins" / "md2artifact"
+ANNOTATE = MD2REVIEW.parent / "annotate-html"
 
 
 def _interpreter() -> str:
@@ -85,8 +92,40 @@ Text with `inline code` in the middle of the sentence.
 
 
 @pytest.fixture(scope="module")
+def bare_html(tmp_path_factory) -> str:
+    """An md2artifact page as built: no annotation layer."""
+    return _render(SAMPLE, tmp_path_factory.mktemp("md2artifact-bare"))
+
+
+@pytest.fixture(scope="module")
 def page_html(tmp_path_factory) -> str:
-    return _render(SAMPLE, tmp_path_factory.mktemp("md2artifact"))
+    """An md2artifact page with the layer injected, as `annotate-html` does."""
+    tmp = tmp_path_factory.mktemp("md2artifact")
+    _render(SAMPLE, tmp)
+    out = tmp / "sample.html"
+    r = subprocess.run([sys.executable, str(ANNOTATE), str(out)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    return out.read_text(encoding="utf-8")
+
+
+def test_an_md2artifact_page_has_no_layer(bare_html: str) -> None:
+    """Removed 2026-11-30: comments go through the viewer's native composer."""
+    assert "data-annotation-layer" not in bare_html
+    assert "annotation-layer v" not in bare_html
+    for gone in ('id="anPop"', 'id="anCopy"', 'id="anToggle"', "Suggest edit"):
+        assert gone not in bare_html, gone
+    assert 'data-md2a="v1" data-key="review-sample"' in bare_html
+    # What stays: task controls' store, the page row, the comment button and `c`.
+    assert 'id="md2aCopy"' in bare_html and 'class="page-comment"' in bare_html
+    assert 'ev.key !== "c"' in bare_html
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_the_bare_page_javascript_parses(bare_html: str, tmp_path) -> None:
+    js = tmp_path / "bare.js"
+    js.write_text("\n".join(re.findall(r"<script>(.*?)</script>", bare_html, re.S)), encoding="utf-8")
+    r = subprocess.run(["node", "--check", str(js)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
 
 
 @pytest.fixture(scope="module")

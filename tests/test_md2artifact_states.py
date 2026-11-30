@@ -1,20 +1,21 @@
 """Toggle-state checks for md2artifact, driven in a real browser.
 
 A reviewer ticks a checklist item, refreshes, and finds the tick gone — the
-state lived only in the DOM. These assert the three things that fixes:
+state lived only in the DOM. These assert what fixes that:
 
 - a task-list item renders a real control whose state is written to a key of
-  its own, `an-state:<key>:<id>`, prefix-namespaced away from the comment
-  array, and read back on load;
-- Copy all carries the states out in a `## Checklist` section, so the state
-  travels with the notes that explain it;
+  its own, `an-state:<key>:<id>`, and read back on load;
 - `--states a,b,c` replaces the checkbox with a button cycling that set, still
-  persisted and still exported, while a page with no declared set keeps the
-  plain checkbox it had.
+  persisted, while a page with no declared set keeps the plain checkbox;
+- a tick the browser refuses to store is reported on the page and arms the
+  close-tab guard.
 
-The browser fixture is imported from `test_md2artifact_browser` rather than
-copied: its launch fallback (Playwright only finds the exact Chromium build it
-pins) is the part that is easy to get wrong twice.
+The state code moved from the annotation layer into md2artifact's own page
+script on 2026-11-30, when the layer was removed; the Copy-all export that
+used to carry states out went with it. The browser fixture is imported from
+`test_annotation_layer_browser` rather than copied: its launch fallback
+(Playwright only finds the exact Chromium build it pins) is the part that is
+easy to get wrong twice.
 """
 
 from __future__ import annotations
@@ -33,7 +34,7 @@ playwright_api = pytest.importorskip("playwright.sync_api")
 sync_playwright = playwright_api.sync_playwright
 expect = playwright_api.expect
 
-from test_md2artifact_browser import _Server, browser, layer_on_context  # noqa: E402,F401
+from test_annotation_layer_browser import _Server, browser  # noqa: E402,F401
 
 ROOT = Path(__file__).resolve().parent.parent
 MD2REVIEW = ROOT / "custom_bins" / "md2artifact"
@@ -131,7 +132,7 @@ def site(tmp_path_factory):
 
 @pytest.fixture
 def ctx(browser):
-    c = layer_on_context(browser)  # the layer starts off; these tests need it on
+    c = browser.new_context()
     try:
         yield c
     finally:
@@ -143,18 +144,6 @@ def open_page(ctx, site, name: str):
     p.goto(f"{site}/{name}")
     return p
 
-
-def export_text(page) -> str:
-    """Copy all's output, read through the clipboard-blocked fallback box."""
-    page.evaluate(
-        "() => { Object.defineProperty(navigator, 'clipboard',"
-        "  {value: {writeText: () => Promise.reject(new Error('blocked'))},"
-        "   configurable: true});"
-        "  document.execCommand = () => false; }"
-    )
-    page.click("#anCopy")
-    page.wait_for_selector("#anExport", state="visible", timeout=3000)
-    return page.input_value("#anExportText")
 
 
 # --- the default page keeps a plain checkbox ------------------------------
@@ -168,26 +157,6 @@ def test_no_declared_set_renders_a_real_checkbox(ctx, site) -> None:
     assert page.locator("input.anstatebox").nth(1).is_checked()
     assert not page.locator("input.anstatebox").nth(0).is_checked()
 
-
-def test_a_page_with_no_task_list_exports_exactly_what_it_did(ctx, site) -> None:
-    """No controls, no headings: the v1 export shape is unchanged."""
-    page = open_page(ctx, site, "plain.html")
-    assert page.locator("[data-an-state-id]").count() == 0
-    page.evaluate(
-        "() => { const n = document.querySelector('.doc p').firstChild;"
-        "  const r = document.createRange(); r.setStart(n, 2); r.setEnd(n, 30);"
-        "  const s = getSelection(); s.removeAllRanges(); s.addRange(r); }"
-    )
-    page.wait_for_function(
-        "() => getComputedStyle(document.getElementById('anPop')).display === 'block'",
-        timeout=3000,
-    )
-    page.fill("#anTxt", "a plain note")
-    page.press("#anTxt", "Enter")
-    text = export_text(page)
-    assert "## Checklist" not in text
-    assert "## Comments" not in text
-    assert "a plain note" in text
 
 
 # --- state survives a refresh ---------------------------------------------
@@ -240,46 +209,6 @@ def test_a_refused_write_does_not_break_the_page(ctx, site) -> None:
     assert errors == [], errors
 
 
-# --- state is copied out with the comments --------------------------------
-
-
-def test_copy_all_carries_the_checklist(ctx, site) -> None:
-    page = open_page(ctx, site, "box.html")
-    page.locator("input.anstatebox").first.check()
-    text = export_text(page)
-    assert "## Checklist" in text
-    assert "- [x] first thing" in text
-    assert "- [ ] deny" in text
-    # The checklist is the verdict; the notes explain it, so it comes first.
-    assert text.index("## Checklist") < len(text)
-
-
-def test_checklist_and_comments_are_both_labelled(ctx, site) -> None:
-    page = open_page(ctx, site, "box.html")
-    page.evaluate(
-        "() => { const n = document.querySelector('.doc p').firstChild;"
-        "  const r = document.createRange(); r.setStart(n, 4); r.setEnd(n, 40);"
-        "  const s = getSelection(); s.removeAllRanges(); s.addRange(r); }"
-    )
-    page.wait_for_function(
-        "() => getComputedStyle(document.getElementById('anPop')).display === 'block'",
-        timeout=3000,
-    )
-    page.fill("#anTxt", "a note about the opening")
-    page.press("#anTxt", "Enter")
-    text = export_text(page)
-    assert "## Checklist" in text
-    assert "## Comments" in text
-    assert "a note about the opening" in text
-    assert text.index("## Checklist") < text.index("## Comments")
-
-
-def test_copy_all_works_with_a_checklist_and_no_comments(ctx, site) -> None:
-    """The old guard returned early on an empty comment list."""
-    page = open_page(ctx, site, "box.html")
-    assert "- [ ] first thing" in export_text(page)
-
-
 # --- a declared state set --------------------------------------------------
 
 
@@ -305,13 +234,6 @@ def test_declared_set_maps_the_source_markers_to_its_ends(ctx, site) -> None:
     assert labels == ["approve", "deny", "approve"]
     assert page.locator("input.anstatebox").count() == 0
 
-
-def test_declared_set_is_exported_in_the_brackets(ctx, site) -> None:
-    page = open_page(ctx, site, "cycle.html")
-    page.locator(".anstatebtn").first.click()
-    text = export_text(page)
-    assert "- [approve-pending-edits] first thing" in text
-    assert "- [deny] second thing" in text
 
 
 def test_a_state_outside_the_declared_set_is_refused(ctx, site) -> None:
@@ -353,55 +275,6 @@ def test_the_cycling_button_works_from_the_keyboard(ctx, site) -> None:
     expect(btn).to_have_text("approve-pending-edits")
     page.keyboard.press("Space")
     expect(btn).to_have_text("deny")
-
-
-# --- the comment layer is not regressed ------------------------------------
-
-
-def test_selecting_an_item_label_still_opens_the_box_and_it_stays(ctx, site) -> None:
-    page = open_page(ctx, site, "cycle.html")
-    page.evaluate(
-        "() => { const n = document.querySelectorAll('.anstatelabel')[0].firstChild;"
-        "  const r = document.createRange(); r.setStart(n, 0); r.setEnd(n, 11);"
-        "  const s = getSelection(); s.removeAllRanges(); s.addRange(r); }"
-    )
-    page.wait_for_function(
-        "() => getComputedStyle(document.getElementById('anPop')).display === 'block'",
-        timeout=3000,
-    )
-    page.wait_for_timeout(1200)  # absence: must outlast the 250ms debounce
-    assert page.evaluate(
-        "() => getComputedStyle(document.getElementById('anPop')).display === 'block'"
-    ), "note box closed itself on a selection inside an item label"
-
-
-def test_a_quote_never_re_anchors_onto_the_state_word(ctx, site) -> None:
-    """The third item's label is the word `deny`, which is also a state.
-
-    With the button's own text left in the searched text, restoring this
-    comment lands the highlight inside the control — where the next cycle
-    overwrites it — instead of on the reader's own words.
-    """
-    page = open_page(ctx, site, "cycle.html")
-    page.evaluate(
-        "() => { const n = document.querySelectorAll('.anstatelabel')[2].firstChild;"
-        "  const r = document.createRange(); r.setStart(n, 0); r.setEnd(n, 4);"
-        "  const s = getSelection(); s.removeAllRanges(); s.addRange(r); }"
-    )
-    page.wait_for_function(
-        "() => getComputedStyle(document.getElementById('anPop')).display === 'block'",
-        timeout=3000,
-    )
-    page.fill("#anTxt", "why is this one denied")
-    page.press("#anTxt", "Enter")
-    page.reload()
-    expect(page.locator("mark.note")).to_have_count(1)
-    assert page.evaluate(
-        "() => !!document.querySelector('mark.note').closest('.anstatelabel')"
-    ), "the restored highlight is not on the item's own text"
-    assert page.evaluate(
-        "() => !document.querySelector('mark.note').closest('.anstatebtn')"
-    ), "the restored highlight landed inside the state control"
 
 
 # --- one item's state never lands on another ------------------------------
@@ -488,14 +361,12 @@ def test_each_same_named_item_cycles_on_its_own(ctx, site, idx: int) -> None:
     ]
 
 
-# --- a lost tick is reported as loudly as a lost comment --------------------
-# A refused comment write sets the page's unsaved flag, which paints the badge,
-# writes "this browser refused to store them" into the panel and arms the
-# unload guard. The state write used to discard its result and the unload guard
-# counted comments only — so on a page that is all checklist and no notes,
-# which is exactly what a review queue is, a reviewer with blocked or full site
-# data ticked every row, closed the tab, and was never told the verdict did not
-# survive.
+# --- a lost tick is reported --------------------------------------------------
+# A state write used to discard its result, so on a page that is all checklist
+# and no notes -- which is what a review queue is -- a reviewer with blocked or
+# full site data ticked every row, closed the tab, and was never told the
+# verdict did not survive. A refused tick shows the #md2aLost line and arms
+# the close-tab guard.
 
 
 def _guard_armed(page) -> bool:
@@ -518,14 +389,12 @@ def _block_storage(page) -> None:
     )
 
 
-def test_a_refused_state_write_says_so_on_a_page_with_no_comments(ctx, site) -> None:
+def test_a_refused_state_write_says_so(ctx, site) -> None:
     page = open_page(ctx, site, "box.html")
-    assert "refused" not in page.locator("#anCount").inner_text()
+    expect(page.locator("#md2aLost")).to_be_hidden()
     _block_storage(page)
     page.locator("input.anstatebox").first.check()
-    expect(page.locator("#anCount")).to_contain_text("refused")
-    assert "warn" in page.locator("#anCount").get_attribute("class")
-    assert "warn" in page.locator("#anBadge").get_attribute("class")
+    expect(page.locator("#md2aLost")).to_be_visible()
 
 
 def test_a_refused_state_write_arms_the_unload_guard(ctx, site) -> None:
@@ -541,26 +410,8 @@ def test_a_stored_tick_does_not_arm_the_unload_guard(ctx, site) -> None:
     page = open_page(ctx, site, "box.html")
     page.locator("input.anstatebox").first.check()
     assert not _guard_armed(page)
-    assert "refused" not in page.locator("#anCount").inner_text()
+    expect(page.locator("#md2aLost")).to_be_hidden()
 
-
-def test_a_refused_state_write_warns_on_a_page_that_also_has_comments(ctx, site) -> None:
-    """One flag, two writers: a stored comment must not mask a lost tick."""
-    page = open_page(ctx, site, "box.html")
-    page.evaluate(
-        "() => { const n = document.querySelector('.doc p').firstChild;"
-        "  const r = document.createRange(); r.setStart(n, 2); r.setEnd(n, 30);"
-        "  const s = getSelection(); s.removeAllRanges(); s.addRange(r); }"
-    )
-    page.wait_for_function(
-        "() => getComputedStyle(document.getElementById('anPop')).display === 'block'",
-        timeout=3000,
-    )
-    page.fill("#anTxt", "a note that stored fine")
-    page.press("#anTxt", "Enter")
-    _block_storage(page)
-    page.locator("input.anstatebox").first.check()
-    expect(page.locator("#anCount")).to_contain_text("refused to store")
 
 
 # --- an ordered checklist keeps its numbers --------------------------------
@@ -594,7 +445,6 @@ def test_an_ordered_item_persists_like_any_other(ctx, site) -> None:
     page.locator("input.anstatebox").nth(1).check()
     page.reload()
     expect(page.locator("input.anstatebox").nth(1)).to_be_checked()
-    assert "- [x] second step" in export_text(page)
 
 
 # --- a second tab never discards this tab's unstored ticks -------------------
@@ -658,7 +508,7 @@ def test_a_refused_tick_keeps_warning_while_its_neighbours_store(ctx, site) -> N
 
     _refuse_the_first_state_write(a)
     a.locator("input.anstatebox").nth(0).check()
-    expect(a.locator("#anCount")).to_contain_text("refused")
+    expect(a.locator("#md2aLost")).to_be_visible()
     assert _guard_armed(a), "a refused tick left the tab free to close"
 
     b.locator("input.anstatebox").nth(2).check()
@@ -672,7 +522,7 @@ def test_a_refused_tick_keeps_warning_while_its_neighbours_store(ctx, site) -> N
     assert stored.get("second-thing") == " ", "this tab's untick was lost"
     assert stored.get("deny") == "x", "the other tab's tick was overwritten"
     assert stored.get("first-thing") is None, "the refused write is not retried"
-    expect(a.locator("#anCount")).to_contain_text("refused")
+    expect(a.locator("#md2aLost")).to_be_visible()
     assert _guard_armed(a), "the guard stood down over a tick that never stored"
     # On screen the refused tick still shows where the reader put it, which is
     # what the warning is about: it is here and it is nowhere else.
@@ -693,7 +543,7 @@ def test_a_remote_write_never_clears_a_loss_flag_it_did_not_carry(ctx, site) -> 
 
     assert _stored_states(a).get("first-thing") is None
     expect(a.locator("input.anstatebox").nth(0)).to_be_checked()
-    expect(a.locator("#anCount")).to_contain_text("refused")
+    expect(a.locator("#md2aLost")).to_be_visible()
     assert _guard_armed(a), "a remote write stood the guard down over lost work"
 
 
@@ -746,7 +596,7 @@ def test_a_write_that_silently_stores_nothing_still_warns(ctx, site) -> None:
     page.evaluate("() => { Storage.prototype.setItem = function(){}; }")
     page.locator("input.anstatebox").nth(0).check()
 
-    expect(page.locator("#anCount")).to_contain_text("refused")
+    expect(page.locator("#md2aLost")).to_be_visible()
     assert _guard_armed(page), "a write that stored nothing let the tab close quietly"
 
 
@@ -979,7 +829,7 @@ def test_a_refused_tick_is_not_confirmed_by_the_old_document(ctx, site) -> None:
     _block_storage(page)
     page.locator("input.anstatebox").nth(0).check()
 
-    expect(page.locator("#anCount")).to_contain_text("refused")
+    expect(page.locator("#md2aLost")).to_be_visible()
     assert _guard_armed(page), "a refused tick was confirmed by the old document"
 
 
