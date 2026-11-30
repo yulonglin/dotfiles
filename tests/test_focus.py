@@ -1972,6 +1972,20 @@ def test_every_kind_of_difference_has_plain_text(cfg):
     assert kinds <= set(ct.DRIFT_TEXT)
 
 
+def test_an_app_id_in_another_case_is_the_same_app(cfg, monkeypatch):
+    # Cold Turkey stored Telegram as ru.keepcoder.telegram while its Info.plist says
+    # ru.keepcoder.Telegram: drift showed it both missing and extra, and ScreenZen kept a
+    # pause screen in front of an app Cold Turkey already blocked (2026-11-30).
+    monkeypatch.setattr(ct, "desired_apps", lambda c, m: (["app:T.app:ru.k.Telegram"], []))
+    block = mode_block(cfg, "writing", "true")
+    block["apps"] = ["app:T.app:ru.k.telegram"]
+    d = ct.drift(cfg, {"mode: writing": block}, "writing")
+    assert d["add_apps"] == [] and d["extra_apps"] == []
+    monkeypatch.setattr(ct, "read_blocks", lambda: {"mode: writing": block})
+    assert "ru.k.telegram" in ct.ct_held_bundles(["writing"])
+    assert ct.apps_not_in(["a:X"], ["a:x"]) == [] and ct.apps_not_in(["a:X"], []) == ["a:X"]
+
+
 def test_sync_explains_a_site_only_cold_turkey_allows(cfg, monkeypatch, capsys):
     block = mode_block(cfg, "writing", "false")
     block["exceptions"].append("quantifiedmind.org")

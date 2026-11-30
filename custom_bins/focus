@@ -672,6 +672,14 @@ def ct_apps(names: list[str]) -> tuple[list[str], list[str]]:
     return found, missing
 
 
+def apps_not_in(apps: list[str], others: list[str]) -> list[str]:
+    """The app entries in apps that others lacks, ignoring case: macOS bundle ids are
+    case-insensitive and Cold Turkey can store one in another case than the app's
+    Info.plist (ru.keepcoder.telegram vs ru.keepcoder.Telegram)."""
+    have = {o.lower() for o in others}
+    return [a for a in apps if a.lower() not in have]
+
+
 def desired_apps(cfg: dict, mode: str) -> tuple[list[str], list[str]]:
     return ct_apps(group_items(cfg, cfg["modes"][mode].get("block") or [], "apps"))
 
@@ -1994,8 +2002,8 @@ def drift(cfg: dict, blocks: dict, mode: str) -> dict:
         "extra_web": [w for w in have_web if w not in want_web],
         "add_exc": [e for e in want_exc if e not in have_exc],
         "extra_exc": [e for e in have_exc if e not in want_exc],
-        "add_apps": [a for a in want_apps if a not in have_apps],
-        "extra_apps": [a for a in have_apps if a not in want_apps],
+        "add_apps": apps_not_in(want_apps, have_apps),
+        "extra_apps": apps_not_in(have_apps, want_apps),
         "missing_apps": missing_apps,
     }
 
@@ -2143,8 +2151,8 @@ def cmd_status(cfg: dict) -> None:
             "extra_web": [w for w in block["web"] if w not in want_web],
             "add_exc": [e for e in want_exc if e not in block["exceptions"]],
             "extra_exc": [e for e in block["exceptions"] if e not in want_exc],
-            "add_apps": [a for a in want_apps if a not in block["apps"]],
-            "extra_apps": [a for a in block["apps"] if a not in want_apps],
+            "add_apps": apps_not_in(want_apps, block["apps"]),
+            "extra_apps": apps_not_in(block["apps"], want_apps),
             "missing_apps": missing,
         }
         issues = {k: v for k, v in issues.items() if v}
@@ -2669,7 +2677,8 @@ def ct_held_bundles(modes: list[str]) -> set[str]:
     now. ScreenZen leaves them out of its 🚫 groups: a pause screen in front of an app
     Cold Turkey will block anyway is only noise (Yulong, 2026-11-20). Read from Cold
     Turkey, not the note, since the CLI cannot add apps and a block can lag the note.
-    Any failure to read gives the empty set, so ScreenZen keeps its entries."""
+    Any failure to read gives the empty set, so ScreenZen keeps its entries. Ids are
+    lowercased: Cold Turkey can store one in another case than the app has."""
     try:
         blocks = read_blocks()
     except (OSError, ValueError, TypeError, sqlite3.Error):
@@ -2678,7 +2687,9 @@ def ct_held_bundles(modes: list[str]) -> set[str]:
     for m in modes:
         b = blocks.get(PREFIX + m) or {}
         if b.get("enabled") == "true":
-            held |= {a.rsplit(":", 1)[-1] for a in b.get("apps") or [] if ":" in a}
+            held |= {
+                a.rsplit(":", 1)[-1].lower() for a in b.get("apps") or [] if ":" in a
+            }
     return held
 
 
@@ -2793,7 +2804,7 @@ def cmd_screenzen(
             # (Open Grind went from org.opengrind to org.opengrind.app), and ScreenZen
             # matches by id, so a stale entry silently stops blocking.
             entry = sz_app(app, old or APP_TEMPLATE) or old
-            if entry and entry["appBundle"] in held:
+            if entry and entry["appBundle"].lower() in held:
                 covered.append(app)  # the running mode's Cold Turkey block has it
                 continue
             (want_apps.append(entry) if entry else missing.append(app))
@@ -2995,7 +3006,7 @@ def pull_plan(cfg: dict, blocks: dict) -> list[dict]:
         entry(
             name,
             [w for w in block["web"] if w not in web],
-            [a for a in block["apps"] if a not in apps],
+            apps_not_in(block["apps"], apps),
             ("blocklists.cold_turkey", name, "block"),
         )
         entry(
@@ -3012,7 +3023,7 @@ def pull_plan(cfg: dict, blocks: dict) -> list[dict]:
         entry(
             TIMER_PREFIX + t,
             [w for w in block["web"] if w not in web],
-            [a for a in block["apps"] if a not in apps],
+            apps_not_in(block["apps"], apps),
             ("timers", t, "block"),
         )
     return plan
