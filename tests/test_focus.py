@@ -4292,3 +4292,243 @@ def test_the_tick_log_has_a_time_on_every_line(monkeypatch):
         "2026-11-23 12:48:05 ScreenZen: 102 sites",
         "2026-11-23 12:48:05 third",
     ]
+
+
+# --- others: sites held until sorted into a group (2026-11-30) ---
+
+
+def test_others_sites_join_the_modes_they_name(tmp_path):
+    p = tmp_path / "note.md"
+    p.write_text(
+        NOTE.replace(
+            "modes:\n",
+            "others:\n  new.org: [research, writing]\n  r.io: research\nmodes:\n",
+        )
+    )
+    cfg = ct.load_config(p)
+    assert "new.org" in ct.desired_exceptions(cfg, "research")
+    assert "r.io" in ct.desired_exceptions(cfg, "research")
+    assert "new.org" in ct.desired_exceptions(cfg, "writing")
+    assert "r.io" not in ct.desired_exceptions(cfg, "writing")
+    # the hidden groups never show in the only picker
+    assert not any(g.startswith("others-") for g in ct.only_pool(cfg))
+
+
+def test_others_rejects_an_unknown_mode_and_a_kept_group_name(tmp_path):
+    p = tmp_path / "note.md"
+    p.write_text(NOTE.replace("modes:\n", "others:\n  new.org: [reserch]\nmodes:\n"))
+    with pytest.raises(SystemExit, match="unknown mode 'reserch'"):
+        ct.load_config(p)
+    p.write_text(
+        NOTE.replace("  chat:", "  others-writing: {sites: [a.org]}\n  chat:").replace(
+            "modes:\n", "others:\n  new.org: [research]\nmodes:\n"
+        )
+    )
+    with pytest.raises(SystemExit, match="kept for the 'others' section"):
+        ct.load_config(p)
+
+
+def test_add_to_others_creates_the_section_and_merges_modes(tmp_path):
+    p = tmp_path / "note.md"
+    p.write_text(NOTE.replace("  papers:", "  # the papers group\n  papers:"))
+    assert ct.add_to_others(p, ["new.org"], ["research"]) == ["new.org"]
+    assert ct.add_to_others(p, ["new.org"], ["research", "writing"]) == ["new.org"]
+    assert ct.add_to_others(p, ["new.org"], ["writing"]) == []
+    text = p.read_text()
+    assert "# the papers group" in text
+    assert "new.org: [research, writing]" in text
+    assert ct.load_config(p)["others"] == {"new.org": ["research", "writing"]}
+
+
+def test_add_to_others_fills_an_empty_flow_map_in_block_style(tmp_path):
+    p = tmp_path / "note.md"
+    p.write_text(NOTE.replace("modes:\n", "# held sites\nothers: {}\nmodes:\n"))
+    ct.add_to_others(p, ["a.org", "b.org"], ["writing"])
+    text = p.read_text()
+    assert "# held sites\nothers:\n  a.org: [writing]\n  b.org: [writing]\nmodes:" in text
+
+
+def test_parse_add_others_splits_sites_and_modes(cfg):
+    assert ct.parse_add_others(cfg, ["x.com", "research"]) == (["x.com"], ["research"])
+    assert ct.parse_add_others(cfg, ["x.com", "all"]) == (
+        ["x.com"],
+        ["research", "writing"],
+    )
+    with pytest.raises(SystemExit, match="'trvel' is not a site"):
+        ct.parse_add_others(cfg, ["trvel", "x.com"])
+
+
+def test_a_bare_add_off_a_terminal_asks_for_modes(cfg, monkeypatch):
+    monkeypatch.setattr(ct.sys.stdin, "isatty", lambda: False)
+    with pytest.raises(SystemExit, match="name the modes"):
+        ct.pick_modes(cfg, ["x.com"])
+
+
+def test_a_queued_agent_add_to_others_leaves_the_note_unchanged(tmp_path, monkeypatch):
+    p = tmp_path / "note.md"
+    p.write_text(NOTE)
+    before = p.read_text()
+    monkeypatch.setenv("CLAUDECODE", "1")
+    monkeypatch.setattr(ct, "read_blocks", lambda: {})
+    seen = {}
+
+    def loosen(cfg, blocks):
+        seen["exc"] = ct.desired_exceptions(cfg, "writing")
+        return ["writing:new.org"]
+
+    monkeypatch.setattr(ct, "sync_loosen", loosen)
+    monkeypatch.setattr(ct, "cmd_screenzen", lambda cfg, dry_run, gated=True: [])
+    with pytest.raises(SystemExit) as e:
+        ct.cmd_add_others(p, ["new.org"], ["writing"])
+    assert e.value.code == 3
+    assert "new.org" in seen["exc"]  # the gate saw the addition
+    assert p.read_text() == before
+
+
+def test_add_to_others_writes_and_syncs(tmp_path, monkeypatch):
+    p = tmp_path / "note.md"
+    p.write_text(NOTE)
+    ran = []
+    monkeypatch.setattr(ct, "read_blocks", lambda: {})
+    monkeypatch.setattr(ct, "sync_loosen", lambda cfg, blocks: [])
+    monkeypatch.setattr(ct, "cmd_screenzen", lambda cfg, dry_run, gated=True: [])
+    monkeypatch.setattr(
+        ct,
+        "cmd_sync",
+        lambda cfg, gated=True: ran.append(ct.desired_exceptions(cfg, "research")),
+    )
+    ct.cmd_add_others(p, ["new.org"], ["research"])
+    assert "new.org" in ran[0]
+
+
+def test_alfred_offers_modes_then_the_add(cfg):
+    rows = ct.alfred_add_others(cfg, ["add", "x.com"])
+    assert [r["uid"] for r in rows] == [
+        "add-others-research",
+        "add-others-writing",
+        "add-others-all",
+    ]
+    rows = ct.alfred_add_others(cfg, ["add", "x.com", "research", "wr"])
+    assert rows[0]["arg"] == "add x.com research"
+    assert [r["uid"] for r in rows[1:]] == ["add-others-writing"]
+    assert rows[1]["autocomplete"] == "add x.com research writing "
+
+
+OTHERS_NOTE = NOTE.replace("modes:\n", "others:\n  held.org: [writing]\nmodes:\n")
+
+
+@pytest.mark.parametrize(
+    ("argv", "want"),
+    [
+        (["add", "papers", "a.org"], ("group", "papers", ["a.org"])),
+        (["add", "a.org", "research"], ("others", ["a.org"], ["research"])),
+        (["add", "a.org", "b.org", "all"], ("others", ["a.org", "b.org"], ["research", "writing"])),
+    ],
+)
+def test_main_routes_add_by_its_first_word(tmp_path, monkeypatch, argv, want):
+    p = tmp_path / "note.md"
+    p.write_text(OTHERS_NOTE)
+    got = []
+    monkeypatch.setattr(ct, "catch_up", lambda cfg: None)
+    monkeypatch.setattr(
+        ct, "cmd_add", lambda path, g, items, app: got.append(("group", g, items))
+    )
+    monkeypatch.setattr(
+        ct, "cmd_add_others", lambda path, s, m: got.append(("others", s, m))
+    )
+    monkeypatch.setattr(ct.sys, "argv", ["focus", "--config", str(p), *argv])
+    ct.main()
+    assert got == [want]
+
+
+@pytest.mark.parametrize(
+    ("argv", "match"),
+    [
+        (["add"], "usage"),
+        (["add", "Signal", "--app"], "apps go in a group"),
+        (["add", "others-writing", "a.org"], "not a site"),
+        (["add", "papers"], "usage"),
+    ],
+)
+def test_main_refuses_a_bad_add(tmp_path, monkeypatch, argv, match):
+    p = tmp_path / "note.md"
+    p.write_text(OTHERS_NOTE)
+    monkeypatch.setattr(ct, "catch_up", lambda cfg: None)
+    monkeypatch.setattr(ct, "cmd_add", lambda *a: pytest.fail("cmd_add ran"))
+    monkeypatch.setattr(ct, "cmd_add_others", lambda *a: pytest.fail("others ran"))
+    monkeypatch.setattr(ct.sys, "argv", ["focus", "--config", str(p), *argv])
+    with pytest.raises(SystemExit, match=match):
+        ct.main()
+
+
+def test_alfred_add_hides_the_others_groups(tmp_path, capsys):
+    p = tmp_path / "note.md"
+    p.write_text(OTHERS_NOTE)
+    cfg = ct.load_config(p)
+    ct.cmd_alfred(cfg, "add ")
+    uids = [r["uid"] for r in json.loads(capsys.readouterr().out)["items"]]
+    assert "add-papers" in uids and not any("others" in u for u in uids)
+    ct.cmd_alfred(cfg, "add others-writing x.com")
+    rows = json.loads(capsys.readouterr().out)["items"]
+    assert not any(r.get("valid", True) for r in rows)  # nothing runs an add there
+
+
+def test_wildcard_sites_round_trip_as_others_keys(tmp_path):
+    p = tmp_path / "note.md"
+    p.write_text(NOTE)
+    ct.add_to_others(p, ["*.example.org", "github.com/*/x*"], ["research"])
+    cfg = ct.load_config(p)
+    assert "*.example.org" in ct.desired_exceptions(cfg, "research")
+    assert "github.com/*/x*" in ct.desired_exceptions(cfg, "research")
+
+
+def test_mode_first_add_works_on_the_cli_and_in_alfred(cfg, capsys):
+    assert ct.parse_add_others(cfg, ["research", "zotero.org"]) == (
+        ["zotero.org"],
+        ["research"],
+    )
+    ct.cmd_alfred(cfg, "add research zotero.org")
+    rows = json.loads(capsys.readouterr().out)["items"]
+    assert rows[0]["arg"] == "add research zotero.org"
+    assert rows[0]["title"] == "Add zotero.org, allowed in research"
+
+
+def test_others_never_leaks_through_an_aliased_allow_list(tmp_path):
+    p = tmp_path / "note.md"
+    p.write_text(
+        NOTE.replace("always_allow: [base]", "always_allow: &common [base]")
+        .replace("writing: {allow: [papers]}", "writing: {allow: *common}")
+        .replace("modes:\n", "others:\n  held.org: [research]\nmodes:\n")
+    )
+    cfg = ct.load_config(p)
+    assert "held.org" in ct.desired_exceptions(cfg, "research")
+    assert "held.org" not in ct.desired_exceptions(cfg, "writing")
+
+
+def test_a_users_others_named_group_is_refused_before_the_note_changes(tmp_path):
+    p = tmp_path / "note.md"
+    p.write_text(NOTE.replace("  chat:", "  others-writing: {sites: [a.org]}\n  chat:"))
+    before = p.read_text()
+    with pytest.raises(SystemExit, match="rename group"):
+        ct.cmd_add_others(p, ["held.org"], ["research"])
+    assert p.read_text() == before
+
+
+def test_adding_a_mode_keeps_a_comment_inside_the_entry(tmp_path):
+    p = tmp_path / "note.md"
+    p.write_text(
+        NOTE.replace(
+            "modes:\n", "others:\n  held.org:\n    - research  # why research\nmodes:\n"
+        )
+    )
+    assert ct.add_to_others(p, ["held.org"], ["writing"]) == ["held.org"]
+    text = p.read_text()
+    assert "# why research" in text
+    assert ct.load_config(p)["others"]["held.org"] == ["research", "writing"]
+
+
+def test_localhost_counts_as_a_site(cfg):
+    assert ct.parse_add_others(cfg, ["localhost", "research"]) == (
+        ["localhost"],
+        ["research"],
+    )

@@ -15,6 +15,7 @@
     focus export [PATH]       # write a .ctbbl file for Blocks → Import blocks…
     focus screenzen [--dry-run]  # write ScreenZen's groups from the same note
     focus add travel westjet.com  # add to a group in the note, then sync both apps
+    focus add x.com [MODE…]   # no group yet: hold it under 'others', allowed in those modes
     focus pull [--dry-run]    # copy sites and apps added inside Cold Turkey into the note
     focus deep [MINUTES]      # a timer: block its groups on top of any mode, locked
     focus only [GROUP…] [no:NAME…] [MINUTES]  # pick what to allow; the rest gets a pause screen
@@ -210,6 +211,7 @@ APP_DIRS = [
 PREFIX = "mode: "
 TIMER_PREFIX = "timer: "
 ONLY = "only"  # a session: a ScreenZen state, not a Cold Turkey block or a note mode
+OTHERS = "others"  # the note's holding section: sites not yet sorted into a group
 APP_PICK = "app:"  # a picked installed app that is in no group
 NO_PICK = "no:"  # a word that leaves a pick out: 'no:spotify'
 BLOCK_ALL = "*.*"
@@ -438,6 +440,7 @@ def load_config(path: Path) -> dict:
         "default_mode",
         "scheduled_mode",
         "windows",
+        OTHERS,
     }
     if unknown:
         problems.append(f"unknown top-level keys: {sorted(unknown)}")
@@ -569,9 +572,59 @@ def load_config(path: Path) -> dict:
         for n in names:
             if n not in groups:
                 problems.append(f"{where} names unknown group {n!r}")
+    expand_others(cfg, problems)
     if problems:
         sys.exit(f"focus: {path}:\n  " + "\n  ".join(problems))
     return cfg
+
+
+def others_group(mode: str) -> str:
+    return f"{OTHERS}-{mode}"
+
+
+def attach_others(cfg: dict, mode: str, sites: list[str]) -> None:
+    """Put sites in the mode's hidden 'others-<mode>' group, which its allow list names."""
+    g = others_group(mode)
+    old = (cfg["groups"].get(g) or {}).get("sites") or []
+    cfg["groups"][g] = {"sites": [*old, *(s for s in sites if s not in old)]}
+    spec = cfg["modes"][mode] = cfg["modes"][mode] or {}
+    if g not in (spec.get("allow") or []):
+        # a fresh list: a YAML alias may share it with always_allow or another mode
+        spec["allow"] = [*(spec.get("allow") or []), g]
+
+
+def expand_others(cfg: dict, problems: list[str]) -> None:
+    """The note's `others:` maps a site not yet sorted into a group to the modes that
+    allow it ({example.com: [research, admin]}), so adding one needs only the modes;
+    it moves to a proper group later (Yulong, 2026-11-30). Each mode gets a hidden group
+    'others-<mode>' with its sites, appended to its allow list, so everything downstream
+    sees ordinary groups."""
+    others = cfg.get(OTHERS)
+    if not others:
+        return
+    modes = cfg.get("modes") or {}
+    if not isinstance(others, dict):
+        problems.append(f"'{OTHERS}' must map each site to the modes that allow it")
+        return
+    for g in cfg["groups"]:
+        if g in {others_group(m) for m in modes}:
+            problems.append(f"group name {g!r} is kept for the '{OTHERS}' section")
+    for site, ms in others.items():
+        ms = [ms] if isinstance(ms, str) else ms
+        if not (isinstance(ms, list) and ms and all(isinstance(m, str) for m in ms)):
+            problems.append(
+                f"{OTHERS}: {site!r} must list the modes that allow it, e.g. [research]"
+            )
+            continue
+        for m in ms:
+            if m in modes:
+                attach_others(cfg, m, [str(site)])
+            else:
+                problems.append(f"{OTHERS}: {site!r} names unknown mode {m!r}")
+
+
+def is_others_group(cfg: dict, name: str) -> bool:
+    return any(name == others_group(m) for m in cfg.get("modes") or {})
 
 
 def group_items(cfg: dict, names: list[str], kind: str) -> list[str]:
@@ -2323,6 +2376,11 @@ def cmd_status(cfg: dict) -> None:
         )
     for line in weak_locks(cfg, blocks):
         print(f"{paint('weak lock', '33')}: {line} (set it in Cold Turkey)")
+    if held := list(cfg.get(OTHERS) or {}):
+        print(
+            f"{paint('to sort', '33')}: {len(held)} site(s) under '{OTHERS}' in the "
+            f"note wait for a group: {', '.join(map(str, held))}"
+        )
 
 
 def fixed_blocks(cfg: dict) -> list[tuple]:
@@ -3259,16 +3317,131 @@ def cmd_pull(cfg_path: Path, dry_run: bool) -> None:
     )
 
 
+def add_to_others(path: Path, sites: list[str], modes: list[str]) -> list[str]:
+    """Record sites under the note's `others:` with the modes that allow them, merging
+    with modes a site already lists. Returns the sites whose entry changed."""
+    from ruamel.yaml.comments import CommentedMap, CommentedSeq
+
+    def change(doc):
+        others = doc.get(OTHERS)
+        if not others:  # absent, or '{}': start a block-style map
+            others = doc[OTHERS] = CommentedMap()
+        changed = []
+        for s in sites:
+            cur = others.get(s)
+            have = [cur] if isinstance(cur, str) else list(cur or [])
+            more = [m for m in modes if m not in have]
+            if not more:
+                continue
+            if isinstance(cur, list):  # in place, keeping comments and its style
+                cur.extend(more)
+            else:
+                seq = CommentedSeq(have + more)
+                seq.fa.set_flow_style()
+                others[s] = seq
+            changed.append(s)
+        return changed
+
+    return edit_note(path, change) or []
+
+
+def looks_like_site(word: str) -> bool:
+    """A typo'd group or mode name must not land in the note as a site."""
+    return word == "localhost" or any(c in word for c in ".:/*")
+
+
+def pick_modes(cfg: dict, sites: list[str]) -> list[str]:
+    """Tick the modes that should allow the sites; exits when no menu can be drawn."""
+    picker = shutil.which("claude-tools")
+    if not (sys.stdin.isatty() and sys.stderr.isatty() and picker):
+        sys.exit(
+            "focus: name the modes that allow it: focus add SITE MODE [MODE…] "
+            f"(modes: {', '.join(cfg['modes'])}, or all)"
+        )
+    with tempfile.NamedTemporaryFile("w", suffix=".items", delete=False) as f:
+        for m in cfg["modes"]:
+            kind = "blocklist" if is_blocklist(cfg, m) else "allowlist"
+            f.write(f"modes|{m}|{kind} mode|false\n")
+        items = f.name
+    try:
+        r = subprocess.run(
+            [
+                picker,
+                "select",
+                "--title",
+                f"allow {', '.join(sites)} in which modes?",
+                "--items",
+                items,
+            ],
+            stdout=subprocess.PIPE,
+            text=True,
+        )
+    finally:
+        Path(items).unlink(missing_ok=True)
+    picked = [m for m in r.stdout.splitlines() if m in cfg["modes"]]
+    if r.returncode or not picked:
+        sys.exit("focus: no mode picked; nothing changed")
+    return picked
+
+
+def parse_add_others(cfg: dict, words: list[str]) -> tuple[list[str], list[str]]:
+    """'x.com y.org research admin' -> (sites, modes); 'all' means every mode."""
+    modes = [w for w in words if w in cfg["modes"] or w == "all"]
+    sites = [w for w in words if w not in modes]
+    if "all" in modes:
+        modes = list(cfg["modes"])
+    for w in sites:
+        if not looks_like_site(w):
+            sys.exit(
+                f"focus: {w!r} is not a site (no '.'), and the site form takes only "
+                f"modes after it ({', '.join(cfg['modes'])}, all); to add to a group, "
+                "put the group first: focus add GROUP SITE. Groups are "
+                f"{', '.join(g for g in cfg['groups'] if not is_others_group(cfg, g))}"
+            )
+    return sites, modes
+
+
+def cmd_add_others(cfg_path: Path, sites: list[str], modes: list[str]) -> None:
+    """'focus add SITE [MODE…]' with no group: hold the sites under `others:`, allowed in
+    the modes named or ticked, until they are sorted into a group."""
+    base = load_config(cfg_path)
+    modes = modes or pick_modes(base, sites)
+    if not base.get(OTHERS):  # no others yet: any others-<mode> group is the user's own
+        if taken := [g for g in base["groups"] if is_others_group(base, g)]:
+            sys.exit(
+                f"focus: rename group(s) {', '.join(taken)} first: the '{OTHERS}' "
+                "section keeps those names"
+            )
+    cfg = copy.deepcopy(base)
+    for m in modes:
+        attach_others(cfg, m, sites)
+    _apply_add(
+        cfg_path,
+        cfg,
+        lambda: add_to_others(cfg_path, sites, modes),
+        f"{OTHERS} ({', '.join(modes)})",
+        app=False,
+    )
+
+
 def cmd_add(cfg_path: Path, group: str, items: list[str], app: bool) -> None:
     kind = "apps" if app else "sites"
-    # Work out what the add would loosen from an in-memory copy, and pass the gate before
-    # the note is written: otherwise a queued agent add would already sit in the note, and
-    # the next sync run by anyone would apply it without the delay.
     cfg = copy.deepcopy(load_config(cfg_path))
-    if group not in cfg["groups"]:
-        sys.exit(f"focus: no group {group!r}; groups are {', '.join(cfg['groups'])}")
+    names = [g for g in cfg["groups"] if not is_others_group(cfg, g)]
+    if group not in names:
+        sys.exit(f"focus: no group {group!r}; groups are {', '.join(names)}")
     lst = cfg["groups"][group].setdefault(kind, [])
     lst.extend(i for i in items if i not in lst)
+    _apply_add(
+        cfg_path, cfg, lambda: add_to_note(cfg_path, group, items, kind), group, app
+    )
+
+
+def _apply_add(cfg_path: Path, cfg: dict, write, label: str, app: bool) -> None:
+    """Gate on what the in-memory `cfg` (the note plus the addition) would loosen, then
+    write the note and sync. The gate comes first: otherwise a queued agent add would
+    already sit in the note, and the next sync run by anyone would apply it without the
+    delay."""
     # Reconcile both apps even when the note already had the items: a repeat of a queued
     # 'add' must still apply it. One gate covers both apps, keyed by everything both would
     # loosen, so the repeat after the delay runs the whole thing in one go.
@@ -3279,8 +3452,8 @@ def cmd_add(cfg_path: Path, group: str, items: list[str], app: bool) -> None:
     )
     if loosen:
         gate(cfg, "add:" + ",".join(sorted(loosen)), f"allowing {', '.join(loosen)}")
-    added = add_to_note(cfg_path, group, items, kind)
-    print(f"\n{group}: added {', '.join(added) or 'nothing new (already listed)'}")
+    added = write()
+    print(f"\n{label}: added {', '.join(added) or 'nothing new (already listed)'}")
     cfg = load_config(cfg_path)  # re-read: validates the edited note
     if app:
         print("Apps need a manual edit in Cold Turkey; focus status names it.")
@@ -3355,7 +3528,9 @@ def only_pool(cfg: dict) -> list[str]:
         for bl in (cfg.get("blocklists") or {}).get("cold_turkey", {}).values()
         for g in bl.get("block") or []
     }
-    return [g for g in cfg["groups"] if g not in banned]
+    return [
+        g for g in cfg["groups"] if g not in banned and not is_others_group(cfg, g)
+    ]
 
 
 def group_contents(cfg: dict, group: str) -> list[str]:
@@ -4384,6 +4559,44 @@ def alfred_only(cfg: dict, query: str) -> list[dict]:
     return rows + found[:50]
 
 
+def alfred_add_others(cfg: dict, words: list[str]) -> list[dict]:
+    """'add x.com research' rows: one per mode still to tick (autocomplete), and, once a
+    mode is named, a row that runs the add. A trailing partial word narrows the modes."""
+    modes = [*cfg["modes"], "all"]
+    partial = (
+        words[-1]
+        if not looks_like_site(words[-1]) and words[-1] not in modes
+        else ""
+    )
+    done = words[:-1] if partial else words
+    named = [w for w in done[1:] if w in modes]
+    sites = [w for w in done[1:] if w not in named]
+    rows = []
+    if named:
+        rows.append(
+            {
+                "uid": "add-others",
+                "title": f"Add {', '.join(sites)}, allowed in {', '.join(named)}",
+                "subtitle": f"held under '{OTHERS}' until sorted into a group; "
+                "syncs both apps",
+                "arg": " ".join(done),
+            }
+        )
+    rows += [
+        {
+            "uid": f"add-others-{m}",
+            "title": f"allow in {m}",
+            "subtitle": f"{', '.join(sites)} goes under '{OTHERS}'; tick each mode, "
+            "then ENTER the Add row",
+            "autocomplete": " ".join([*done, m]) + " ",
+            "valid": False,
+        }
+        for m in modes
+        if m not in named and m.startswith(partial) and "all" not in named
+    ]
+    return rows
+
+
 def cmd_alfred(cfg: dict, query: str) -> None:
     """Alfred script-filter JSON: modes, 'off', timers and committed blocks, filtered by
     what was typed. 'commit research 25' or just 'research 25' offers a committed block.
@@ -4396,7 +4609,7 @@ def cmd_alfred(cfg: dict, query: str) -> None:
         print(json.dumps({"items": alfred_only(cfg, query)}))
         return
     if words and words[0] == "add":
-        groups = cfg["groups"]
+        groups = {g: v for g, v in cfg["groups"].items() if not is_others_group(cfg, g)}
         if len(words) >= 3 and words[1] in groups:
             g, sites = words[1], words[2:]
             row = {
@@ -4406,6 +4619,14 @@ def cmd_alfred(cfg: dict, query: str) -> None:
                 "arg": " ".join(words),
             }
             print(json.dumps({"items": [row]}))
+            return
+        # 'add zotero.org research' or 'add research zotero.org': a site, no group
+        if (
+            len(words) >= 2
+            and words[1] not in groups
+            and any(looks_like_site(w) for w in words[1:])
+        ):
+            print(json.dumps({"items": alfred_add_others(cfg, words)}))
             return
         prefix = words[1] if len(words) > 1 else ""
         rows = [
@@ -4598,7 +4819,7 @@ def cmd_alfred(cfg: dict, query: str) -> None:
         {
             "uid": "add",
             "title": "add a site to a group…",
-            "subtitle": "then type the group and the site, e.g. add travel jetblue.com",
+            "subtitle": "add travel jetblue.com, or add jetblue.com admin to sort it later",
             "autocomplete": "add ",
             "valid": False,
         }
@@ -4828,7 +5049,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "args",
         nargs="*",
-        help="export: output file; add: GROUP SITE [SITE…]; only: [GROUP…] [MINUTES] | end;"
+        help="export: output file; add: GROUP SITE [SITE…], or SITE [SITE…] [MODE…|all]"
+        " to hold sites under 'others' (asks the modes when none is named); only: [GROUP…] [MINUTES] | end;"
         " a capped mode, or a mode with --commit: [MINUTES]; allow: SITE [SITE…]",
     )
     p.add_argument(
@@ -4949,9 +5171,28 @@ def main() -> None:
         case "pull":
             cmd_pull(a.config, a.dry_run)
         case "add":
-            if len(a.args) < 2:
-                sys.exit("focus: usage: focus add GROUP SITE [SITE…] (--app for apps)")
-            cmd_add(a.config, a.args[0], a.args[1:], a.app)
+            usage = (
+                "focus: usage: focus add GROUP SITE [SITE…] (--app for apps), or "
+                f"focus add SITE [SITE…] [MODE…] to hold sites under '{OTHERS}'"
+            )
+            if (
+                a.args
+                and a.args[0] in cfg["groups"]
+                and not is_others_group(cfg, a.args[0])
+            ):
+                if len(a.args) < 2:
+                    sys.exit(usage)
+                cmd_add(a.config, a.args[0], a.args[1:], a.app)
+            else:
+                if a.app:
+                    sys.exit(
+                        f"focus: apps go in a group, not '{OTHERS}' (a mode blocks apps "
+                        "rather than allowing them): focus add GROUP --app NAME"
+                    )
+                sites, modes = parse_add_others(cfg, a.args)
+                if not sites:
+                    sys.exit(usage)
+                cmd_add_others(a.config, sites, modes)
         case "screenzen":
             cmd_screenzen(cfg, a.dry_run)
         case "alfred":
