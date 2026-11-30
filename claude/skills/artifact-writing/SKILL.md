@@ -33,6 +33,15 @@ Update the existing artifact for the topic in place — same URL, passing `url` 
 
 **Publish a new artifact in the current org — that is the default, not a question to raise** (Yulong, 2026-08-28). Don't stop to ask about `/login` versus forking; build the new artifact and hand over its URL, noting the old link is stale. A new file path is required, since republishing the same file path re-targets the old unreachable URL and fails again — `cp` the built HTML to a new path and publish that with no `url`. Put a supersedes note at the top of the new page: what it supersedes, a link to the superseded URL, and why the URL moved. Update every in-repo link. Keep the old page rather than deleting it — its comment threads are the user's work — but treat it as archived. The one exception is the user explicitly saying they will `/login` to recover the old URL.
 
+**An answer to a comment goes into the page, not only into the thread** (Yulong, 2026-11-30). Yulong does not click through every comment reply, so an answer left only in a thread is effectively unread. When a platform comment asks a question or exposes a confusion:
+
+- fold the answer into the page body where the confusion arose, or into a "Your questions, answered" section near the top for questions that cut across the page;
+- rewrite the confusing passage itself when that is what caused the question;
+- republish at the same URL;
+- then reply in the thread with one line saying where the answer now lives, and resolve the thread.
+
+The thread reply is the pointer; the page is the answer. The same holds for a correction a comment prompts: fix the page, don't only concede in the thread.
+
 **Never republish over a page the user may have annotated without saying so first.** `localStorage` survives a redeploy at the same URL, but the anchors the highlights attach to may not, so treat highlight loss as expected on republish.
 
 ## The annotation layer: comments are the user's work
