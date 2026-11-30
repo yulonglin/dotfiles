@@ -1355,8 +1355,11 @@ def task_list_controls(tokens: list[Token], states: list[str] | None) -> list[To
 #
 # ```diff builds its markup itself and emits the fence body only as escaped
 # text, so it is the same kind of entry as mermaid, not svg.
-CALLOUT_RE = re.compile(r"^\[!(NEW|CORRECTED)\]\s*")
-CALLOUT_LABELS = {"new": "New", "corrected": "Corrected"}
+CALLOUT_RE = re.compile(r"^\[!(NEW|CORRECTED|NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*")
+# NEW and CORRECTED mark updates; the other five are the GitHub / Bear alert types,
+# so the same Markdown renders as a callout in Bear, on GitHub and here.
+CALLOUT_LABELS = {"new": "New", "corrected": "Corrected", "note": "Note", "tip": "Tip",
+                  "important": "Important", "warning": "Warning", "caution": "Caution"}
 NEW_PILL_RE = re.compile(r"^(?:\[[ xX]\]\s+)?\{new\}")
 NEW_PILL_HTML = '<span class="new-pill" data-label="New"></span>'
 
@@ -1547,7 +1550,7 @@ def section_hash(md: MarkdownIt, section: list[Token]) -> str:
 
 
 ID_ATTR_RE = re.compile(r' (?:id|data-an-state-id)="[^"]*"')
-MARKER_RE = re.compile(r'<span class="(?:callout-label|new-pill)" data-label="[^"]*"></span>| class="callout callout-(?:new|corrected)"')
+MARKER_RE = re.compile(r'<span class="(?:callout-label|new-pill)" data-label="[^"]*"></span>| class="callout callout-(?:new|corrected|note|tip|important|warning|caution)"')
 
 
 def _section_tokens(section: list[Token], slug: str, digest: str) -> list[Token]:
@@ -2066,6 +2069,16 @@ blockquote.callout-corrected{{border-left-color:var(--accent);background:var(--m
 .callout-new .callout-label::before{{content:"\\2728\\00a0" attr(data-label)}}
 .callout-new .callout-label{{background:var(--good);color:var(--bg)}}
 .callout-corrected .callout-label{{background:var(--accent);color:var(--bg)}}
+blockquote.callout-note{{border-left-color:var(--head);background:var(--code)}}
+blockquote.callout-tip{{border-left-color:var(--good);background:var(--good-bg)}}
+blockquote.callout-important{{border-left-color:var(--strong);background:var(--code)}}
+blockquote.callout-warning{{border-left-color:var(--accent);background:var(--mark)}}
+blockquote.callout-caution{{border-left-color:var(--bad);background:var(--bad-bg)}}
+.callout-note .callout-label{{background:var(--head);color:var(--bg)}}
+.callout-tip .callout-label{{background:var(--good);color:var(--bg)}}
+.callout-important .callout-label{{background:var(--strong);color:var(--bg)}}
+.callout-warning .callout-label{{background:var(--accent);color:var(--bg)}}
+.callout-caution .callout-label{{background:var(--bad);color:var(--bg)}}
 .new-pill{{display:inline-block;font-size:.66rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;
  padding:.04rem .42rem;border-radius:4px;margin-right:.35rem;vertical-align:.12em;background:var(--good);color:var(--bg)}}
 .new-pill::before{{content:"\\2728\\00a0" attr(data-label)}}
