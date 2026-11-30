@@ -585,12 +585,12 @@ def others_group(mode: str) -> str:
 def attach_others(cfg: dict, mode: str, sites: list[str]) -> None:
     """Put sites in the mode's hidden 'others-<mode>' group, which its allow list names."""
     g = others_group(mode)
-    lst = cfg["groups"].setdefault(g, {}).setdefault("sites", [])
-    lst.extend(s for s in sites if s not in lst)
+    old = (cfg["groups"].get(g) or {}).get("sites") or []
+    cfg["groups"][g] = {"sites": [*old, *(s for s in sites if s not in old)]}
     spec = cfg["modes"][mode] = cfg["modes"][mode] or {}
-    spec["allow"] = spec.get("allow") or []
-    if g not in spec["allow"]:
-        spec["allow"].append(g)
+    if g not in (spec.get("allow") or []):
+        # a fresh list: a YAML alias may share it with always_allow or another mode
+        spec["allow"] = [*(spec.get("allow") or []), g]
 
 
 def expand_others(cfg: dict, problems: list[str]) -> None:
@@ -3197,13 +3197,17 @@ def add_to_others(path: Path, sites: list[str], modes: list[str]) -> list[str]:
         changed = []
         for s in sites:
             cur = others.get(s)
-            cur = [cur] if isinstance(cur, str) else list(cur or [])
-            new = cur + [m for m in modes if m not in cur]
-            if new != cur:
-                seq = CommentedSeq(new)
+            have = [cur] if isinstance(cur, str) else list(cur or [])
+            more = [m for m in modes if m not in have]
+            if not more:
+                continue
+            if isinstance(cur, list):  # in place, keeping comments and its style
+                cur.extend(more)
+            else:
+                seq = CommentedSeq(have + more)
                 seq.fa.set_flow_style()
                 others[s] = seq
-                changed.append(s)
+            changed.append(s)
         return changed
 
     return edit_note(path, change) or []
@@ -3211,7 +3215,7 @@ def add_to_others(path: Path, sites: list[str], modes: list[str]) -> list[str]:
 
 def looks_like_site(word: str) -> bool:
     """A typo'd group or mode name must not land in the note as a site."""
-    return any(c in word for c in ".:/*")
+    return word == "localhost" or any(c in word for c in ".:/*")
 
 
 def pick_modes(cfg: dict, sites: list[str]) -> list[str]:
@@ -3242,7 +3246,7 @@ def pick_modes(cfg: dict, sites: list[str]) -> list[str]:
         )
     finally:
         Path(items).unlink(missing_ok=True)
-    picked = [m for m in r.stdout.split() if m in cfg["modes"]]
+    picked = [m for m in r.stdout.splitlines() if m in cfg["modes"]]
     if r.returncode or not picked:
         sys.exit("focus: no mode picked; nothing changed")
     return picked
@@ -3270,6 +3274,12 @@ def cmd_add_others(cfg_path: Path, sites: list[str], modes: list[str]) -> None:
     the modes named or ticked, until they are sorted into a group."""
     base = load_config(cfg_path)
     modes = modes or pick_modes(base, sites)
+    if not base.get(OTHERS):  # no others yet: any others-<mode> group is the user's own
+        if taken := [g for g in base["groups"] if is_others_group(base, g)]:
+            sys.exit(
+                f"focus: rename group(s) {', '.join(taken)} first: the '{OTHERS}' "
+                "section keeps those names"
+            )
     cfg = copy.deepcopy(base)
     for m in modes:
         attach_others(cfg, m, sites)

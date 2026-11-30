@@ -4390,3 +4390,44 @@ def test_mode_first_add_works_on_the_cli_and_in_alfred(cfg, capsys):
     rows = json.loads(capsys.readouterr().out)["items"]
     assert rows[0]["arg"] == "add research zotero.org"
     assert rows[0]["title"] == "Add zotero.org, allowed in research"
+
+
+def test_others_never_leaks_through_an_aliased_allow_list(tmp_path):
+    p = tmp_path / "note.md"
+    p.write_text(
+        NOTE.replace("always_allow: [base]", "always_allow: &common [base]")
+        .replace("writing: {allow: [papers]}", "writing: {allow: *common}")
+        .replace("modes:\n", "others:\n  held.org: [research]\nmodes:\n")
+    )
+    cfg = ct.load_config(p)
+    assert "held.org" in ct.desired_exceptions(cfg, "research")
+    assert "held.org" not in ct.desired_exceptions(cfg, "writing")
+
+
+def test_a_users_others_named_group_is_refused_before_the_note_changes(tmp_path):
+    p = tmp_path / "note.md"
+    p.write_text(NOTE.replace("  chat:", "  others-writing: {sites: [a.org]}\n  chat:"))
+    before = p.read_text()
+    with pytest.raises(SystemExit, match="rename group"):
+        ct.cmd_add_others(p, ["held.org"], ["research"])
+    assert p.read_text() == before
+
+
+def test_adding_a_mode_keeps_a_comment_inside_the_entry(tmp_path):
+    p = tmp_path / "note.md"
+    p.write_text(
+        NOTE.replace(
+            "modes:\n", "others:\n  held.org:\n    - research  # why research\nmodes:\n"
+        )
+    )
+    assert ct.add_to_others(p, ["held.org"], ["writing"]) == ["held.org"]
+    text = p.read_text()
+    assert "# why research" in text
+    assert ct.load_config(p)["others"]["held.org"] == ["research", "writing"]
+
+
+def test_localhost_counts_as_a_site(cfg):
+    assert ct.parse_add_others(cfg, ["localhost", "research"]) == (
+        ["localhost"],
+        ["research"],
+    )
