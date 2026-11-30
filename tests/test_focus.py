@@ -2108,6 +2108,49 @@ def test_status_and_sync_list_the_open_windows(cfg, monkeypatch, capsys):
     assert "open windows: 12:30-12:55, 18:30-18:55" in capsys.readouterr().out
 
 
+def ct_daily(*spans: str) -> list[dict]:
+    """A Cold Turkey schedule on every day for these 'HH:MM-HH:MM' spans; an end of
+    24:00 is midnight that night, as Cold Turkey stores it."""
+    out = []
+    for day in range(7):
+        for span in spans:
+            (sh, sm), (eh, em) = (map(int, t.split(":")) for t in span.split("-"))
+            end = f"{day + 1},0,0" if (eh, em) == (24, 0) else f"{day},{eh},{em}"
+            out.append({"startTime": f"{day},{sh},{sm}", "endTime": end})
+    return out
+
+
+def test_timing_conflicts_flag_a_block_whose_break_misses_the_window(cfg):
+    cfg = {**cfg, "windows": ["12:30-12:55", "22:00-22:55"]}
+    sched = {"type": "scheduled", "enabled": "true"}
+    blocks = {
+        # off 12:30-13:00 and 22:00-23:30: both run past the window
+        "gr": {**sched, "schedule": ct_daily("00:00-12:30", "13:00-22:00", "23:30-24:00")},
+        # off exactly in the 22:00 window, on through the lunch one: no conflict
+        "avoid": {**sched, "schedule": ct_daily("00:00-22:00", "22:55-24:00")},
+        # off all day around both windows (a night lock): not tied to them
+        "night": {**sched, "schedule": ct_daily("00:55-07:00", "23:15-24:00")},
+        "phone": {"type": "continuous", "enabled": "true", "schedule": []},
+    }
+    msg = "'gr' is off {} in Cold Turkey, but the window is {}: it comes back on at {}"
+    assert ct.timing_conflicts(cfg, blocks) == [
+        msg.format("12:30-13:00", "12:30-12:55", "13:00"),
+        msg.format("22:00-23:30", "22:00-22:55", "23:30"),
+    ]
+
+
+def test_timing_conflicts_flag_overlapping_windows_and_a_mode_starting_in_one(cfg):
+    cfg = {
+        **cfg,
+        "windows": ["12:30-13:00", "12:45-13:15"],
+        "scheduled_mode": {"mode": "messaging", "start": "12:40", "until": "13:30"},
+    }
+    assert ct.timing_conflicts(cfg, {}) == [
+        "windows 12:30-13:00 and 12:45-13:15 overlap",
+        "scheduled_mode messaging starts at 12:40, inside window 12:30-13:00",
+    ]
+
+
 def test_strong_lock_blocks_must_be_a_list_of_names(tmp_path):
     with pytest.raises(SystemExit, match="strong_lock_blocks"):
         ct.load_config(note_with(tmp_path, "strong_lock_blocks: avoid"))

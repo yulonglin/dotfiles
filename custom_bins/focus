@@ -2047,6 +2047,108 @@ def weak_locks(cfg: dict, blocks: dict) -> list[str]:
     return lines
 
 
+WEEK_MIN = 7 * 1440
+# Cold Turkey's schedule days, 0-6. Sunday first is assumed from its US week; a label
+# is shown only when days differ, so a wrong guess mislabels and never hides a conflict.
+CT_DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"]
+
+
+def hhmm(minute: int) -> str:
+    return f"{minute % 1440 // 60:02d}:{minute % 60:02d}"
+
+
+def span_minutes(span: str) -> tuple[int, int]:
+    """'12:30-12:55' as minutes of the day; an end past midnight counts into the next."""
+    a, b = (int(h) * 60 + int(m) for h, m in (t.split(":") for t in span.split("-")))
+    return a, b if b > a else b + 1440
+
+
+def ct_off_gaps(block: dict) -> list[tuple[int, int]]:
+    """The minutes of the week a scheduled Cold Turkey block is off, as merged (start,
+    end) runs; an end past the week's end wraps. Entries look like '3,22,55' (day, hour,
+    minute), and an end of '4,0,0' is midnight that night."""
+
+    def week_min(entry: str) -> int:
+        d, h, m = (int(x) for x in str(entry).split(","))
+        return d * 1440 + h * 60 + m
+
+    on = []
+    for e in block.get("schedule") or []:
+        s, t = week_min(e["startTime"]), week_min(e["endTime"])
+        on.append((s, t) if t > s else (s, t + WEEK_MIN))
+    if not on:
+        return []
+    # Unroll the week onto [0, 2 weeks) so a run across Saturday night is one run.
+    cover = sorted((a % WEEK_MIN, a % WEEK_MIN + (b - a)) for a, b in on)
+    cover += [(a + WEEK_MIN, b + WEEK_MIN) for a, b in cover]
+    gaps, at = [], cover[0][0]
+    for a, b in cover:
+        if a > at:
+            gaps.append((at, a))
+        at = max(at, b)
+    # Keep each off run once, by where it starts within the first week.
+    seen, out = set(), []
+    for a, b in gaps:
+        if a % WEEK_MIN not in seen and a < WEEK_MIN + cover[0][0]:
+            seen.add(a % WEEK_MIN)
+            out.append((a, b))
+    return out
+
+
+def timing_conflicts(cfg: dict, blocks: dict) -> list[str]:
+    """Where the note's open windows and other times do not line up (Yulong,
+    2026-11-30): a scheduled always-on block whose off time touches a window but starts
+    or ends elsewhere, windows that overlap each other, and a default or scheduled mode
+    that would start inside a window. A block on through a window, or off from before
+    it to after it, is not tied to it and is left out, as is off_hours, which overlaps a
+    window by design."""
+    windows = [str(w) for w in cfg.get("windows") or []]
+    lines: list[str] = []
+    for i, w in enumerate(windows):
+        ws, we = span_minutes(w)
+        for other in windows[i + 1 :]:
+            os_, oe = span_minutes(other)
+            if ws < oe and os_ < we:
+                lines.append(f"windows {w} and {other} overlap")
+        for key in ("default_mode", "scheduled_mode"):
+            m = cfg.get(key)
+            if isinstance(m, dict) and m.get("start"):
+                start = span_minutes(f"{m['start']}-{m['start']}")[0]
+                if ws <= start < we:
+                    lines.append(
+                        f"{key} {m.get('mode')} starts at {m['start']}, inside window {w}"
+                    )
+    for name, block in blocks.items():
+        if block.get("type") != "scheduled" or block.get("enabled") != "true":
+            continue
+        gaps = ct_off_gaps(block)
+        found: dict[str, list[str]] = {}
+        for day in range(7):
+            for w in windows:
+                ws, we = (day * 1440 + m for m in span_minutes(w))
+                for a, b in gaps:
+                    for shift in (0, WEEK_MIN):
+                        a2, b2 = a - shift, b - shift
+                        # Tied to the window: an end in common, or the block on for part
+                        # of it. Off well before and after (Frozen Turkey's day) is not.
+                        around = a2 < ws and b2 > we
+                        if a2 < we and ws < b2 and (a2, b2) != (ws, we) and not around:
+                            what = []
+                            if a2 != ws:
+                                what.append(f"turns off at {hhmm(a2)}")
+                            if b2 != we:
+                                what.append(f"comes back on at {hhmm(b2)}")
+                            msg = (
+                                f"{name!r} is off {hhmm(a2)}-{hhmm(b2)} in Cold Turkey, "
+                                f"but the window is {w}: it {' and '.join(what)}"
+                            )
+                            found.setdefault(msg, []).append(CT_DAYS[day])
+        for msg, days in found.items():
+            days = list(dict.fromkeys(days))
+            lines.append(msg if len(days) == 7 else f"{msg} ({', '.join(days)})")
+    return lines
+
+
 def lock_label(block: dict) -> str:
     end = lock_end(block)
     return f"locked until {end:%H:%M}" if end else f"lock {block['lock'].split(',')[0]}"
@@ -2151,6 +2253,8 @@ def cmd_status(cfg: dict) -> None:
         print()
         print(paint("open windows", "1") + paint("  (the mode pauses as a break)", "2"))
         print("\n".join(rows))
+    for line in timing_conflicts(cfg, blocks):
+        print(f"  {paint('timing conflict', '33')}: {line}")
     print()
     for mode in cfg["modes"]:
         d = drift(cfg, blocks, mode)
@@ -2436,6 +2540,9 @@ def cmd_sync(cfg: dict, gated: bool = True) -> None:
             f"{paint('open windows', '1')}: {', '.join(map(str, windows))} "
             + paint("(read live by the launchd tick, nothing to sync)", "2")
         )
+    # Cold Turkey's schedules are edited in the app, so sync can only point at them.
+    for line in timing_conflicts(cfg, read_blocks()):
+        print(f"{paint('timing conflict', '33')}: {line} (fix the schedule by hand)")
     # One command applies the note everywhere: ScreenZen too, for the running mode.
     if sz_on:
         print()
