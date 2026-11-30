@@ -110,7 +110,7 @@ def page_html(tmp_path_factory) -> str:
 
 def test_an_md2artifact_page_has_no_layer(bare_html: str) -> None:
     """Removed 2026-11-30: comments go through the viewer's native composer."""
-    assert "data-annotation-layer" not in bare_html
+    assert "<div data-annotation-layer" not in bare_html
     assert "annotation-layer v" not in bare_html
     for gone in ('id="anPop"', 'id="anCopy"', 'id="anToggle"', "Suggest edit"):
         assert gone not in bare_html, gone

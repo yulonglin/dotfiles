@@ -548,3 +548,30 @@ def test_the_page_has_no_select_to_comment_layer(ctx, site):
     assert page.locator("[data-annotation-layer]").count() == 0
     assert page.locator("#anPop, #anCopy, #anToggle").count() == 0
     expect(page.locator("#md2aCopy")).to_be_visible()
+
+
+def test_copied_html_carries_the_review_script_and_still_folds(ctx, site, tmp_path):
+    """Copy HTML hands over a page that still works, not one missing its scripts.
+
+    The snapshot is taken as the page script starts, so the review script must
+    come before it in the page, or the copy loses folding and seen marks.
+    """
+    base, _ = site
+    page = _open(ctx, base + "index.html")
+    page.evaluate(
+        "() => { window.__copied = null; Object.defineProperty(navigator, 'clipboard',"
+        "  {value: {writeText: t => { window.__copied = t; return Promise.resolve(); }},"
+        "   configurable: true}); }"
+    )
+    page.click("#md2aCopy")
+    page.wait_for_function("() => typeof window.__copied === 'string'")
+    copied = page.evaluate("() => window.__copied")
+    assert copied.count("<script>") == page.evaluate("() => document.scripts.length")
+    out = tmp_path / "copy.html"
+    out.write_text(copied, encoding="utf-8")
+    again = ctx.new_page()
+    again.goto(out.as_uri())
+    toggle = again.locator(".sec-toggle").first
+    expect(toggle).to_have_attribute("aria-expanded", "true")
+    toggle.click()
+    expect(toggle).to_have_attribute("aria-expanded", "false")

@@ -1661,9 +1661,11 @@ def build(
         shell_open=shell_open,
         body=body,
     )
-    # PAGE_ASSETS first: its script snapshots the page for Download/Copy HTML
-    # before any restored tick or fold touches the DOM.
-    return page + PAGE_ASSETS.replace("__KEY__", html.escape(key, quote=True)) + REVIEW_ASSETS
+    # PAGE_ASSETS last: its script snapshots the page for Download/Copy HTML
+    # as it starts, so the snapshot holds every script and style. REVIEW_ASSETS
+    # restores folds only on DOMContentLoaded, after the snapshot; ticks are
+    # restored after it too.
+    return page + REVIEW_ASSETS + PAGE_ASSETS.replace("__KEY__", html.escape(key, quote=True))
 
 
 # What a publish of this page should declare, for the seen marks (db + user),
@@ -1827,6 +1829,11 @@ function applyState(unit, value) {
   b.setAttribute("aria-label", stateLabel(unit) + ": " + value);
   return true;
 }
+function wireStates() {
+// `annotate-html` on this page injects the old layer after this script, and
+// the layer wires the same controls; two owners would advance one button
+// twice per click. The layer then owns them.
+if (document.querySelector("[data-annotation-layer]")) return;
 stateUnits().forEach(function (unit) {
   var id = unit.dataset.anStateId;
   var box = unit.querySelector(".anstatebox"), btn = unit.querySelector(".anstatebtn");
@@ -1849,9 +1856,12 @@ stateUnits().forEach(function (unit) {
   });
 });
 syncStateDom();
+window.addEventListener("storage", onStorage);
+window.addEventListener("beforeunload", onBeforeUnload);
+}
 // A second tab's write is authoritative for the one control it carried. A null
 // key is `localStorage.clear()` in the other tab, which takes every key.
-window.addEventListener("storage", function (e) {
+function onStorage(e) {
   var id = stateIdOf(e.key);
   if (e.key !== null && id === null) return;
   (id === null ? Object.keys(pendingStates) : [id]).forEach(function (k) {
@@ -1859,13 +1869,15 @@ window.addEventListener("storage", function (e) {
   });
   if (id === null) syncStateDom(); else paintStateId(id);
   showLost();
-});
+}
 // A tick the store refused lives only in this tab, so closing it asks first.
-window.addEventListener("beforeunload", function (e) {
+function onBeforeUnload(e) {
   if (!hasPending()) return;
   e.preventDefault();
   e.returnValue = "";
-});
+}
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", wireStates);
+else wireStates();
 
 // ---- this page as HTML -----------------------------------------------------
 function pageFilename() {

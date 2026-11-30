@@ -878,3 +878,38 @@ def test_a_failed_state_read_never_clears_a_loss_flag(ctx, site) -> None:
     )
 
     assert _guard_armed(page), "a read that failed was read as evidence the tick landed"
+
+
+def test_annotate_html_on_a_built_page_leaves_one_owner_per_control(browser, tmp_path) -> None:
+    """With the old layer injected, one click advances a cycling control once.
+
+    Both the page script and the layer used to wire the same button, so one
+    click on `approve` moved it two steps, shown and stored.
+    """
+    src = tmp_path / "s.md"
+    src.write_text(SAMPLE, encoding="utf-8")
+    out = tmp_path / "s.html"
+    r = subprocess.run(
+        [sys.executable, str(MD2REVIEW), str(src), "-o", str(out), "--key", "review-one-owner",
+         "--states", STATE_SET],
+        capture_output=True, text=True,
+    )
+    assert r.returncode == 0, r.stderr
+    r = subprocess.run(
+        [sys.executable, str(ROOT / "custom_bins" / "annotate-html"), str(out), "--key", "review-one-owner"],
+        capture_output=True, text=True,
+    )
+    assert r.returncode == 0, r.stderr
+    c = browser.new_context()
+    try:
+        p = c.new_page()
+        p.goto(out.as_uri())
+        btn = p.locator(".anstatebtn").first
+        expect(btn).to_have_text("approve")
+        btn.click()
+        expect(btn).to_have_text("approve-pending-edits")
+        assert p.evaluate(
+            "() => localStorage.getItem('an-state:review-one-owner:first-thing')"
+        ) == "approve-pending-edits"
+    finally:
+        c.close()

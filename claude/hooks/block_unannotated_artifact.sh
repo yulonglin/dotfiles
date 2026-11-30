@@ -82,9 +82,11 @@ then
 fi
 
 # An md2artifact page is reviewed through the viewer's native comments and
-# carries no select-to-comment layer since 2026-11-30. Its root element
-# `data-md2a="v<N>"` is the marker; `data-key` sits on the same element.
-if grep -qE 'data-md2a="v[0-9]+"' "$FILE"; then
+# carries no select-to-comment layer since 2026-11-30.
+# The marker is md2artifact's real root start tag, class and version and key
+# together, so the words `data-md2a` in prose (escaped there as &lt;div) don't
+# pass.
+if grep -qE '<div class="md2a-page" data-md2a="v[0-9]+" data-key="[^"]*">' "$FILE"; then
     exit 0
 fi
 
