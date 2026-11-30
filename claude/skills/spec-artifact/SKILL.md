@@ -1,6 +1,6 @@
 ---
 name: spec-artifact
-description: Write and publish a spec or plan — the three mandatory sections, what to leave out, per-requirement variables, the editable-commentable publish round-trip, and where plans come from. Also use to apply a review export of comments and suggested edits back to a spec.
+description: Write and publish a spec or plan — the three mandatory sections, what to leave out, per-requirement variables, the commentable publish round-trip, and where plans come from. Also use to apply Yulong's native comments and "replace with:" edits on a published spec back to its source.
 ---
 
 # Writing A Spec
@@ -27,15 +27,17 @@ Implementation plans come from sessions running the superpowers `writing-plans` 
 
 ## Publish it: the page takes edits back, not only objections
 
-A spec exists to be argued with, and a file in a folder cannot be argued with — you cannot select a paragraph and say "no, not this". Since layer v2, the published page takes **suggested edits** as well as comments: select text, propose the replacement in place, and the export carries both. So every spec and reviewable plan runs this loop:
+A spec exists to be argued with, and a file in a folder cannot be argued with — you cannot select a paragraph and say "no, not this". The published page takes the viewer's **native comments**, anchored on selected text, and a comment can carry a suggested edit as well as an objection. So every spec and reviewable plan runs this loop:
 
-1. Write the source under `artifacts/<slug>/`, build with `md2artifact`, **commit source and built HTML together** (`artifacts/README.md` has the layout), publish, record the row per `artifacts-sync`. The closing reply carries the link, not only a path.
-2. Yulong reviews on the page — switching **Highlights** on first, since the layer starts off — with comments and suggested edits, and pastes the Copy-all export back into a session.
-3. The session applies the export to the committed source. Exported quotes are **rendered text**, not Markdown: locate each in the source and adapt the markup by judgment, never mechanically — a sed loop over the export corrupts the file.
-4. Rebuild, update the committed HTML in the same commit, republish at the **same URL**. One spec keeps one link; warn before republishing over a page with unexported annotations.
+1. Write the source under `artifacts/<slug>/`, build with `md2artifact`, **commit source and built HTML together** (`artifacts/README.md` has the layout), publish with the capabilities `md2artifact --capabilities` prints, record the row per `artifacts-sync`. The closing reply carries the link, not only a path.
+2. Yulong reviews on the page with native comments: he selects text (or presses `c`) and writes either an objection or **`replace with: <new wording>`** for a suggested edit. An empty `replace with:` is a deletion.
+3. A session reads the threads through `ArtifactComments` and applies them to the committed source. The anchored quote is **rendered text**, not Markdown: locate it in the source and adapt the markup by judgment, never mechanically — a sed loop over the quotes corrupts the file. Answer each thread as `artifact-writing` § comments says: the answer goes in the page and the chat, the thread gets a one-line pointer, then resolve it.
+4. Rebuild, update the committed HTML in the same commit, republish at the **same URL**, and mark what changed (`[!NEW]`, `{new}`). One spec keeps one link.
+
+The native comment API has no strike-and-replace mode, so `replace with:` is the convention that stands in for it. md2artifact's own select-to-comment layer, with its Suggest-edit mode and Copy-all export, was removed on 2026-11-30; pages built before then still carry it until they are rebuilt, and comments stored in a browser on those pages are lost at the rebuild.
 
 ## Which repo the spec lives in
 
 The spec goes in the repo whose work it is: a spec about a repo's code lives in that repo. A spec about Yulong's own working life — research directions, personal tooling, anything not about a public repo's code — goes in the private `dotfiles-personal` repo, which in practice is where most of them land. The dotfiles repo is public, and a branch in a public repo is public too, so a personal spec never lands on a branch here.
 
-Layer mechanics — what edit mode does, its invariants, what the viewer refuses — are in `artifact-writing`.
+Page mechanics — what md2artifact builds, the comment workflow, what the viewer refuses — are in `artifact-writing`.
