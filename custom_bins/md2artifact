@@ -1357,14 +1357,17 @@ def task_list_controls(tokens: list[Token], states: list[str] | None) -> list[To
 # text, so it is the same kind of entry as mermaid, not svg.
 CALLOUT_RE = re.compile(r"^\[!(NEW|CORRECTED)\]\s*")
 CALLOUT_LABELS = {"new": "New", "corrected": "Corrected"}
+NEW_PILL_RE = re.compile(r"^(?:\[[ xX]\]\s+)?\{new\}")
+NEW_PILL_HTML = '<span class="new-pill" data-label="New"></span>'
 
 
 def callouts(tokens: list) -> list:
     """Turn `> [!NEW] ...` / `> [!CORRECTED] ...` blockquotes into styled callouts.
 
-    Marks what changed since the reader last looked: a tinted box with a solid
-    label. The label is CSS generated content (data-label), never a text node,
-    so the annotation layer's text anchors don't shift when a label changes.
+    The marker is recognised only at the very start of a blockquote's first
+    paragraph, read from the raw source, so an escaped `\\[!NEW]` stays literal.
+    The label is CSS generated content (data-label), never a text node, so the
+    annotation layer's text anchors don't shift.
     """
     for i, tok in enumerate(tokens):
         if tok.type != "blockquote_open" or i + 2 >= len(tokens):
@@ -1372,39 +1375,41 @@ def callouts(tokens: list) -> list:
         if tokens[i + 1].type != "paragraph_open" or tokens[i + 2].type != "inline":
             continue
         inline = tokens[i + 2]
+        m = CALLOUT_RE.match(inline.content)
         kids = inline.children or []
-        if not kids or kids[0].type != "text":
-            continue
-        m = CALLOUT_RE.match(kids[0].content)
-        if not m:
+        if not m or not kids or kids[0].type != "text" or not CALLOUT_RE.match(kids[0].content):
             continue
         kind = m.group(1).lower()
-        kids[0].content = kids[0].content[m.end():]
-        inline.content = CALLOUT_RE.sub("", inline.content, count=1)
+        kids[0].content = CALLOUT_RE.sub("", kids[0].content, count=1)
         tok.attrSet("class", f"callout callout-{kind}")
         kids.insert(0, Token("html_inline", "", 0,
                              content=f'<span class="callout-label" data-label="{CALLOUT_LABELS[kind]}"></span>'))
         inline.children = kids
-    # Inline `{new}` marker: a solid "New" pill for an added item inside a list,
-    # where a whole callout box would break the list.
-    for tok in tokens:
-        if tok.type != "inline" or not tok.children or "{new}" not in tok.content:
+    return tokens
+
+
+def new_pills(tokens: list) -> list:
+    """`{new}` at the start of a list item becomes a solid "New" pill.
+
+    Only a list item's leading `{new}` (after a task box, if any) counts, read
+    from the raw source: elsewhere, and escaped, it stays literal. Runs after
+    task_list_controls, so `- [ ] {new} item` keeps its checkbox.
+    """
+    for j, tok in enumerate(tokens):
+        if tok.type != "inline" or j < 2 or tokens[j - 1].type != "paragraph_open":
             continue
-        out = []
-        for kid in tok.children:
-            if kid.type != "text" or "{new}" not in kid.content:
-                out.append(kid)
+        if tokens[j - 2].type != "list_item_open" or not NEW_PILL_RE.match(tok.content):
+            continue
+        kids = tok.children or []
+        for k, kid in enumerate(kids):
+            if kid.type != "text":
                 continue
-            parts = kid.content.split("{new}")
-            for j, part in enumerate(parts):
-                if j:
-                    out.append(Token("html_inline", "", 0,
-                                     content='<span class="new-pill" data-label="New"></span>'))
-                if part:
-                    t = Token("text", "", 0)
-                    t.content = part
-                    out.append(t)
-        tok.children = out
+            stripped = kid.content.lstrip()
+            if stripped.startswith("{new}"):
+                kid.content = stripped[len("{new}"):].lstrip()
+                kids.insert(k, Token("html_inline", "", 0, content=NEW_PILL_HTML))
+            break
+        tok.children = kids
     return tokens
 
 
@@ -1535,10 +1540,14 @@ def section_hash(md: MarkdownIt, section: list[Token]) -> str:
     """
     rendered = md.renderer.render(section, md.options, {})
     rendered = ID_ATTR_RE.sub("", rendered)
+    # Update markers are transient: adding or removing one must not mark the
+    # section Changed for a reader who already marked it seen.
+    rendered = MARKER_RE.sub("", rendered)
     return hashlib.sha256(rendered.encode("utf-8")).hexdigest()[:12]
 
 
 ID_ATTR_RE = re.compile(r' (?:id|data-an-state-id)="[^"]*"')
+MARKER_RE = re.compile(r'<span class="(?:callout-label|new-pill)" data-label="[^"]*"></span>| class="callout callout-(?:new|corrected)"')
 
 
 def _section_tokens(section: list[Token], slug: str, digest: str) -> list[Token]:
@@ -1598,6 +1607,7 @@ def render(
     # one is parameterised by the document's declared state set.
     tokens = task_list_controls(tokens, states)
     tokens = priority_tags(tokens)
+    tokens = new_pills(tokens)
 
     preamble, sections = split_sections(tokens)
     preamble = gather_lower(preamble)
