@@ -16,6 +16,7 @@
     focus screenzen [--dry-run]  # write ScreenZen's groups from the same note
     focus add travel westjet.com  # add to a group in the note, then sync both apps
     focus add x.com [MODE…]   # no group yet: hold it under 'others', allowed in those modes
+    focus add                 # at a terminal: asks for the sites, then tick the modes
     focus pull [--dry-run]    # copy sites and apps added inside Cold Turkey into the note
     focus deep [MINUTES]      # a timer: block its groups on top of any mode, locked
     focus only [GROUP…] [no:NAME…] [MINUTES]  # pick what to allow; the rest gets a pause screen
@@ -3345,6 +3346,19 @@ def add_to_others(path: Path, sites: list[str], modes: list[str]) -> list[str]:
     return edit_note(path, change) or []
 
 
+def ask_sites() -> list[str]:
+    """Bare 'focus add' at a terminal: the sites to allow, typed on one line (modes
+    may follow them); the mode menu comes next. [] off a terminal or on an empty line."""
+    if not (sys.stdin.isatty() and sys.stderr.isatty()):
+        return []
+    try:
+        line = input("sites to allow (space-separated): ")
+    except (EOFError, KeyboardInterrupt):
+        print()
+        sys.exit("focus: nothing added")
+    return line.split()
+
+
 def looks_like_site(word: str) -> bool:
     """A typo'd group or mode name must not land in the note as a site."""
     return word == "localhost" or any(c in word for c in ".:/*")
@@ -5175,6 +5189,8 @@ def main() -> None:
                 "focus: usage: focus add GROUP SITE [SITE…] (--app for apps), or "
                 f"focus add SITE [SITE…] [MODE…] to hold sites under '{OTHERS}'"
             )
+            if not a.args:  # bare 'focus add' at a terminal: ask for the sites
+                a.args = ask_sites() or sys.exit(usage)
             if (
                 a.args
                 and a.args[0] in cfg["groups"]
