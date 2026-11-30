@@ -36,6 +36,7 @@ Run `focus` with `dangerouslyDisableSandbox: true`: Cold Turkey's CLI writes the
 | "what's running", "is it in sync", "is X locked strongly enough" | `focus status` |
 | "show me the modes", "let me pick a mode" | bare `focus` at a terminal opens a menu (`claude-tools select`) of the modes, timers, `only`, `break`, `off` and `status`, asks minutes where the command takes them, then runs the pick as if typed; off a terminal (an agent, a pipe) it prints the list instead, as `focus list` always does |
 | "add X to travel / admin" | `focus add travel x.com` (edits the note, then runs sync and screenzen); `--app` for an app |
+| "allow X in research, I'll sort it later", a bare `focus add x.com` | `focus add x.com research admin` (or `all`): no group named, so the site goes under the note's `others:` map, `x.com: [research, admin]`, held until someone moves it into a proper group. With no mode named, a terminal gets a tick-the-modes menu; an agent or Alfred must name them. Each mode allows its `others` sites through a hidden `others-<mode>` group; `focus status` prints a yellow `to sort:` line while any wait. Sites only: apps go in a group (Yulong, 2026-11-30) |
 | "I added something inside Cold Turkey" | `focus pull --dry-run`, then `focus pull`: copies sites and apps Cold Turkey has but the note lacks into `from-<block>` groups that the owning mode, timer or blocklist names. Additions only; ScreenZen edits are not pulled, and the next launchd tick overwrites them within a minute |
 | after editing the note by hand | `focus status`, then `focus sync` (applies the note to Cold Turkey and to ScreenZen for the running mode) |
 | new mode blocks needed | `focus export`, then Yulong imports `~/Downloads/focus-blocks.ctbbl` (Blocks → menu → Import blocks from another installation…) |
@@ -103,6 +104,7 @@ When Claude runs it, `focus` delays anything that loosens blocking: stopping a m
 ## Changing the lists
 
 - **"Allow X in research":** put X in the group that fits it (or a new group the mode names), never straight into a mode. Say which other modes get it through that group.
+- **"Sort the others":** move each site under `others:` into the group that fits its modes (an existing one, or a new group the modes name), then delete its `others` entry; check that the target group's modes match the ones the entry listed and say where they differ.
 - **"Block X":** add it to an always-blocked group, or remove it from the allow group that lets it through.
 - **"Why is X blocked":** check, in order, whether the running mode allows a group containing X, whether a Cold Turkey always-on block bans X (`focus status` prints `conflict:` lines; an exception never overrides another block), and whether a ScreenZen 🚫 group lists it.
 - **"🚫 avoid using" sites open only in that block's break times:** never put one in a mode's allow list or under `overlaps:`; a `conflict:` naming that block means the allow entry comes out (Yulong, 2026-11-27, when `community.bear.app` left admin).
