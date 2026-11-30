@@ -45,9 +45,11 @@ The thread reply is the pointer; the page and the chat carry the answer. The sam
 
 **Every republish marks what changed, so a returning reader doesn't reread the whole page** (Yulong, 2026-11-30):
 
-- Put a **"What's new in version N (date, time)"** callout (a `>` blockquote) at the top, under the intro. It lists what was added, what was corrected (old claim and new claim), and what is unchanged. Name the sections, so the reader can jump straight to them.
-- Tag each added or rewritten passage inline with **🆕**, e.g. "(🆕 your comment, 30 Nov)" or a 🆕 on a heading that is new.
-- At the next round, move the old "What's new" into a short changelog at the bottom and drop its 🆕 tags. Only the latest round stays tagged, so the tags never pile up.
+- Put a **`> [!NEW] **What's new in version N (date, time)**`** callout at the top, under the intro. It renders as a green box with a "✨ NEW" label. It lists what was added and what is unchanged, and names the sections so the reader can jump straight to them.
+- Put each correction of an earlier claim in a **`> [!CORRECTED]`** callout (amber box, "CORRECTED" label), giving the old claim and the new one.
+- Mark each added bullet inside an existing list with **`{new}`** at its start. It renders as a solid "✨ NEW" pill. Don't put `{new}` in a heading, since it would enter the anchor slug.
+- An emoji tag such as 🆕 alone is too faint in long text (Yulong, 2026-11-30); use the boxes and pills above.
+- At the next round, move the old "What's new" into a changelog at the bottom and drop its `{new}` pills. Only the latest round stays marked, so the marks never pile up.
 - **Always publish a reviewable page with the capabilities `md2artifact --capabilities` prints.** Then each H2 section shows a New / Changed / Seen badge per reader, and the reader clicks a section once read, so updates fade for them without waiting for the next round. Without those capabilities the badges never appear. The callout and the 🆕 tags are the signal everyone sees; the seen marks are each reader's own progress through them.
 
 **Never republish over a page the user may have annotated without saying so first.** `localStorage` survives a redeploy at the same URL, but the anchors the highlights attach to may not, so treat highlight loss as expected on republish.
