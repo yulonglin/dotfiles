@@ -2092,6 +2092,22 @@ def test_no_strong_lock_key_means_no_warning(cfg):
     assert ct.weak_locks(cfg, {"avoid": {"lock": "none"}}) == []
 
 
+def test_status_and_sync_list_the_open_windows(cfg, monkeypatch, capsys):
+    cfg = {**cfg, "windows": ["12:30-12:55", "18:30-18:55"]}
+    blocks = {
+        "mode: research": mode_block(cfg, "research", "false"),
+        "mode: writing": mode_block(cfg, "writing", "false"),
+    }
+    fake_cold_turkey(monkeypatch, blocks)
+    monkeypatch.setattr(ct, "in_window", lambda cfg, now=None: "12:30-12:55")
+    ct.cmd_status(cfg)
+    out = capsys.readouterr().out.splitlines()
+    i = out.index("open windows  (the mode pauses as a break)")
+    assert out[i + 1 : i + 3] == ["  open now  12:30-12:55", "  closed    18:30-18:55"]
+    ct.cmd_sync(cfg)
+    assert "open windows: 12:30-12:55, 18:30-18:55" in capsys.readouterr().out
+
+
 def test_strong_lock_blocks_must_be_a_list_of_names(tmp_path):
     with pytest.raises(SystemExit, match="strong_lock_blocks"):
         ct.load_config(note_with(tmp_path, "strong_lock_blocks: avoid"))
