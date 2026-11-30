@@ -38,9 +38,10 @@ Update the existing artifact for the topic in place — same URL, passing `url` 
 - fold the answer into the page body where the confusion arose, or into a "Your questions, answered" section near the top for questions that cut across the page;
 - rewrite the confusing passage itself when that is what caused the question;
 - republish at the same URL;
-- then reply in the thread with one line saying where the answer now lives, and resolve the thread.
+- then reply in the thread with one line saying where the answer now lives, and resolve the thread;
+- and give the same answer inline in the conversation (Claude Code or claude.ai chat), so it reaches Yulong without opening the page.
 
-The thread reply is the pointer; the page is the answer. The same holds for a correction a comment prompts: fix the page, don't only concede in the thread.
+The thread reply is the pointer; the page and the chat carry the answer. The same holds for a correction a comment prompts: fix the page, don't only concede in the thread.
 
 **Never republish over a page the user may have annotated without saying so first.** `localStorage` survives a redeploy at the same URL, but the anchors the highlights attach to may not, so treat highlight loss as expected on republish.
 
