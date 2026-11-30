@@ -2125,7 +2125,10 @@ def test_timing_conflicts_flag_a_block_whose_break_misses_the_window(cfg):
     sched = {"type": "scheduled", "enabled": "true"}
     blocks = {
         # off 12:30-13:00 and 22:00-23:30: both run past the window
-        "gr": {**sched, "schedule": ct_daily("00:00-12:30", "13:00-22:00", "23:30-24:00")},
+        "gr": {
+            **sched,
+            "schedule": ct_daily("00:00-12:30", "13:00-22:00", "23:30-24:00"),
+        },
         # off exactly in the 22:00 window, on through the lunch one: no conflict
         "avoid": {**sched, "schedule": ct_daily("00:00-22:00", "22:55-24:00")},
         # off all day around both windows (a night lock): not tied to them
@@ -2149,6 +2152,61 @@ def test_timing_conflicts_flag_overlapping_windows_and_a_mode_starting_in_one(cf
         "windows 12:30-13:00 and 12:45-13:15 overlap",
         "scheduled_mode messaging starts at 12:40, inside window 12:30-13:00",
     ]
+
+
+# Regressions found by GPT-6.2 Astra's review of the first version (2026-11-30).
+SCHED = {"type": "scheduled", "enabled": "true"}
+
+
+def test_a_window_past_midnight_is_checked_on_all_seven_nights(cfg):
+    cfg = {**cfg, "windows": ["23:55-00:30"]}
+    blocks = {"b": {**SCHED, "schedule": ct_daily("00:00-00:10", "00:20-24:00")}}
+    assert ct.timing_conflicts(cfg, blocks) == [
+        "'b' is off 00:10-00:20 in Cold Turkey, but the window is 23:55-00:30: "
+        + "it turns off at 00:10 and comes back on at 00:20"
+    ]
+
+
+def test_an_on_run_across_saturday_night_invents_no_off_time(cfg):
+    cfg = {**cfg, "windows": ["00:10-00:25"]}
+    # Saturday 23:00 to Sunday 00:30 on, Sunday 00:00-00:10 on, nothing else
+    sched = [
+        {"startTime": "6,23,0", "endTime": "0,0,30"},
+        {"startTime": "0,0,0", "endTime": "0,0,10"},
+    ]
+    # Sunday's window sits inside the on run; every other day is off around it.
+    assert ct.timing_conflicts(cfg, {"b": {**SCHED, "schedule": sched}}) == []
+
+
+def test_overlap_and_mode_start_after_midnight_are_flagged(cfg):
+    cfg = {
+        **cfg,
+        "windows": ["23:55-00:30", "00:10-00:20"],
+        "scheduled_mode": {"mode": "messaging", "start": "00:05", "until": "00:40"},
+    }
+    assert ct.timing_conflicts(cfg, {}) == [
+        "windows 23:55-00:30 and 00:10-00:20 overlap",
+        "scheduled_mode messaging starts at 00:05, inside window 23:55-00:30",
+    ]
+
+
+def test_a_malformed_schedule_entry_is_reported_not_raised(cfg):
+    found = ct.timing_conflicts(cfg, {"b": {**SCHED, "schedule": [{}]}})
+    assert found == [
+        "'b': schedule entry {} does not parse, so its timing was not checked"
+    ]
+
+
+def test_the_default_modes_implicit_start_is_checked(cfg):
+    cfg = {**cfg, "windows": ["08:55-09:05"], "default_mode": {"mode": "research"}}
+    assert ct.timing_conflicts(cfg, {}) == [
+        "default_mode research starts at 09:00, inside window 08:55-09:05"
+    ]
+
+
+def test_an_empty_window_overlaps_nothing(cfg):
+    cfg = {**cfg, "windows": ["12:00-12:00", "13:00-13:10"]}
+    assert ct.timing_conflicts(cfg, {}) == []
 
 
 def test_strong_lock_blocks_must_be_a_list_of_names(tmp_path):
