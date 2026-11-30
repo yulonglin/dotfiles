@@ -2010,6 +2010,31 @@ pre.diff>code{display:inline-block;min-width:100%;padding:.35rem 0}
           .catch(function (e) { if (e && e.code === "unavailable") cbtn.hidden = true; });
       });
     });
+
+    // -- Keyboard shortcut: "c" opens the viewer's native comment composer --
+    // On the selected text if there is a selection inside the page, else on the
+    // nearest section heading above the viewport's top third. Never while the
+    // reader is typing (inputs, textareas, the annotation layer's box).
+    capability("comments").then(function (comments) {
+      if (!comments || typeof comments.openComposer !== "function") return;
+      document.addEventListener("keydown", function (ev) {
+        if (ev.key !== "c" || ev.metaKey || ev.ctrlKey || ev.altKey || ev.repeat) return;
+        var t = ev.target;
+        if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+        var doc = document.querySelector(".doc") || document.body;
+        var sel = window.getSelection && window.getSelection();
+        var target;
+        if (sel && sel.rangeCount && !sel.isCollapsed && doc.contains(sel.getRangeAt(0).commonAncestorContainer)) {
+          target = { range: sel.getRangeAt(0) };
+        } else {
+          var heads = doc.querySelectorAll("h1, h2, h3"), pick = heads[0], line = window.innerHeight / 3;
+          for (var i = 0; i < heads.length; i++) { if (heads[i].getBoundingClientRect().top <= line) pick = heads[i]; }
+          target = { element: pick || doc };
+        }
+        ev.preventDefault();
+        Promise.resolve().then(function () { return comments.openComposer(target); }).catch(function () {});
+      });
+    });
   }
   // After DOMContentLoaded, so the layer's page snapshot (taken as its script
   // starts) is the clean page rather than this reader's folded state.
