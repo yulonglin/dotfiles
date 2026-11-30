@@ -2097,6 +2097,20 @@ def status_headline(cfg: dict, blocks: dict) -> str:
     return f"now: {now}"
 
 
+def window_rows(cfg: dict, now: dt.datetime | None = None) -> list[str]:
+    """One row per open window in the note, the one now open marked. Shown by both
+    status and sync, so a hand edit to 'windows' is visible where the rest of the note
+    is checked (Yulong, 2026-11-30). The launchd tick reads them live: nothing to sync."""
+    current = in_window(cfg, now)
+    rows = []
+    for span in cfg.get("windows") or []:
+        if str(span) == current:
+            rows.append(f"  {paint('open now', '1;32')}  {span}")
+        else:
+            rows.append(f"  {paint('closed'.ljust(8), '2')}  {span}")
+    return rows
+
+
 def cmd_status(cfg: dict) -> None:
     blocks = read_blocks()
     print(status_headline(cfg, blocks))
@@ -2133,6 +2147,10 @@ def cmd_status(cfg: dict) -> None:
             lock = f", {lock_label(block)}" if is_locked(block) else ""
             detail = paint(f"({block.get('type')}{lock})", "2")
             print(f"  {state}  {name}  {detail}")
+    if rows := window_rows(cfg):
+        print()
+        print(paint("open windows", "1") + paint("  (the mode pauses as a break)", "2"))
+        print("\n".join(rows))
     print()
     for mode in cfg["modes"]:
         d = drift(cfg, blocks, mode)
@@ -2412,6 +2430,12 @@ def cmd_sync(cfg: dict, gated: bool = True) -> None:
         )
     for line in held:
         print(paint(line, "33"))
+    if windows := cfg.get("windows"):
+        # Nothing to send: the launchd tick reads them from the note each minute.
+        print(
+            f"{paint('open windows', '1')}: {', '.join(map(str, windows))} "
+            + paint("(read live by the launchd tick, nothing to sync)", "2")
+        )
     # One command applies the note everywhere: ScreenZen too, for the running mode.
     if sz_on:
         print()
