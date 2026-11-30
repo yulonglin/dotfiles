@@ -52,6 +52,10 @@ test_case "publish of html with layer" \
     "{\"tool_name\":\"Artifact\",\"tool_input\":{\"file_path\":\"$LAYERED\"}}" 0
 test_case "publish of html with the older hand-ported marker" \
     "{\"tool_name\":\"Artifact\",\"tool_input\":{\"file_path\":\"$OLDPORT\"}}" 0
+MD2A="$WORK/md2a.html"
+printf '<title>M</title>\n<p>x</p>\n<div class="md2a-page" data-md2a="v1" data-key="review-m"></div>\n' > "$MD2A"
+test_case "publish of an md2artifact page (data-md2a marker, no layer)" \
+    "{\"tool_name\":\"Artifact\",\"tool_input\":{\"file_path\":\"$MD2A\"}}" 0
 test_case "publish of markdown" \
     "{\"tool_name\":\"Artifact\",\"tool_input\":{\"file_path\":\"$MD\"}}" 0
 test_case "action=read" \
