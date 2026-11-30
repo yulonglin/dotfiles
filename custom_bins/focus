@@ -2047,6 +2047,133 @@ def weak_locks(cfg: dict, blocks: dict) -> list[str]:
     return lines
 
 
+WEEK_MIN = 7 * 1440
+# Cold Turkey's schedule days, 0-6. Sunday first is assumed from its US week; a label
+# is shown only when days differ, so a wrong guess mislabels and never hides a conflict.
+CT_DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"]
+
+
+def hhmm(minute: int) -> str:
+    return f"{minute % 1440 // 60:02d}:{minute % 60:02d}"
+
+
+def span_minutes(span: str) -> tuple[int, int]:
+    """'12:30-12:55' as minutes of the day; an end past midnight counts into the next.
+    A span that starts where it ends is empty (end == start), as span_now treats it."""
+    a, b = (int(h) * 60 + int(m) for h, m in (t.split(":") for t in span.split("-")))
+    return a, b if b >= a else b + 1440
+
+
+def ct_on_minutes(block: dict) -> list[bool]:
+    """Whether a scheduled Cold Turkey block is on, for each minute of the week. Entries
+    look like '3,22,55' (day, hour, minute); an end of '4,0,0' is midnight that night,
+    and one before its start wraps past Saturday night. Raises ValueError on an entry
+    that does not parse."""
+
+    def week_min(entry: object) -> int:
+        d, h, m = (int(x) for x in str(entry).split(","))
+        return d * 1440 + h * 60 + m
+
+    on = [False] * WEEK_MIN
+    for e in block.get("schedule") or []:
+        try:
+            s, t = week_min(e["startTime"]), week_min(e["endTime"])
+        except (KeyError, TypeError, ValueError) as err:
+            raise ValueError(f"schedule entry {e!r} does not parse") from err
+        for m in range(s, t if t > s else t + WEEK_MIN):
+            on[m % WEEK_MIN] = True
+    return on
+
+
+def off_runs(on: list[bool], ws: int, we: int) -> list[tuple[int, int]]:
+    """The off runs that meet the window [ws, we) (minutes of the week; we may pass
+    the week's end), each as (start, end) on the same unrolled scale as ws. A run never
+    spans more than the week."""
+    runs, m = [], ws
+    while m < we:
+        if on[m % WEEK_MIN]:
+            m += 1
+            continue
+        a = m
+        while a > m - WEEK_MIN and not on[(a - 1) % WEEK_MIN]:
+            a -= 1
+        b = m
+        while b < a + WEEK_MIN and not on[b % WEEK_MIN]:
+            b += 1
+        runs.append((a, b))
+        m = b
+    return runs
+
+
+def day_overlap(a: tuple[int, int], b: tuple[int, int]) -> bool:
+    """Whether two daily spans (minutes; an end may pass midnight) meet on any day."""
+    return any(a[0] < b[1] + s and b[0] + s < a[1] for s in (-1440, 0, 1440))
+
+
+def timing_conflicts(cfg: dict, blocks: dict) -> list[str]:
+    """Where the note's open windows and other times do not line up (Yulong,
+    2026-11-30): a scheduled always-on block whose off time touches a window but starts
+    or ends elsewhere, windows that overlap each other, and a default or scheduled mode
+    that would start inside a window. A block on through a window, or off from before
+    it to after it, is not tied to it and is left out, as is off_hours, which overlaps a
+    window by design. An empty window ('12:00-12:00') never opens, so it is skipped."""
+    windows = [
+        (str(w), sp)
+        for w in cfg.get("windows") or []
+        if (sp := span_minutes(str(w)))[0] != sp[1]
+    ]
+    lines: list[str] = []
+    starts = []
+    if isinstance(dm := cfg.get("default_mode"), dict):
+        start = str(dm.get("start", DEFAULT_MODE_TIMES[0][1]))
+        starts.append(("default_mode", dm, start))
+    if isinstance(sm := cfg.get("scheduled_mode"), dict) and sm.get("start"):
+        starts.append(("scheduled_mode", sm, str(sm["start"])))
+    for i, (w, span) in enumerate(windows):
+        for other, ospan in windows[i + 1 :]:
+            if day_overlap(span, ospan):
+                lines.append(f"windows {w} and {other} overlap")
+        for key, m, start in starts:
+            t = span_minutes(f"{start}-{start}")[0]
+            if day_overlap(span, (t, t + 1)):
+                lines.append(
+                    f"{key} {m.get('mode')} starts at {start}, inside window {w}"
+                )
+    for name, block in blocks.items():
+        if block.get("type") != "scheduled" or block.get("enabled") != "true":
+            continue
+        try:
+            on = ct_on_minutes(block)
+        except ValueError as err:
+            lines.append(f"{name!r}: {err}, so its timing was not checked")
+            continue
+        if not any(on):
+            continue  # never on: not tied to any window
+        found: dict[str, list[str]] = {}
+        for day in range(7):
+            for w, (s, e) in windows:
+                ws, we = day * 1440 + s, day * 1440 + e
+                for a, b in off_runs(on, ws, we):
+                    # Tied to the window: an end in common, or the block on for part
+                    # of it. Off from before to after (Frozen Turkey's day) is not.
+                    if (a, b) == (ws, we) or (a < ws and b > we):
+                        continue
+                    what = []
+                    if a != ws:
+                        what.append(f"turns off at {hhmm(a)}")
+                    if b != we:
+                        what.append(f"comes back on at {hhmm(b)}")
+                    msg = (
+                        f"{name!r} is off {hhmm(a)}-{hhmm(b)} in Cold Turkey, "
+                        f"but the window is {w}: it {' and '.join(what)}"
+                    )
+                    found.setdefault(msg, []).append(CT_DAYS[day])
+        for msg, days in found.items():
+            days = list(dict.fromkeys(days))
+            lines.append(msg if len(days) == 7 else f"{msg} ({', '.join(days)})")
+    return lines
+
+
 def lock_label(block: dict) -> str:
     end = lock_end(block)
     return f"locked until {end:%H:%M}" if end else f"lock {block['lock'].split(',')[0]}"
@@ -2151,6 +2278,8 @@ def cmd_status(cfg: dict) -> None:
         print()
         print(paint("open windows", "1") + paint("  (the mode pauses as a break)", "2"))
         print("\n".join(rows))
+    for line in timing_conflicts(cfg, blocks):
+        print(f"  {paint('timing conflict', '33')}: {line}")
     print()
     for mode in cfg["modes"]:
         d = drift(cfg, blocks, mode)
@@ -2436,6 +2565,9 @@ def cmd_sync(cfg: dict, gated: bool = True) -> None:
             f"{paint('open windows', '1')}: {', '.join(map(str, windows))} "
             + paint("(read live by the launchd tick, nothing to sync)", "2")
         )
+    # Cold Turkey's schedules are edited in the app, so sync can only point at them.
+    for line in timing_conflicts(cfg, read_blocks()):
+        print(f"{paint('timing conflict', '33')}: {line} (fix the schedule by hand)")
     # One command applies the note everywhere: ScreenZen too, for the running mode.
     if sz_on:
         print()
