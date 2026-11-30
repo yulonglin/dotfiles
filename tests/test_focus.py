@@ -4532,3 +4532,26 @@ def test_localhost_counts_as_a_site(cfg):
         ["localhost"],
         ["research"],
     )
+
+
+def test_a_bare_add_at_a_terminal_asks_for_the_sites(tmp_path, monkeypatch):
+    p = tmp_path / "note.md"
+    p.write_text(NOTE)
+    got = []
+    monkeypatch.setattr(ct, "catch_up", lambda cfg: None)
+    monkeypatch.setattr(ct, "ask_sites", lambda: ["zotero.org", "writing"])
+    monkeypatch.setattr(
+        ct, "cmd_add_others", lambda path, s, m: got.append((s, m))
+    )
+    monkeypatch.setattr(ct.sys, "argv", ["focus", "--config", str(p), "add"])
+    ct.main()
+    assert got == [(["zotero.org"], ["writing"])]
+
+
+def test_ask_sites_reads_one_line_at_a_terminal(monkeypatch):
+    monkeypatch.setattr(ct.sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(ct.sys.stderr, "isatty", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda prompt: " a.org  b.org ")
+    assert ct.ask_sites() == ["a.org", "b.org"]
+    monkeypatch.setattr(ct.sys.stdin, "isatty", lambda: False)
+    assert ct.ask_sites() == []
