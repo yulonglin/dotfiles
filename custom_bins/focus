@@ -4478,7 +4478,12 @@ def cmd_alfred(cfg: dict, query: str) -> None:
             }
             print(json.dumps({"items": [row]}))
             return
-        if len(words) >= 2 and words[1] not in groups and looks_like_site(words[1]):
+        # 'add zotero.org research' or 'add research zotero.org': a site, no group
+        if (
+            len(words) >= 2
+            and words[1] not in groups
+            and any(looks_like_site(w) for w in words[1:])
+        ):
             print(json.dumps({"items": alfred_add_others(cfg, words)}))
             return
         prefix = words[1] if len(words) > 1 else ""

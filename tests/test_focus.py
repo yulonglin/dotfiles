@@ -4379,3 +4379,14 @@ def test_wildcard_sites_round_trip_as_others_keys(tmp_path):
     cfg = ct.load_config(p)
     assert "*.example.org" in ct.desired_exceptions(cfg, "research")
     assert "github.com/*/x*" in ct.desired_exceptions(cfg, "research")
+
+
+def test_mode_first_add_works_on_the_cli_and_in_alfred(cfg, capsys):
+    assert ct.parse_add_others(cfg, ["research", "zotero.org"]) == (
+        ["zotero.org"],
+        ["research"],
+    )
+    ct.cmd_alfred(cfg, "add research zotero.org")
+    rows = json.loads(capsys.readouterr().out)["items"]
+    assert rows[0]["arg"] == "add research zotero.org"
+    assert rows[0]["title"] == "Add zotero.org, allowed in research"
