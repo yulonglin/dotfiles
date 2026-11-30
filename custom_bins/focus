@@ -3257,7 +3257,9 @@ def parse_add_others(cfg: dict, words: list[str]) -> tuple[list[str], list[str]]
     for w in sites:
         if not looks_like_site(w):
             sys.exit(
-                f"focus: {w!r} is no group, mode or site; groups are "
+                f"focus: {w!r} is not a site (no '.'), and the site form takes only "
+                f"modes after it ({', '.join(cfg['modes'])}, all); to add to a group, "
+                "put the group first: focus add GROUP SITE. Groups are "
                 f"{', '.join(g for g in cfg['groups'] if not is_others_group(cfg, g))}"
             )
     return sites, modes
@@ -3283,8 +3285,9 @@ def cmd_add_others(cfg_path: Path, sites: list[str], modes: list[str]) -> None:
 def cmd_add(cfg_path: Path, group: str, items: list[str], app: bool) -> None:
     kind = "apps" if app else "sites"
     cfg = copy.deepcopy(load_config(cfg_path))
-    if group not in cfg["groups"] or is_others_group(cfg, group):
-        sys.exit(f"focus: no group {group!r}; groups are {', '.join(cfg['groups'])}")
+    names = [g for g in cfg["groups"] if not is_others_group(cfg, g)]
+    if group not in names:
+        sys.exit(f"focus: no group {group!r}; groups are {', '.join(names)}")
     lst = cfg["groups"][group].setdefault(kind, [])
     lst.extend(i for i in items if i not in lst)
     _apply_add(
@@ -4464,7 +4467,7 @@ def cmd_alfred(cfg: dict, query: str) -> None:
         print(json.dumps({"items": alfred_only(cfg, query)}))
         return
     if words and words[0] == "add":
-        groups = cfg["groups"]
+        groups = {g: v for g, v in cfg["groups"].items() if not is_others_group(cfg, g)}
         if len(words) >= 3 and words[1] in groups:
             g, sites = words[1], words[2:]
             row = {
@@ -5025,7 +5028,11 @@ def main() -> None:
                 "focus: usage: focus add GROUP SITE [SITE…] (--app for apps), or "
                 f"focus add SITE [SITE…] [MODE…] to hold sites under '{OTHERS}'"
             )
-            if a.args and a.args[0] in cfg["groups"]:
+            if (
+                a.args
+                and a.args[0] in cfg["groups"]
+                and not is_others_group(cfg, a.args[0])
+            ):
                 if len(a.args) < 2:
                     sys.exit(usage)
                 cmd_add(a.config, a.args[0], a.args[1:], a.app)

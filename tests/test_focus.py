@@ -4253,7 +4253,7 @@ def test_parse_add_others_splits_sites_and_modes(cfg):
         ["x.com"],
         ["research", "writing"],
     )
-    with pytest.raises(SystemExit, match="'trvel' is no group, mode or site"):
+    with pytest.raises(SystemExit, match="'trvel' is not a site"):
         ct.parse_add_others(cfg, ["trvel", "x.com"])
 
 
@@ -4311,3 +4311,71 @@ def test_alfred_offers_modes_then_the_add(cfg):
     assert rows[0]["arg"] == "add x.com research"
     assert [r["uid"] for r in rows[1:]] == ["add-others-writing"]
     assert rows[1]["autocomplete"] == "add x.com research writing "
+
+
+OTHERS_NOTE = NOTE.replace("modes:\n", "others:\n  held.org: [writing]\nmodes:\n")
+
+
+@pytest.mark.parametrize(
+    ("argv", "want"),
+    [
+        (["add", "papers", "a.org"], ("group", "papers", ["a.org"])),
+        (["add", "a.org", "research"], ("others", ["a.org"], ["research"])),
+        (["add", "a.org", "b.org", "all"], ("others", ["a.org", "b.org"], ["research", "writing"])),
+    ],
+)
+def test_main_routes_add_by_its_first_word(tmp_path, monkeypatch, argv, want):
+    p = tmp_path / "note.md"
+    p.write_text(OTHERS_NOTE)
+    got = []
+    monkeypatch.setattr(ct, "catch_up", lambda cfg: None)
+    monkeypatch.setattr(
+        ct, "cmd_add", lambda path, g, items, app: got.append(("group", g, items))
+    )
+    monkeypatch.setattr(
+        ct, "cmd_add_others", lambda path, s, m: got.append(("others", s, m))
+    )
+    monkeypatch.setattr(ct.sys, "argv", ["focus", "--config", str(p), *argv])
+    ct.main()
+    assert got == [want]
+
+
+@pytest.mark.parametrize(
+    ("argv", "match"),
+    [
+        (["add"], "usage"),
+        (["add", "Signal", "--app"], "apps go in a group"),
+        (["add", "others-writing", "a.org"], "not a site"),
+        (["add", "papers"], "usage"),
+    ],
+)
+def test_main_refuses_a_bad_add(tmp_path, monkeypatch, argv, match):
+    p = tmp_path / "note.md"
+    p.write_text(OTHERS_NOTE)
+    monkeypatch.setattr(ct, "catch_up", lambda cfg: None)
+    monkeypatch.setattr(ct, "cmd_add", lambda *a: pytest.fail("cmd_add ran"))
+    monkeypatch.setattr(ct, "cmd_add_others", lambda *a: pytest.fail("others ran"))
+    monkeypatch.setattr(ct.sys, "argv", ["focus", "--config", str(p), *argv])
+    with pytest.raises(SystemExit, match=match):
+        ct.main()
+
+
+def test_alfred_add_hides_the_others_groups(tmp_path, capsys):
+    p = tmp_path / "note.md"
+    p.write_text(OTHERS_NOTE)
+    cfg = ct.load_config(p)
+    ct.cmd_alfred(cfg, "add ")
+    uids = [r["uid"] for r in json.loads(capsys.readouterr().out)["items"]]
+    assert "add-papers" in uids and not any("others" in u for u in uids)
+    ct.cmd_alfred(cfg, "add others-writing x.com")
+    rows = json.loads(capsys.readouterr().out)["items"]
+    assert not any(r.get("valid", True) for r in rows)  # nothing runs an add there
+
+
+def test_wildcard_sites_round_trip_as_others_keys(tmp_path):
+    p = tmp_path / "note.md"
+    p.write_text(NOTE)
+    ct.add_to_others(p, ["*.example.org", "github.com/*/x*"], ["research"])
+    cfg = ct.load_config(p)
+    assert "*.example.org" in ct.desired_exceptions(cfg, "research")
+    assert "github.com/*/x*" in ct.desired_exceptions(cfg, "research")
