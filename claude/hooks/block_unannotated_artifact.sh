@@ -2,10 +2,10 @@
 # Global PreToolUse hook for the Artifact tool: BLOCKS publishing an HTML page
 # that lacks the annotation layer.
 #
-# the `artifact-writing` skill: a page Yulong reviews must be annotatable
-# (select text, attach a note, export as Markdown). md2artifact builds the layer
-# in; a hand-built page gets it from `annotate-html <file>`. A page published
-# without it cannot be argued with, so the publish is refused until it has one.
+# the `artifact-writing` skill: a page Yulong reviews must be annotatable.
+# An md2artifact page passes on its own marker: it relies on the viewer's
+# native comments. A hand-built page gets the select-to-comment layer from
+# `annotate-html <file>`; without it the publish is refused.
 #
 # Gated: only `action` absent or "publish", and only a `file_path` ending in
 # .html. Markdown publishes and every other action (read, list, comments,
@@ -78,6 +78,15 @@ ok = inside and os.path.basename(page) == "page.html" and os.path.isfile(manifes
 sys.exit(0 if ok else 1)
 PY
 then
+    exit 0
+fi
+
+# An md2artifact page is reviewed through the viewer's native comments and
+# carries no select-to-comment layer since 2026-11-30.
+# The marker is md2artifact's real root start tag, class and version and key
+# together, so the words `data-md2a` in prose (escaped there as &lt;div) don't
+# pass.
+if grep -qE '<div class="md2a-page" data-md2a="v[0-9]+" data-key="[^"]*">' "$FILE"; then
     exit 0
 fi
 
