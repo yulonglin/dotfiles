@@ -41,6 +41,8 @@ Update the existing artifact for the topic in place — same URL, passing `url` 
 - then reply in the thread with one line saying where the answer now lives, and resolve the thread;
 - and give the same answer inline in the conversation (Claude Code or claude.ai chat), so it reaches Yulong without opening the page.
 
+**Check every auto-posted comment reply before resolving its thread.** The platform's automatic reply answers from the page text alone, without the sources. On 2026-11-30 about half of them on one page were wrong or stale: one called NDIF's "visit" our own shorthand, one said the compute forms hadn't recorded what they did record, one suggested work already done, and one called a confirmed result "a lead". Verify each against the source files, papers or run outputs. Correct it in the thread when it's wrong, and fold the right answer into the page.
+
 The thread reply is the pointer; the page and the chat carry the answer. The same holds for a correction a comment prompts: fix the page, don't only concede in the thread.
 
 **Every republish marks what changed, so a returning reader doesn't reread the whole page** (Yulong, 2026-11-30):
