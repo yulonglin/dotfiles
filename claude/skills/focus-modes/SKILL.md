@@ -82,6 +82,8 @@ The note's optional `capped_modes: {<mode>: {minutes: 30, day_minutes: 180, fall
 
 Since 20 Nov 2026 every loosening by hand asks a one-line reason, at the terminal or in a macOS dialog (Alfred), and an empty or blank reason is refused with an error and asked again; Ctrl-C, Cancel or the dialog timing out changes nothing. Reasons go to `~/.local/state/focus/commit-log.jsonl`.
 
+**Before the reason, a sentence typed back word for word** (Yulong, 2026-11-30, after Socialite, which makes you type its own sentence before DM-only mode turns off). The default reads "I am breaking my own block for {what}. I have a really good reason, and I accept that this undoes the plan I made with a clear head.", with `{what}` filled in ("a 15-minute break"). The note's top-level `loosen_sentence` replaces it, and `loosen_sentence: ""` turns it off. Case counts and only extra spaces are forgiven; a slip names the first wrong word and asks again; at the terminal a paste is refused. The capped-mode renewal asks it too. Emergency breaks and commitment `allow`/`end` keep their random text instead.
+
 - **What asks:** `focus break`, `focus off`, an only session that replaces a running mode, adding picks to or extending a session, and a mode switch that loosens. A switch loosens when the target is a capped mode or opens an app a running mode blocks. Sites are not compared, so research to writing, and any capped mode back to research, ask nothing.
 - **What does not:** starting a mode from no mode, tightening, ending a session for a mode that is not capped, and the launchd job's own starts (default, scheduled, break and stretch ends).
 - **An agent is never asked:** it has no terminal or dialog, so the delay below holds it instead.
