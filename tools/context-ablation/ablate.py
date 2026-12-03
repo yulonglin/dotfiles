@@ -35,6 +35,7 @@ import json
 import os
 import random
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -69,6 +70,20 @@ def context_hash() -> str:
     return h.hexdigest()[:12]
 
 
+def launch_parent() -> Path:
+    """Owner-only parent for the per-launch working directories.
+
+    Owner-only because a CLAUDE.md or .claude/settings.json planted in a launch
+    directory would load into that launch and confound (or hijack) it.
+    """
+    d = HOME / ".cache" / "context-ablation"
+    d.mkdir(mode=0o700, parents=True, exist_ok=True)
+    st = d.stat()
+    if st.st_uid != os.getuid() or st.st_mode & 0o077:
+        sys.exit(f"refusing to launch under {d}: not owned by you with mode 700")
+    return d
+
+
 def launch(prompt: str, condition: str, model: str, settings_dir: Path) -> dict:
     settings = settings_dir / f"{condition}.json"
     env = {k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"}
@@ -87,14 +102,23 @@ def launch(prompt: str, condition: str, model: str, settings_dir: Path) -> dict:
         "json",
         prompt,
     ]
-    # One fixed empty directory: Claude Code creates a projects/ entry per cwd,
-    # so a fresh temp dir per launch would leave one empty entry per launch.
-    cwd = Path(tempfile.gettempdir()) / "ablate-cwd"
-    cwd.mkdir(exist_ok=True)
+    # A fresh empty directory per launch: hooks write state into the cwd (the
+    # remember plugin's .remember/ buffer), which a shared directory would
+    # carry from one launch into the next. Each leaves an empty projects/ entry.
+    cwd = tempfile.mkdtemp(prefix="run-", dir=launch_parent())
     t0 = time.time()
-    proc = subprocess.run(
-        cmd, check=False, cwd=cwd, env=env, capture_output=True, text=True, timeout=600
-    )
+    try:
+        proc = subprocess.run(
+            cmd,
+            check=False,
+            cwd=cwd,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=600,
+        )
+    finally:
+        shutil.rmtree(cwd, ignore_errors=True)
     rec: dict = {"seconds": round(time.time() - t0, 1), "returncode": proc.returncode}
     try:
         data = json.loads(proc.stdout)
