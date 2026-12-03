@@ -49,4 +49,4 @@ State the factors the result can be sliced by, and slice by them when a slice co
 
 ## Why this file keeps content
 
-Five checklists hold the standards and skills route to them, but the machinery above is deliberately not in a checklist: it is reference a reader reaches for while computing a number, not an item to judge a draft against. `~/.claude/checklists/README.md` has the split; `claude/rules/research-core.md` carries the always-on integrity red lines, and `~/.claude/checklists/research.md` the four variables every design states.
+Five checklists hold the standards and skills route to them, but the machinery above is deliberately not in a checklist: it is reference a reader reaches for while computing a number, not an item to judge a draft against. `~/.claude/checklists/README.md` has the split; the `research-integrity` skill carries the integrity red lines, and `~/.claude/checklists/research.md` the four variables every design states.
