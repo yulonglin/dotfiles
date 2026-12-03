@@ -4977,3 +4977,69 @@ def test_fzf_picks_take_the_ticked_keys_else_the_typed_words():
     assert ct.fzf_picks(0, "") == []
     with pytest.raises(SystemExit, match="nothing added"):
         ct.fzf_picks(130, "")
+
+
+# A 🚫 group pausing an app that no mode blocks; it stands aside in research.
+MAPS_NOTE = APPS_NOTE.replace(
+    "  tools: {apps: [Bear]}\n", "  tools: {apps: [Bear]}\n  maps: {apps: [Maps]}\n"
+).replace(
+    '    "🚫 chat": {block: [chat]}\n',
+    '    "🚫 chat": {block: [chat]}\n    "🚫 maps": {block: [maps], off_in: [research]}\n',
+)
+
+
+def test_adding_an_app_to_a_mode_not_running_still_gates_its_screenzen_pause(
+    tmp_path, monkeypatch
+):
+    # Nothing runs, so the ScreenZen dry run sees no change; the next start of writing
+    # would still lift Maps's pause, so the add waits for an agent (review, 2026-12-03).
+    p = tmp_path / "note.md"
+    p.write_text(MAPS_NOTE)
+    before = p.read_text()
+    monkeypatch.setenv("CLAUDECODE", "1")
+    monkeypatch.setattr(ct, "read_blocks", dict)
+    monkeypatch.setattr(ct, "cmd_screenzen", lambda cfg, dry_run, gated=True: [])
+    with pytest.raises(SystemExit) as e:
+        ct.cmd_add_others(p, ["app:Maps"], ["writing", "research"])
+    assert e.value.code == 3
+    key = next(iter(json.loads(ct.PENDING.read_text())))
+    assert "screenzen:writing:-app Maps" in key
+    # research's 🚫 maps group stands aside there, so research lifts no pause
+    assert "screenzen:research:" not in key
+    assert p.read_text() == before
+
+
+def test_a_switch_that_lifts_a_screenzen_pause_asks_a_reason(tmp_path, monkeypatch):
+    # research -> writing, with Maps allowed in writing and paused by 🚫 maps in
+    # research: Cold Turkey's app sets alone saw no loosening (review, 2026-12-03).
+    monkeypatch.setattr(ct, "resolve_app", resolved_app)
+    note = MAPS_NOTE.replace(", off_in: [research]", "")
+    p = tmp_path / "note.md"
+    p.write_text(note)
+    assert not ct.switch_loosens(ct.load_config(p), ["research"], "writing")
+    p.write_text(note.replace("  held.org: [writing]\n", '  "app:Maps": [writing]\n'))
+    assert ct.switch_loosens(ct.load_config(p), ["research"], "writing")
+    # a 🚫 group standing aside in the mode left paused nothing there to lift
+    p.write_text(
+        MAPS_NOTE.replace("  held.org: [writing]\n", '  "app:Maps": [writing]\n')
+    )
+    assert not ct.switch_loosens(ct.load_config(p), ["research"], "writing")
+
+
+def test_an_empty_app_name_is_refused_before_the_note_changes(tmp_path, monkeypatch):
+    p = tmp_path / "note.md"
+    p.write_text(NOTE)
+    before = p.read_text()
+    cfg = ct.load_config(p)
+    for words in (["app:", "research"], ["app:  "], ["site:"], ["  "]):
+        with pytest.raises(SystemExit, match="names no site or app"):
+            ct.parse_add_others(cfg, words)
+    with pytest.raises(SystemExit, match="names no site or app"):
+        ct.parse_add_others(cfg, [""], app=True)
+    with pytest.raises(SystemExit, match="names no site or app"):
+        ct.cmd_add_others(p, ["app:"], ["research"])
+    assert p.read_text() == before
+    # and the note still refuses one at load
+    p.write_text(NOTE.replace("modes:\n", 'others:\n  "app: ": [research]\nmodes:\n'))
+    with pytest.raises(SystemExit, match="names no site or app"):
+        ct.load_config(p)

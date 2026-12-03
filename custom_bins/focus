@@ -627,8 +627,10 @@ def expand_others(cfg: dict, problems: list[str]) -> None:
             problems.append(f"group name {g!r} is kept for the '{OTHERS}' section")
     for site, ms in others.items():
         ms = [ms] if isinstance(ms, str) else ms
-        if str(site) == APP_PICK:
-            problems.append(f"{OTHERS}: {site!r} names no app; write 'app:NAME'")
+        if blank_item(str(site)):
+            problems.append(
+                f"{OTHERS}: {site!r} names no site or app; write 'app:NAME'"
+            )
             continue
         if not (isinstance(ms, list) and ms and all(isinstance(m, str) for m in ms)):
             problems.append(
@@ -640,6 +642,21 @@ def expand_others(cfg: dict, problems: list[str]) -> None:
                 attach_others(cfg, m, [str(site)])
             else:
                 problems.append(f"{OTHERS}: {site!r} names unknown mode {m!r}")
+
+
+def blank_item(item: str) -> bool:
+    """A site or 'app:NAME' that names nothing: '', spaces, or 'app:' alone."""
+    return not item.removeprefix(APP_PICK).strip()
+
+
+def refuse_blank(items: list[str]) -> None:
+    """Exit before the note changes when an item names nothing: written, it would fail
+    every later load, and the launchd tick with it (review, 2026-12-03)."""
+    if bad := [i for i in items if blank_item(i)]:
+        sys.exit(
+            f"focus: {', '.join(map(repr, bad))} names no site or app; nothing changed. "
+            "An app goes as 'app:NAME' or with --app NAME"
+        )
 
 
 def is_others_group(cfg: dict, name: str) -> bool:
@@ -1254,8 +1271,15 @@ def switch_loosens(cfg: dict, from_modes: list[str], target: str) -> bool:
         not is_blocklist(cfg, m) for m in from_modes if m in cfg["modes"]
     ):
         return True  # it opens the whole web
+    # The target allows an app that a 🚫 group pauses under every mode left: research
+    # to writing with Maps allowed in writing lifts Maps's pause (review, 2026-12-03).
+    froms = [m for m in from_modes if m in cfg["modes"]]
+    if froms:
+        paused = set.intersection(*(set(sz_pause_apps(cfg, m)) for m in froms))
+        if paused & mode_allowed_apps(cfg, target):
+            return True
     keep = mode_apps(cfg, target)
-    return any(not mode_apps(cfg, m) <= keep for m in from_modes if m in cfg["modes"])
+    return any(not mode_apps(cfg, m) <= keep for m in froms)
 
 
 def read_break() -> dict | None:
@@ -2796,6 +2820,21 @@ def sz_group_off(bl: dict, modes: list[str]) -> bool:
     return any(m in off_in for m in modes) or (not modes and "none" in off_in)
 
 
+def sz_pause_apps(cfg: dict, mode: str) -> dict[str, str]:
+    """{lowercased name: name} of the apps ScreenZen's 🚫 groups pause while this mode
+    runs: the apps of each group not standing aside in it, less those the mode allows.
+    What the mode's Cold Turkey block holds is left out; it is read live at write time."""
+    groups = (cfg.get("blocklists") or {}).get("screenzen", {})
+    ok = mode_allowed_apps(cfg, mode)
+    return {
+        a.lower(): a
+        for bl in groups.values()
+        if not sz_group_off(bl, [mode])
+        for a in group_items(cfg, bl.get("block") or [], "apps")
+        if a.lower() not in ok
+    }
+
+
 def sz_allow_sites(cfg: dict, modes: list[str] | None = None) -> list[str]:
     """ScreenZen's allow list follows the mode: always_allow plus the allow groups of the
     given modes (the running ones), as ScreenZen patterns, minus what the ScreenZen 🚫
@@ -3711,6 +3750,7 @@ def parse_add_others(
         modes = list(cfg["modes"])
     installed = {a.lower(): a for a in installed_apps()} if rest else {}
     items = []
+    refuse_blank([w.removeprefix(SITE_PICK) for w in rest])
     for w in rest:
         name = w.removeprefix(APP_PICK)
         if w.startswith(SITE_PICK):
@@ -3734,6 +3774,7 @@ def cmd_add_others(cfg_path: Path, sites: list[str], modes: list[str]) -> None:
     """'focus add SITE [MODE…]' with no group: hold the sites under `others:`, allowed in
     the modes named or ticked, until they are sorted into a group. An 'app:NAME' item
     is held the same way, as an app those modes allow."""
+    refuse_blank(sites)
     base = load_config(cfg_path)
     modes = modes or pick_modes(base, sites)
     if not base.get(OTHERS):  # no others yet: any others-<mode> group is the user's own
@@ -3758,6 +3799,7 @@ def cmd_add_others(cfg_path: Path, sites: list[str], modes: list[str]) -> None:
 
 def cmd_add(cfg_path: Path, group: str, items: list[str], app: bool) -> None:
     kind = "apps" if app else "sites"
+    refuse_blank(items)
     cfg = copy.deepcopy(load_config(cfg_path))
     names = [g for g in cfg["groups"] if not is_others_group(cfg, g)]
     if group not in names:
@@ -3791,6 +3833,15 @@ def _apply_add(
         for a in blocked_app_names(base, m)
         if a not in blocked_app_names(cfg, m)
     ]
+    # So does an app that leaves a 🚫 group's pause in a mode, running or not: the
+    # dry run below sees only the running mode, and the next start of another mode
+    # would lift that pause with no gate (review, 2026-12-03).
+    for m in base["modes"]:
+        if m in cfg["modes"]:
+            before, after = sz_pause_apps(base, m), sz_pause_apps(cfg, m)
+            unblocked += [
+                f"screenzen:{m}:-app {before[k]}" for k in before if k not in after
+            ]
     # An app add never runs sync, so sync's pending loosening is not this command's to gate.
     loosen = (
         unblocked
