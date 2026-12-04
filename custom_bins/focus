@@ -16,7 +16,8 @@
     focus screenzen [--dry-run]  # write ScreenZen's groups from the same note
     focus add travel westjet.com  # add to a group in the note, then sync both apps
     focus add x.com [MODE…]   # no group yet: hold it under 'others', allowed in those modes
-    focus add                 # at a terminal: asks for the sites, then tick the modes
+    focus add WhatsApp [MODE…]  # an installed app the same way (--app for any name)
+    focus add                 # at a terminal: tick recent sites or apps, then the modes
     focus pull [--dry-run]    # copy sites and apps added inside Cold Turkey into the note
     focus deep [MINUTES]      # a timer: block its groups on top of any mode, locked
     focus only [GROUP…] [no:NAME…] [MINUTES]  # pick what to allow; the rest gets a pause screen
@@ -54,7 +55,8 @@ then allows at least what Cold Turkey does) and a block pattern loses its '*'s.
 Cold Turkey blocks hard, one mode at a time. Each mode is a block named
 'mode: <name>' whose website list is '*.*' and whose exceptions are the sites of
 `always_allow` plus the mode's `allow` groups; it blocks the apps of its `block`
-groups, since Cold Turkey cannot allowlist apps. Only one mode runs at a time:
+groups, since Cold Turkey cannot allowlist apps, less any app those allow groups
+name (ScreenZen's 🚫 groups leave such an app out too while the mode runs). Only one mode runs at a time:
 two running allowlist blocks would allow only the sites that are in both.
 A mode with `kind: blocklist` is the reverse: its website list is the sites of its
 `block` groups, so the rest of the web opens, and ScreenZen switches every ✅ group
@@ -214,6 +216,7 @@ TIMER_PREFIX = "timer: "
 ONLY = "only"  # a session: a ScreenZen state, not a Cold Turkey block or a note mode
 OTHERS = "others"  # the note's holding section: sites not yet sorted into a group
 APP_PICK = "app:"  # a picked installed app that is in no group
+SITE_PICK = "site:"  # a site ticked in the 'focus add' picker: never read as an app
 NO_PICK = "no:"  # a word that leaves a pick out: 'no:spotify'
 BLOCK_ALL = "*.*"
 SZ_DOMAIN = (
@@ -583,11 +586,21 @@ def others_group(mode: str) -> str:
     return f"{OTHERS}-{mode}"
 
 
-def attach_others(cfg: dict, mode: str, sites: list[str]) -> None:
-    """Put sites in the mode's hidden 'others-<mode>' group, which its allow list names."""
+def attach_others(cfg: dict, mode: str, items: list[str]) -> None:
+    """Put items in the mode's hidden 'others-<mode>' group, which its allow list names:
+    an 'app:NAME' item goes in its apps, any other in its sites."""
     g = others_group(mode)
-    old = (cfg["groups"].get(g) or {}).get("sites") or []
-    cfg["groups"][g] = {"sites": [*old, *(s for s in sites if s not in old)]}
+    spec = cfg["groups"].get(g) or {}
+    new = {"sites": list(spec.get("sites") or []), "apps": list(spec.get("apps") or [])}
+    for item in items:
+        kind, value = (
+            ("apps", item.removeprefix(APP_PICK))
+            if item.startswith(APP_PICK)
+            else ("sites", item)
+        )
+        if value not in new[kind]:
+            new[kind].append(value)
+    cfg["groups"][g] = new
     spec = cfg["modes"][mode] = cfg["modes"][mode] or {}
     if g not in (spec.get("allow") or []):
         # a fresh list: a YAML alias may share it with always_allow or another mode
@@ -599,7 +612,9 @@ def expand_others(cfg: dict, problems: list[str]) -> None:
     allow it ({example.com: [research, admin]}), so adding one needs only the modes;
     it moves to a proper group later (Yulong, 2026-11-30). Each mode gets a hidden group
     'others-<mode>' with its sites, appended to its allow list, so everything downstream
-    sees ordinary groups."""
+    sees ordinary groups. A key 'app:NAME', quoted in the YAML ("app:WhatsApp":
+    [research]), holds an app the same way: it lands in that group's apps, and a mode
+    never blocks an app its allow list names (Yulong, 2026-12-03)."""
     others = cfg.get(OTHERS)
     if not others:
         return
@@ -612,6 +627,11 @@ def expand_others(cfg: dict, problems: list[str]) -> None:
             problems.append(f"group name {g!r} is kept for the '{OTHERS}' section")
     for site, ms in others.items():
         ms = [ms] if isinstance(ms, str) else ms
+        if blank_item(str(site)):
+            problems.append(
+                f"{OTHERS}: {site!r} names no site or app; write 'app:NAME'"
+            )
+            continue
         if not (isinstance(ms, list) and ms and all(isinstance(m, str) for m in ms)):
             problems.append(
                 f"{OTHERS}: {site!r} must list the modes that allow it, e.g. [research]"
@@ -622,6 +642,21 @@ def expand_others(cfg: dict, problems: list[str]) -> None:
                 attach_others(cfg, m, [str(site)])
             else:
                 problems.append(f"{OTHERS}: {site!r} names unknown mode {m!r}")
+
+
+def blank_item(item: str) -> bool:
+    """A site or 'app:NAME' that names nothing: '', spaces, or 'app:' alone."""
+    return not item.removeprefix(APP_PICK).strip()
+
+
+def refuse_blank(items: list[str]) -> None:
+    """Exit before the note changes when an item names nothing: written, it would fail
+    every later load, and the launchd tick with it (review, 2026-12-03)."""
+    if bad := [i for i in items if blank_item(i)]:
+        sys.exit(
+            f"focus: {', '.join(map(repr, bad))} names no site or app; nothing changed. "
+            "An app goes as 'app:NAME' or with --app NAME"
+        )
 
 
 def is_others_group(cfg: dict, name: str) -> bool:
@@ -734,8 +769,39 @@ def apps_not_in(apps: list[str], others: list[str]) -> list[str]:
     return [a for a in apps if a.lower() not in have]
 
 
+def mode_allowed_apps(cfg: dict, mode: str) -> set[str]:
+    """Lowercased names of the apps a mode allows: those of `always_allow` and of its
+    `allow` groups, 'others-<mode>' included."""
+    names = (cfg.get("always_allow") or []) + (cfg["modes"][mode].get("allow") or [])
+    return {a.lower() for a in group_items(cfg, names, "apps")}
+
+
+def allowed_apps(cfg: dict, modes: list[str]) -> set[str]:
+    """Lowercased names of the apps every one of these modes allows; with no mode, the
+    apps of `always_allow` alone."""
+    modes = [m for m in modes if m in cfg["modes"]]
+    if not modes:
+        return {
+            a.lower() for a in group_items(cfg, cfg.get("always_allow") or [], "apps")
+        }
+    return set.intersection(*(mode_allowed_apps(cfg, m) for m in modes))
+
+
+def blocked_app_names(cfg: dict, mode: str) -> list[str]:
+    """The apps of a mode's `block` groups, less those its own allow list names: a mode
+    never blocks an app it allows, so 'focus add WhatsApp research' opens WhatsApp in
+    research while a shared group still blocks it elsewhere (Yulong, 2026-12-03). Names
+    match ignoring case, as macOS app names do."""
+    allowed = mode_allowed_apps(cfg, mode)
+    return [
+        a
+        for a in group_items(cfg, cfg["modes"][mode].get("block") or [], "apps")
+        if a.lower() not in allowed
+    ]
+
+
 def desired_apps(cfg: dict, mode: str) -> tuple[list[str], list[str]]:
-    return ct_apps(group_items(cfg, cfg["modes"][mode].get("block") or [], "apps"))
+    return ct_apps(blocked_app_names(cfg, mode))
 
 
 def overlaps(cfg: dict) -> list[tuple[str, str, str]]:
@@ -1205,8 +1271,15 @@ def switch_loosens(cfg: dict, from_modes: list[str], target: str) -> bool:
         not is_blocklist(cfg, m) for m in from_modes if m in cfg["modes"]
     ):
         return True  # it opens the whole web
+    # The target allows an app that a 🚫 group pauses under every mode left: research
+    # to writing with Maps allowed in writing lifts Maps's pause (review, 2026-12-03).
+    froms = [m for m in from_modes if m in cfg["modes"]]
+    if froms:
+        paused = set.intersection(*(set(sz_pause_apps(cfg, m)) for m in froms))
+        if paused & mode_allowed_apps(cfg, target):
+            return True
     keep = mode_apps(cfg, target)
-    return any(not mode_apps(cfg, m) <= keep for m in from_modes if m in cfg["modes"])
+    return any(not mode_apps(cfg, m) <= keep for m in froms)
 
 
 def read_break() -> dict | None:
@@ -1867,6 +1940,17 @@ def sz_follow(cfg: dict, modes: list[str], switched: bool = False) -> bool:
             }
             if sz_open_web(cfg, modes):
                 mode_off.add("screenzen:every-site")
+            # And so is leaving out of a 🚫 group an app the new mode allows, beyond the
+            # `always_allow` apps that no mode pauses anyway.
+            mode_ok = allowed_apps(cfg, modes) - allowed_apps(cfg, [])
+            mode_off |= {
+                f"{name}:-app {app}"
+                for name, bl in (cfg.get("blocklists") or {})
+                .get("screenzen", {})
+                .items()
+                for app in group_items(cfg, bl.get("block") or [], "apps")
+                if app.lower() in mode_ok
+            }
         other = [
             x
             for x in loosen
@@ -2379,7 +2463,7 @@ def cmd_status(cfg: dict) -> None:
         print(f"{paint('weak lock', '33')}: {line} (set it in Cold Turkey)")
     if held := list(cfg.get(OTHERS) or {}):
         print(
-            f"{paint('to sort', '33')}: {len(held)} site(s) under '{OTHERS}' in the "
+            f"{paint('to sort', '33')}: {len(held)} item(s) under '{OTHERS}' in the "
             f"note wait for a group: {', '.join(map(str, held))}"
         )
 
@@ -2736,6 +2820,21 @@ def sz_group_off(bl: dict, modes: list[str]) -> bool:
     return any(m in off_in for m in modes) or (not modes and "none" in off_in)
 
 
+def sz_pause_apps(cfg: dict, mode: str) -> dict[str, str]:
+    """{lowercased name: name} of the apps ScreenZen's 🚫 groups pause while this mode
+    runs: the apps of each group not standing aside in it, less those the mode allows.
+    What the mode's Cold Turkey block holds is left out; it is read live at write time."""
+    groups = (cfg.get("blocklists") or {}).get("screenzen", {})
+    ok = mode_allowed_apps(cfg, mode)
+    return {
+        a.lower(): a
+        for bl in groups.values()
+        if not sz_group_off(bl, [mode])
+        for a in group_items(cfg, bl.get("block") or [], "apps")
+        if a.lower() not in ok
+    }
+
+
 def sz_allow_sites(cfg: dict, modes: list[str] | None = None) -> list[str]:
     """ScreenZen's allow list follows the mode: always_allow plus the allow groups of the
     given modes (the running ones), as ScreenZen patterns, minus what the ScreenZen 🚫
@@ -3006,6 +3105,10 @@ def cmd_screenzen(
         report_lines.extend(sz_only_block(cfg, groups, modes))
 
     held = ct_held_bundles([m for m in modes if m != ONLY])
+    # An app every running mode allows (with no mode, one of `always_allow`) gets no
+    # pause screen either (Yulong, 2026-12-03). Unlike `covered`, leaving one out
+    # loosens, so its removal is reported below.
+    allowed = allowed_apps(cfg, [m for m in modes if m != ONLY])
     for name, bl in (cfg.get("blocklists") or {}).get("screenzen", {}).items():
         group = by_name.get(name)
         if group is None:
@@ -3025,6 +3128,8 @@ def cmd_screenzen(
             entry = sz_app(app, old or APP_TEMPLATE) or old
             if entry and entry["appBundle"].lower() in held:
                 covered.append(app)  # the running mode's Cold Turkey block has it
+                continue
+            if app.lower() in allowed:
                 continue
             (want_apps.append(entry) if entry else missing.append(app))
             if old and entry and old.get("appBundle") != entry["appBundle"]:
@@ -3212,9 +3317,11 @@ def pull_plan(cfg: dict, blocks: dict) -> list[dict]:
             entry(PREFIX + mode, exc, [], ("modes", mode, "allow"))
             # A blocklist mode's own banned sites go with its apps; entry() drops '*.*'.
             web = d["extra_web"] if is_blocklist(cfg, mode) else []
-            entry(
-                PREFIX + mode + " apps", web, d["extra_apps"], ("modes", mode, "block")
-            )
+            # An app the mode allows waits for a hand edit to leave its block; it is
+            # not new to the note.
+            ok = mode_allowed_apps(cfg, mode)
+            apps = [a for a in d["extra_apps"] if app_name(a).lower() not in ok]
+            entry(PREFIX + mode + " apps", web, apps, ("modes", mode, "block"))
     for name, bl in (cfg.get("blocklists") or {}).get("cold_turkey", {}).items():
         block = blocks.get(name)
         if block is None:
@@ -3320,8 +3427,10 @@ def cmd_pull(cfg_path: Path, dry_run: bool) -> None:
 
 def add_to_others(path: Path, sites: list[str], modes: list[str]) -> list[str]:
     """Record sites under the note's `others:` with the modes that allow them, merging
-    with modes a site already lists. Returns the sites whose entry changed."""
+    with modes a site already lists. An app comes as 'app:NAME' and is written as a
+    quoted key. Returns the sites whose entry changed."""
     from ruamel.yaml.comments import CommentedMap, CommentedSeq
+    from ruamel.yaml.scalarstring import DoubleQuotedScalarString
 
     def change(doc):
         others = doc.get(OTHERS)
@@ -3339,20 +3448,249 @@ def add_to_others(path: Path, sites: list[str], modes: list[str]) -> list[str]:
             else:
                 seq = CommentedSeq(have + more)
                 seq.fa.set_flow_style()
-                others[s] = seq
+                fresh = s not in others and s.startswith(APP_PICK)
+                others[DoubleQuotedScalarString(s) if fresh else s] = seq
             changed.append(s)
         return changed
 
     return edit_note(path, change) or []
 
 
-def ask_sites() -> list[str]:
-    """Bare 'focus add' at a terminal: the sites to allow, typed on one line (modes
-    may follow them); the mode menu comes next. [] off a terminal or on an empty line."""
+HISTORY_DAYS = 14  # how far back the 'focus add' picker looks for sites
+ADD_SITES_MAX = 200  # site rows it offers; the installed apps come after them
+CT_BROWSER_DB = Path("/Library/Application Support/Cold Turkey/data-browser.db")
+SAFARI_HISTORY = Path.home() / "Library/Safari/History.db"
+CHROME_HISTORY = (
+    Path.home() / "Library/Application Support/Google/Chrome/Default/History"
+)
+SAFARI_EPOCH = 978307200  # 2001-01-01 in unix seconds, Safari's epoch
+CHROME_EPOCH = 11644473600  # seconds from 1601-01-01, Chrome's epoch, to 1970-01-01
+
+
+def url_host(url: str) -> str | None:
+    """The host of a URL or of a 'host/path' with no scheme, lowercased and without a
+    leading 'www.'; None for what is no site to allow: a scheme other than http(s),
+    localhost, an IP address."""
+    url = url.strip()
+    if "://" in url:
+        scheme, _, url = url.partition("://")
+        if scheme.lower() not in ("http", "https"):
+            return None
+    host = re.split(r"[/?#]", url, maxsplit=1)[0].rsplit("@", 1)[-1].split(":")[0]
+    host = host.lower().removeprefix("www.").rstrip(".")
+    if "." not in host or re.fullmatch(r"[\d.]+", host):
+        return None
+    return host
+
+
+def ago(seconds: float) -> str:
+    if seconds < 60:
+        return "just now"
+    for unit, size in (("d", 86400), ("h", 3600), ("m", 60)):
+        if seconds >= size:
+            return f"{int(seconds // size)}{unit} ago"
+    return "just now"
+
+
+def query_ro(db: Path, sql: str, params: tuple = ()) -> list[tuple]:
+    """Rows from a browser's database, which is never written. A running browser can
+    hold a lock on it, so try read-only, then immutable (no locking at all), then a
+    copy. Raises OSError or sqlite3.Error when the file cannot be read."""
+    for flags in ("mode=ro", "mode=ro&immutable=1"):
+        try:
+            con = sqlite3.connect(f"{db.as_uri()}?{flags}", uri=True)
+            try:
+                return con.execute(sql, params).fetchall()
+            finally:
+                con.close()
+        except sqlite3.Error:
+            pass
+    with tempfile.TemporaryDirectory() as d:
+        copy = Path(d) / db.name
+        shutil.copyfile(db, copy)
+        if (wal := db.with_name(db.name + "-wal")).exists():
+            shutil.copyfile(wal, copy.with_name(copy.name + "-wal"))
+        con = sqlite3.connect(copy)
+        try:
+            return con.execute(sql, params).fetchall()
+        finally:
+            con.close()
+
+
+def ct_blocked_sites(db: Path, now: float) -> list[tuple[str, str]]:
+    """(host, label) for each site Cold Turkey blocked in the last HISTORY_DAYS, the
+    latest first. Its statsBlocked table holds one row per block: the unix time and
+    the URL without its scheme."""
+    rows = query_ro(
+        db,
+        "SELECT date, domain FROM statsBlocked WHERE date >= ? ORDER BY date DESC",
+        (now - HISTORY_DAYS * 86400,),
+    )
+    last: dict[str, float] = {}
+    count: dict[str, int] = {}
+    for when, url in rows:
+        if host := url_host(str(url)):
+            last.setdefault(host, when)
+            count[host] = count.get(host, 0) + 1
+    return [(h, f"blocked {ago(now - t)} ({count[h]}×)") for h, t in last.items()]
+
+
+def visits_label(browser: str, n: int) -> str:
+    return f"{browser}, {n} visit{'' if n == 1 else 's'}"
+
+
+def by_host(rows: list[tuple]) -> list[tuple[str, int]]:
+    """(host, visits) from (url, visits) rows, summed per host, most visits first."""
+    total: dict[str, int] = {}
+    for url, n in rows:
+        if host := url_host(str(url)):
+            total[host] = total.get(host, 0) + int(n)
+    return sorted(total.items(), key=lambda kv: -kv[1])
+
+
+def safari_sites(db: Path, now: float) -> list[tuple[str, str]]:
+    """(host, label) for the sites Safari visited in the last HISTORY_DAYS, ranked by
+    the visits in that span. Its visit_time counts seconds from 2001-01-01."""
+    rows = query_ro(
+        db,
+        "SELECT i.url, COUNT(*) FROM history_visits v "
+        "JOIN history_items i ON i.id = v.history_item "
+        "WHERE v.visit_time >= ? GROUP BY i.id",
+        (now - HISTORY_DAYS * 86400 - SAFARI_EPOCH,),
+    )
+    return [(h, visits_label("Safari", n)) for h, n in by_host(rows)]
+
+
+def chrome_sites(db: Path, now: float) -> list[tuple[str, str]]:
+    """(host, label) for the sites Chrome visited in the last HISTORY_DAYS, ranked by
+    visit_count. Its last_visit_time counts microseconds from 1601-01-01."""
+    since = int((now - HISTORY_DAYS * 86400 + CHROME_EPOCH) * 1_000_000)
+    rows = query_ro(
+        db, "SELECT url, visit_count FROM urls WHERE last_visit_time >= ?", (since,)
+    )
+    return [(h, visits_label("Chrome", n)) for h, n in by_host(rows)]
+
+
+def add_sources() -> list[tuple[str, object, Path]]:
+    """(name, reader, database) for each place the 'focus add' picker finds sites."""
+    return [
+        ("Cold Turkey", ct_blocked_sites, CT_BROWSER_DB),
+        ("Safari", safari_sites, SAFARI_HISTORY),
+        ("Chrome", chrome_sites, CHROME_HISTORY),
+    ]
+
+
+def add_candidates(
+    cfg: dict, now: float, sources: list[tuple[str, object, Path]] | None = None
+) -> list[tuple[str, str, str]]:
+    """(key, shown, label) for the 'focus add' picker: sites Cold Turkey blocked lately,
+    then Safari's and Chrome's most visited, then the installed apps. A site the note
+    lists in any group (or under `others`) is left out, compared by host, and so is an
+    app any group names. Keys are 'site:HOST' and 'app:NAME', so a ticked row maps back
+    to what it showed: the site zoom.us stays a site though an app has that name."""
+    listed = {
+        _host_path(str(s))[0].removeprefix("www.")
+        for spec in cfg["groups"].values()
+        for s in (spec or {}).get("sites") or []
+    }
+    rows: list[tuple[str, str, str]] = []
+    seen: set[str] = set()
+    for name, read, db in add_sources() if sources is None else sources:
+        try:
+            found = read(db, now)
+        except (OSError, sqlite3.Error) as e:
+            note = paint(f"focus: {name} skipped: {e}", "2", sys.stderr)
+            print(note, file=sys.stderr)
+            continue
+        for host, label in found:
+            if host not in listed and host not in seen:
+                seen.add(host)
+                rows.append((SITE_PICK + host, host, label))
+    have = {
+        str(a).lower()
+        for spec in cfg["groups"].values()
+        for a in (spec or {}).get("apps") or []
+    }
+    return rows[:ADD_SITES_MAX] + [
+        (APP_PICK + a, a, "app") for a in installed_apps() if a.lower() not in have
+    ]
+
+
+def fzf_picks(code: int, out: str) -> list[str]:
+    """What the 'focus add' picker returned: the keys of the ticked rows, else the words
+    typed. fzf prints the query first (--print-query); 1 means nothing matched it, and
+    130 that it was cancelled."""
+    if code not in (0, 1):
+        sys.exit("focus: nothing added")
+    query, *picked = out.splitlines() or [""]
+    return [line.split("\t")[0] for line in picked] or query.split()
+
+
+def ticked_header(help_text: str) -> str:
+    """An fzf transform-header command that lists the ticked rows under help_text."""
+    return (
+        'if [ "${FZF_SELECT_COUNT:-0}" -gt 0 ]; then '
+        "printf '%s\\nPicked %s: ' "
+        f"'{help_text}' "
+        '"$FZF_SELECT_COUNT"; '
+        "printf '%s, ' {+2} | sed 's/, $//'; "
+        f"else printf '%s\\nPicked: nothing yet' '{help_text}'; fi"
+    )
+
+
+ADD_HELP = (
+    "SPACE or TAB ticks · ENTER adds the ticked rows, or else what you typed "
+    "(a site not listed works) · ESC cancels"
+)
+
+
+def pick_new_items(rows: list[tuple[str, str, str]]) -> list[str]:
+    """Search the candidate rows with fzf and tick several. ENTER with nothing ticked
+    takes the typed words rather than the row under the cursor, so a new site that
+    merely matches a listed one ('x.com' in 'netflix.com') is added as typed."""
+    r = subprocess.run(
+        [
+            "fzf",
+            "--multi",
+            "--print-query",
+            "--exact",
+            "--delimiter=\t",
+            "--with-nth=2,3",  # the key in field 1 stays hidden; it is what comes back
+            "--tabstop=32",
+            "--bind=space:toggle+clear-query",
+            (
+                "--bind=enter:transform:"
+                '[ "${FZF_SELECT_COUNT:-0}" -gt 0 ] || [ -z "$FZF_QUERY" ] '
+                "&& echo accept || echo print-query"
+            ),
+            f"--bind=multi:transform-header:{ticked_header(ADD_HELP)}",
+            "--prompt=allow > ",
+            "--marker=✓ ",
+            "--pointer=▶",
+            "--highlight-line",
+            "--color=marker:green:bold,selected-fg:green:bold,selected-hl:green",
+            f"--header={ADD_HELP}\nPicked: nothing yet",
+            "--header-first",
+        ],
+        input="\n".join("\t".join(row) for row in rows),
+        stdout=subprocess.PIPE,
+        text=True,
+        check=False,  # 1 (no match) still carries the typed query
+    )
+    return fzf_picks(r.returncode, r.stdout)
+
+
+def ask_sites(cfg: dict) -> list[str]:
+    """Bare 'focus add' at a terminal: what to allow; the mode menu comes next. With
+    fzf, a search over the sites seen lately and the installed apps, so the site just
+    blocked is one tick away (Yulong, 2026-12-03); without it, a typed line (modes may
+    follow). [] off a terminal or on nothing."""
     if not (sys.stdin.isatty() and sys.stderr.isatty()):
         return []
+    if shutil.which("fzf"):
+        return pick_new_items(add_candidates(cfg, time.time()))
     try:
-        line = input("sites to allow (space-separated): ")
+        line = input("sites or apps to allow (space-separated): ")
     except (EOFError, KeyboardInterrupt):
         print()
         sys.exit("focus: nothing added")
@@ -3383,7 +3721,7 @@ def pick_modes(cfg: dict, sites: list[str]) -> list[str]:
                 picker,
                 "select",
                 "--title",
-                f"allow {', '.join(sites)} in which modes?",
+                f"allow {', '.join(s.removeprefix(APP_PICK) for s in sites)} in which modes?",
                 "--items",
                 items,
             ],
@@ -3398,26 +3736,45 @@ def pick_modes(cfg: dict, sites: list[str]) -> list[str]:
     return picked
 
 
-def parse_add_others(cfg: dict, words: list[str]) -> tuple[list[str], list[str]]:
-    """'x.com y.org research admin' -> (sites, modes); 'all' means every mode."""
+def parse_add_others(
+    cfg: dict, words: list[str], app: bool = False
+) -> tuple[list[str], list[str]]:
+    """'x.com WhatsApp research admin' -> (['x.com', 'app:WhatsApp'], modes); 'all'
+    means every mode. A word that names an installed app, ignoring case, is that app
+    ('zoom.us' too), else a word that looks like a site is a site; with --app, or as
+    'app:NAME', every word is an app (Yulong, 2026-12-03). 'site:HOST', what the picker
+    returns for a ticked site, is that site."""
     modes = [w for w in words if w in cfg["modes"] or w == "all"]
-    sites = [w for w in words if w not in modes]
+    rest = [w for w in words if w not in modes]
     if "all" in modes:
         modes = list(cfg["modes"])
-    for w in sites:
-        if not looks_like_site(w):
+    installed = {a.lower(): a for a in installed_apps()} if rest else {}
+    items = []
+    refuse_blank([w.removeprefix(SITE_PICK) for w in rest])
+    for w in rest:
+        name = w.removeprefix(APP_PICK)
+        if w.startswith(SITE_PICK):
+            items.append(w.removeprefix(SITE_PICK))
+        elif app or w.startswith(APP_PICK) or w.lower() in installed:
+            items.append(APP_PICK + installed.get(name.lower(), name))
+        elif looks_like_site(w):
+            items.append(w)
+        else:
             sys.exit(
-                f"focus: {w!r} is not a site (no '.'), and the site form takes only "
-                f"modes after it ({', '.join(cfg['modes'])}, all); to add to a group, "
-                "put the group first: focus add GROUP SITE. Groups are "
+                f"focus: {w!r} is not a site (no '.') nor an installed app, and the "
+                f"site form takes only modes after it ({', '.join(cfg['modes'])}, "
+                "all); to add to a group, put the group first: focus add GROUP SITE "
+                "(--app for apps). Groups are "
                 f"{', '.join(g for g in cfg['groups'] if not is_others_group(cfg, g))}"
             )
-    return sites, modes
+    return items, modes
 
 
 def cmd_add_others(cfg_path: Path, sites: list[str], modes: list[str]) -> None:
     """'focus add SITE [MODE…]' with no group: hold the sites under `others:`, allowed in
-    the modes named or ticked, until they are sorted into a group."""
+    the modes named or ticked, until they are sorted into a group. An 'app:NAME' item
+    is held the same way, as an app those modes allow."""
+    refuse_blank(sites)
     base = load_config(cfg_path)
     modes = modes or pick_modes(base, sites)
     if not base.get(OTHERS):  # no others yet: any others-<mode> group is the user's own
@@ -3429,17 +3786,20 @@ def cmd_add_others(cfg_path: Path, sites: list[str], modes: list[str]) -> None:
     cfg = copy.deepcopy(base)
     for m in modes:
         attach_others(cfg, m, sites)
+    apps = [s for s in sites if s.startswith(APP_PICK)]
     _apply_add(
         cfg_path,
         cfg,
         lambda: add_to_others(cfg_path, sites, modes),
         f"{OTHERS} ({', '.join(modes)})",
-        app=False,
+        app=len(apps) == len(sites),
+        apps_too=bool(apps),
     )
 
 
 def cmd_add(cfg_path: Path, group: str, items: list[str], app: bool) -> None:
     kind = "apps" if app else "sites"
+    refuse_blank(items)
     cfg = copy.deepcopy(load_config(cfg_path))
     names = [g for g in cfg["groups"] if not is_others_group(cfg, g)]
     if group not in names:
@@ -3451,26 +3811,52 @@ def cmd_add(cfg_path: Path, group: str, items: list[str], app: bool) -> None:
     )
 
 
-def _apply_add(cfg_path: Path, cfg: dict, write, label: str, app: bool) -> None:
+def _apply_add(
+    cfg_path: Path, cfg: dict, write, label: str, app: bool, apps_too: bool = False
+) -> None:
     """Gate on what the in-memory `cfg` (the note plus the addition) would loosen, then
     write the note and sync. The gate comes first: otherwise a queued agent add would
     already sit in the note, and the next sync run by anyone would apply it without the
-    delay."""
+    delay. `app`: only apps were added, so there is nothing to sync; `apps_too`: some
+    were, so Cold Turkey needs a hand edit."""
     # Reconcile both apps even when the note already had the items: a repeat of a queued
     # 'add' must still apply it. One gate covers both apps, keyed by everything both would
     # loosen, so the repeat after the delay runs the whole thing in one go.
     print("ScreenZen changes:")
+    # An app a mode now allows leaves its block. Cold Turkey's CLI cannot remove it, but
+    # the note is what the next hand edit or export applies, so it counts as loosening.
+    base = load_config(cfg_path)
+    unblocked = [
+        f"{PREFIX}{m}:-app {a}"
+        for m in base["modes"]
+        if m in cfg["modes"]
+        for a in blocked_app_names(base, m)
+        if a not in blocked_app_names(cfg, m)
+    ]
+    # So does an app that leaves a 🚫 group's pause in a mode, running or not: the
+    # dry run below sees only the running mode, and the next start of another mode
+    # would lift that pause with no gate (review, 2026-12-03).
+    for m in base["modes"]:
+        if m in cfg["modes"]:
+            before, after = sz_pause_apps(base, m), sz_pause_apps(cfg, m)
+            unblocked += [
+                f"screenzen:{m}:-app {before[k]}" for k in before if k not in after
+            ]
     # An app add never runs sync, so sync's pending loosening is not this command's to gate.
-    loosen = ([] if app else sync_loosen(cfg, read_blocks())) + cmd_screenzen(
-        cfg, dry_run=True
+    loosen = (
+        unblocked
+        + ([] if app else sync_loosen(cfg, read_blocks()))
+        + cmd_screenzen(cfg, dry_run=True)
     )
     if loosen:
         gate(cfg, "add:" + ",".join(sorted(loosen)), f"allowing {', '.join(loosen)}")
     added = write()
-    print(f"\n{label}: added {', '.join(added) or 'nothing new (already listed)'}")
+    shown = [a.removeprefix(APP_PICK) for a in added]
+    print(f"\n{label}: added {', '.join(shown) or 'nothing new (already listed)'}")
     cfg = load_config(cfg_path)  # re-read: validates the edited note
-    if app:
+    if app or apps_too:
         print("Apps need a manual edit in Cold Turkey; focus status names it.")
+    if app:
         cmd_screenzen(cfg, dry_run=False, gated=False)
     else:
         cmd_sync(cfg, gated=False)  # writes ScreenZen too
@@ -3553,8 +3939,14 @@ def group_contents(cfg: dict, group: str) -> list[str]:
 
 
 def ungrouped_apps(cfg: dict) -> list[str]:
-    """Installed apps no group names, so a session can still pick them one by one."""
-    grouped = {a for g in cfg["groups"] for a in group_items(cfg, [g], "apps")}
+    """Installed apps no group names, so a session can still pick them one by one. An
+    app held under `others` counts as in no group: the picker hides those groups."""
+    grouped = {
+        a
+        for g in cfg["groups"]
+        if not is_others_group(cfg, g)
+        for a in group_items(cfg, [g], "apps")
+    }
     return [a for a in installed_apps() if a not in grouped]
 
 
@@ -3644,14 +4036,7 @@ def pick_choices(cfg: dict, exclude: list[str]) -> list[tuple[str, str, str]]:
 # what ENTER will start. FZF_SELECT_COUNT is 0 when nothing is ticked, and {+2} would
 # then name the row under the cursor, so the count decides which line to print.
 PICK_HELP = "Type to search · SPACE or TAB ticks · ENTER starts · ESC cancels"
-PICK_HEADER = (
-    'if [ "${FZF_SELECT_COUNT:-0}" -gt 0 ]; then '
-    "printf '%s\\nPicked %s: ' "
-    f"'{PICK_HELP}' "
-    '"$FZF_SELECT_COUNT"; '
-    "printf '%s, ' {+2} | sed 's/, $//'; "
-    f"else printf '%s\\nPicked: nothing yet' '{PICK_HELP}'; fi"
-)
+PICK_HEADER = ticked_header(PICK_HELP)
 
 
 def pick_groups(cfg: dict, exclude: list[str], preset: list[str] = ()) -> list[str]:
@@ -4573,13 +4958,17 @@ def alfred_only(cfg: dict, query: str) -> list[dict]:
     return rows + found[:50]
 
 
-def alfred_add_others(cfg: dict, words: list[str]) -> list[dict]:
+def alfred_add_others(
+    cfg: dict, words: list[str], apps: set[str] = frozenset()
+) -> list[dict]:
     """'add x.com research' rows: one per mode still to tick (autocomplete), and, once a
-    mode is named, a row that runs the add. A trailing partial word narrows the modes."""
+    mode is named, a row that runs the add. A trailing partial word narrows the modes.
+    `apps`: lowercased names of the installed apps, words that are no partial either."""
     modes = [*cfg["modes"], "all"]
+    last = words[-1]
     partial = (
-        words[-1]
-        if not looks_like_site(words[-1]) and words[-1] not in modes
+        last
+        if not looks_like_site(last) and last not in modes and last.lower() not in apps
         else ""
     )
     done = words[:-1] if partial else words
@@ -4634,14 +5023,13 @@ def cmd_alfred(cfg: dict, query: str) -> None:
             }
             print(json.dumps({"items": [row]}))
             return
-        # 'add zotero.org research' or 'add research zotero.org': a site, no group
-        if (
-            len(words) >= 2
-            and words[1] not in groups
-            and any(looks_like_site(w) for w in words[1:])
-        ):
-            print(json.dumps({"items": alfred_add_others(cfg, words)}))
-            return
+        # 'add zotero.org research' or 'add research zotero.org': a site, no group; or
+        # 'add WhatsApp research': an installed app, likewise
+        if len(words) >= 2 and words[1] not in groups:
+            apps = {a.lower() for a in installed_apps()}
+            if any(looks_like_site(w) or w.lower() in apps for w in words[1:]):
+                print(json.dumps({"items": alfred_add_others(cfg, words, apps)}))
+                return
         prefix = words[1] if len(words) > 1 else ""
         rows = [
             {
@@ -5063,14 +5451,19 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "args",
         nargs="*",
-        help="export: output file; add: GROUP SITE [SITE…], or SITE [SITE…] [MODE…|all]"
-        " to hold sites under 'others' (asks the modes when none is named); only: [GROUP…] [MINUTES] | end;"
+        help="export: output file; add: GROUP SITE [SITE…], or SITE|APP [SITE|APP…] [MODE…|all]"
+        " to hold them under 'others' (asks the modes when none is named; with no words at"
+        " a terminal, a picker of recent sites and installed apps); only: [GROUP…] [MINUTES] | end;"
         " a capped mode, or a mode with --commit: [MINUTES]; allow: SITE [SITE…]",
     )
     p.add_argument(
         "--dry-run", action="store_true", help="screenzen, pull: show changes only"
     )
-    p.add_argument("--app", action="store_true", help="add: the items are app names")
+    p.add_argument(
+        "--app",
+        action="store_true",
+        help="add: the items are app names (to a group, or held under 'others')",
+    )
     p.add_argument(
         "--day",
         action="store_true",
@@ -5187,10 +5580,10 @@ def main() -> None:
         case "add":
             usage = (
                 "focus: usage: focus add GROUP SITE [SITE…] (--app for apps), or "
-                f"focus add SITE [SITE…] [MODE…] to hold sites under '{OTHERS}'"
+                f"focus add SITE|APP [SITE|APP…] [MODE…] to hold them under '{OTHERS}'"
             )
             if not a.args:  # bare 'focus add' at a terminal: ask for the sites
-                a.args = ask_sites() or sys.exit(usage)
+                a.args = ask_sites(cfg) or sys.exit(usage)
             if (
                 a.args
                 and a.args[0] in cfg["groups"]
@@ -5200,12 +5593,7 @@ def main() -> None:
                     sys.exit(usage)
                 cmd_add(a.config, a.args[0], a.args[1:], a.app)
             else:
-                if a.app:
-                    sys.exit(
-                        f"focus: apps go in a group, not '{OTHERS}' (a mode blocks apps "
-                        "rather than allowing them): focus add GROUP --app NAME"
-                    )
-                sites, modes = parse_add_others(cfg, a.args)
+                sites, modes = parse_add_others(cfg, a.args, app=a.app)
                 if not sites:
                     sys.exit(usage)
                 cmd_add_others(a.config, sites, modes)
