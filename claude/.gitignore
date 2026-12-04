@@ -19,8 +19,8 @@ security_warnings_state_*.json
 file-history/
 history.jsonl
 shell-snapshots/
-statsig/
-todos/
+statsig
+todos
 debug/
 downloads/
 ide/
@@ -44,7 +44,7 @@ usage-data/
 image-cache/
 backups/
 bash-commands.log
-logs/
+logs
 sessions/
 .last-update-result.json
 
@@ -54,7 +54,7 @@ vercel-plugin-telemetry-preference
 
 # Server-pushed runtime state (re-syncs on its own; managed by Claude Code server)
 policy-limits.json*
-remote-settings.json
+remote-settings.json*
 
 # We DO track: CLAUDE.md, settings.json, agents/, notify.sh
 .config.json
@@ -83,3 +83,7 @@ uploads/
 
 # SendFeedback drafts queued locally by Claude Code, never sent without approval
 feedback/
+
+# Machine state the hn sync committed as empty files on 2026-12-03 (acbc3751)
+access-audit
+.device-keys.json
