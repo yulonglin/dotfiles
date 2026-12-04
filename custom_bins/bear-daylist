@@ -19,6 +19,7 @@ import datetime as dt
 import json
 import subprocess
 import sys
+from urllib.parse import quote
 
 DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 MONTHS = [
@@ -166,9 +167,11 @@ def open_day(d: dt.date, today: dt.date) -> None:
             )
         )
         note_id = (rows[0] if isinstance(rows, list) else rows)["id"]
-        bear("app", "open", note_id, "--edit")
+        url = f"bear://x-callback-url/open-note?id={note_id}&edit=yes"
     else:
-        bear("app", "open", "--title", t)
+        url = f"bear://x-callback-url/open-note?title={quote(t)}"
+    # the bear:// URL is the route the old workflow proved; bearcli only creates
+    subprocess.run(["/usr/bin/open", url], check=True)
 
 
 def main(argv: list[str]) -> int:
