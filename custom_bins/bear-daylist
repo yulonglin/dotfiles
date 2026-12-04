@@ -1,0 +1,153 @@
+#!/usr/bin/env python3
+"""Open Bear Day List notes by day: today, tomorrow, a weekday, or "last fri".
+
+Day List notes are titled "Day List — 2 Dec 2026, Wed" (Yulong, 2026-12-03).
+
+    bear-daylist alfred [QUERY]   Alfred script-filter JSON: tomorrow, today, then 13 days back
+    bear-daylist open DATE        open that day's note (DATE: YYYY-MM-DD, today, tomorrow,
+                                  yesterday, mon..sun, "last fri"); today and later are
+                                  created if missing, past days only open
+    bear-daylist title DATE       print the note title for DATE
+
+Weekdays use a rolling window, so no week start is needed: "fri" is the most recent Friday
+(today included, 0-6 days back) and "last fri" is the Friday before it (7-13 days back).
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+import subprocess
+import sys
+
+DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+MONTHS = [
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "May",
+    "Jun",
+    "Jul",
+    "Aug",
+    "Sep",
+    "Oct",
+    "Nov",
+    "Dec",
+]
+BACK = 13  # days of history the Alfred list offers: this week and last
+TEMPLATE = "# {title}\n## MITs\n- [ ] "
+
+
+def title(d: dt.date) -> str:
+    # built by hand, not strftime, so the locale cannot change month or weekday names
+    return f"Day List — {d.day} {MONTHS[d.month - 1]} {d.year}, {DAYS[d.weekday()].title()}"
+
+
+def resolve(spec: str, today: dt.date) -> dt.date:
+    s = " ".join(spec.lower().split())
+    words = {"today": 0, "tomorrow": 1, "tmr": 1, "tmrw": 1, "yesterday": -1}
+    if s in words:
+        return today + dt.timedelta(days=words[s])
+    last = s.startswith("last ")
+    day = s.removeprefix("last ")[:3]
+    if day in DAYS:
+        back = (today.weekday() - DAYS.index(day)) % 7
+        return today - dt.timedelta(days=back + (7 if last else 0))
+    try:
+        return dt.date.fromisoformat(s)
+    except ValueError:
+        raise SystemExit(
+            f"bear-daylist: cannot read the day {spec!r}; try today, tomorrow, fri, last fri or YYYY-MM-DD"
+        )
+
+
+def relative(offset: int) -> str:
+    return {1: "Tomorrow", 0: "Today", -1: "Yesterday"}.get(
+        offset, f"{-offset} days ago"
+    )
+
+
+def alfred_items(today: dt.date) -> dict:
+    items = []
+    for offset in range(1, -BACK - 1, -1):
+        d = today + dt.timedelta(days=offset)
+        short = DAYS[d.weekday()]
+        words = [short, d.strftime("%A").lower(), title(d), d.isoformat()]
+        words += {1: ["tomorrow", "tmr", "tmrw"], 0: ["today"], -1: ["yesterday"]}.get(
+            offset, []
+        )
+        # "last fri" names the one 7-13 days back; a bare "fri" ranks the recent one first
+        words.append("last" if offset <= -7 else "this")
+        items.append(
+            {
+                "uid": d.isoformat(),
+                "title": title(d),
+                "subtitle": relative(offset)
+                + ("  ·  created if missing" if offset >= 0 else ""),
+                "arg": d.isoformat(),
+                "match": " ".join(words),
+                "autocomplete": relative(offset).lower()
+                if abs(offset) <= 1
+                else ("last " if offset <= -7 else "") + short,
+            }
+        )
+    return {"items": items}
+
+
+def bear(*args: str) -> str:
+    out = subprocess.run(
+        ["bearcli", *args], check=False, capture_output=True, text=True
+    )
+    if out.returncode != 0:
+        raise SystemExit(
+            f"bear-daylist: bearcli {args[0]} failed: {out.stderr.strip() or out.stdout.strip()}"
+        )
+    return out.stdout
+
+
+def open_day(d: dt.date, today: dt.date) -> None:
+    t = title(d)
+    if d >= today:
+        rows = json.loads(
+            bear(
+                "create",
+                t,
+                "--content",
+                TEMPLATE.format(title=t),
+                "--if-not-exists",
+                "--format",
+                "json",
+                "--fields",
+                "id",
+            )
+        )
+        note_id = (rows[0] if isinstance(rows, list) else rows)["id"]
+        bear("app", "open", note_id, "--edit")
+    else:
+        bear("app", "open", "--title", t)
+
+
+def main(argv: list[str]) -> int:
+    if not argv or argv[0] in {"-h", "--help", "help"}:
+        print(__doc__.strip())
+        return 0
+    today = dt.date.today()
+    cmd, rest = argv[0], " ".join(argv[1:])
+    if cmd == "alfred":
+        print(json.dumps(alfred_items(today), ensure_ascii=False))
+    elif cmd == "open":
+        open_day(resolve(rest or "today", today), today)
+    elif cmd == "title":
+        print(title(resolve(rest or "today", today)))
+    else:
+        print(
+            f"bear-daylist: unknown command {cmd!r}; see bear-daylist --help",
+            file=sys.stderr,
+        )
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
