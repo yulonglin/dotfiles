@@ -1,4 +1,4 @@
-# aliases/agent-modes.sh — one Claude Code agent view per work mode
+# aliases/agent-modes.sh — claude-<mode>: one Claude Code agent view per work mode
 #
 # `claude agents --cwd <path>` lists only sessions started under <path>, and it
 # takes a single path (a second --cwd replaces the first), so each mode is one
@@ -11,21 +11,22 @@
 #
 # Each alias first changes into its tree, because whether a session dispatched
 # from a filtered view starts in that tree was not verified. Extra arguments
-# pass through to `claude agents`, e.g. `av-admin --json --all`.
+# pass through to `claude agents`, e.g. `claude-admin --json --all`.
 
-_av() {
+_claude_mode_view() {
     local dir=$1
     shift
     if [[ ! -d $dir ]]; then
-        print -u2 "av: $dir does not exist"
+        print -u2 "claude-mode: $dir does not exist"
         return 1
     fi
     (cd "$dir" && claude agents --cwd "$dir" "$@")
 }
 
-av-tools()    { _av "$HOME/code" "$@"; }
-av-life()     { _av "$HOME/Documents" "$@"; }
-av-admin()    { _av "$HOME/Documents/admin" "$@"; }
-av-comms()    { _av "$HOME/Documents/comms" --add-dir "$HOME/vault" "$@"; }
-av-health()   { _av "$HOME/Documents/health" "$@"; }
-av-research() { _av "$HOME/projects" --add-dir "$HOME/vault/research" "$@"; }
+# claude-tools is taken (custom_bins/claude-tools), hence claude-tooling.
+claude-tooling()  { _claude_mode_view "$HOME/code" "$@"; }
+claude-life()     { _claude_mode_view "$HOME/Documents" "$@"; }
+claude-admin()    { _claude_mode_view "$HOME/Documents/admin" "$@"; }
+claude-comms()    { _claude_mode_view "$HOME/Documents/comms" --add-dir "$HOME/vault" "$@"; }
+claude-health()   { _claude_mode_view "$HOME/Documents/health" "$@"; }
+claude-research() { _claude_mode_view "$HOME/projects" --add-dir "$HOME/vault/research" "$@"; }
