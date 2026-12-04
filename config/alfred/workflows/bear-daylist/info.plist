@@ -36,7 +36,7 @@
 			<key>config</key>
 			<dict>
 				<key>alfredfiltersresults</key>
-				<true/>
+				<false/>
 				<key>alfredfiltersresultsmatchmode</key>
 				<integer>0</integer>
 				<key>argumenttreatemptyqueryasnil</key>
@@ -56,7 +56,7 @@
 				<key>queuedelaymode</key>
 				<integer>0</integer>
 				<key>queuemode</key>
-				<integer>1</integer>
+				<integer>2</integer>
 				<key>runningsubtext</key>
 				<string></string>
 				<key>script</key>
@@ -108,7 +108,7 @@ bear-daylist open "$1"</string>
 		</dict>
 	</array>
 	<key>readme</key>
-	<string>Type "dl" then tomorrow (tmr), today, yesterday, a weekday ("dl fri"), last week's ("dl last fri"), or a date ("dl 2 dec"). Today and tomorrow are created if missing.
+	<string>Type "dl" then tomorrow (tmr), today, yesterday, a weekday ("dl fri"), last week's ("dl last fri"), or a date ("dl 2 dec"). "fri" is the most recent Friday (today included); "last fri" the one before. Today and tomorrow are created if missing; past days only open.
 
 Logic lives in ~/code/dotfiles/custom_bins/bear-daylist; this plist is versioned in config/alfred/workflows/bear-daylist.</string>
 	<key>uidata</key>

@@ -57,9 +57,22 @@ def resolve(spec: str, today: dt.date) -> dt.date:
     try:
         return dt.date.fromisoformat(s)
     except ValueError:
-        raise SystemExit(
-            f"bear-daylist: cannot read the day {spec!r}; try today, tomorrow, fri, last fri or YYYY-MM-DD"
-        )
+        pass
+    # "2 dec" or "dec 2": the most recent such date, today included (tomorrow if it is that)
+    parts = s.replace(",", " ").split()
+    if len(parts) == 2:
+        num, mon = parts if parts[0].isdigit() else parts[::-1]
+        if num.isdigit() and mon[:3].title() in MONTHS:
+            for year in (today.year + 1, today.year, today.year - 1):
+                try:
+                    d = dt.date(year, MONTHS.index(mon[:3].title()) + 1, int(num))
+                except ValueError:
+                    continue
+                if d <= today + dt.timedelta(days=1):
+                    return d
+    raise SystemExit(
+        f"bear-daylist: cannot read the day {spec!r}; try today, tomorrow, fri, last fri, 2 dec or YYYY-MM-DD"
+    )
 
 
 def relative(offset: int) -> str:
@@ -68,7 +81,38 @@ def relative(offset: int) -> str:
     )
 
 
-def alfred_items(today: dt.date) -> dict:
+def alfred_items(today: dt.date, query: str = "") -> dict:
+    """The script filters, not Alfred: Alfred's word-prefix match lists tomorrow first for
+    "fri" and every December row for "2 dec". A query that names a day puts that day alone;
+    anything else narrows the list to rows whose words start with every query word."""
+    items = _all_items(today)
+    q = query.strip()
+    if not q:
+        return {"items": items}
+    try:
+        picked = resolve(q, today).isoformat()
+    except SystemExit:
+        picked = None
+    if picked:
+        hit = [i for i in items if i["arg"] == picked]
+        if hit:
+            return {"items": hit}
+        d = dt.date.fromisoformat(picked)
+        return {
+            "items": [
+                {"title": title(d), "subtitle": "Opens if it exists", "arg": picked}
+            ]
+        }
+    qw = q.lower().split()
+    keep = [
+        i
+        for i in items
+        if all(any(w.startswith(x) for w in i["match"].lower().split()) for x in qw)
+    ]
+    return {"items": keep or [{"title": f"No Day List matches {q!r}", "valid": False}]}
+
+
+def _all_items(today: dt.date) -> list[dict]:
     items = []
     for offset in range(1, -BACK - 1, -1):
         d = today + dt.timedelta(days=offset)
@@ -81,7 +125,6 @@ def alfred_items(today: dt.date) -> dict:
         words.append("last" if offset <= -7 else "this")
         items.append(
             {
-                "uid": d.isoformat(),
                 "title": title(d),
                 "subtitle": relative(offset)
                 + ("  ·  created if missing" if offset >= 0 else ""),
@@ -92,7 +135,7 @@ def alfred_items(today: dt.date) -> dict:
                 else ("last " if offset <= -7 else "") + short,
             }
         )
-    return {"items": items}
+    return items
 
 
 def bear(*args: str) -> str:
@@ -135,7 +178,7 @@ def main(argv: list[str]) -> int:
     today = dt.date.today()
     cmd, rest = argv[0], " ".join(argv[1:])
     if cmd == "alfred":
-        print(json.dumps(alfred_items(today), ensure_ascii=False))
+        print(json.dumps(alfred_items(today, rest), ensure_ascii=False))
     elif cmd == "open":
         open_day(resolve(rest or "today", today), today)
     elif cmd == "title":
