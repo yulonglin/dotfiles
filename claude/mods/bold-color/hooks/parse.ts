@@ -136,6 +136,10 @@ export function inline(s: string): Inline[] {
     } else if ((m = /^~~(.+?)~~/.exec(rest))) {
       flush()
       out.push({ t: 'strike', c: inline(m[1] ?? '') })
+    } else if ((i === 0 || /\s|\(/.test(s[i - 1] ?? ' ')) && (m = /^https?:\/\/[^\s<>()]*[^\s<>().,;:!?'"]/.exec(rest))) {
+      // A bare URL stays clickable, as the engine's renderer makes it.
+      flush()
+      out.push({ t: 'link', href: m[0], c: [{ t: 'text', v: m[0] }] })
     } else if ((m = /^\[([^\]]+)\]\(([^)\s]+)\)/.exec(rest))) {
       flush()
       out.push({ t: 'link', href: m[2] ?? '', c: inline(m[1] ?? '') })

@@ -28,12 +28,21 @@ export const register: Register = on => {
         switch (n.t) {
           case 'text':
             return n.v
-          case 'code':
-            return (
+          case 'code': {
+            const code = (
               <Text key={key} color={CODE_COLOR}>
                 {n.v}
               </Text>
             )
+            // An absolute path in backticks stays clickable, as the engine links it.
+            return /^\/\S+$/.test(n.v) ? (
+              <Link key={key} href={`file://${encodeURI(n.v)}`}>
+                {code}
+              </Link>
+            ) : (
+              code
+            )
+          }
           case 'bold':
             return (
               <Text key={key} bold color={BOLD_COLOR}>
@@ -53,6 +62,11 @@ export const register: Register = on => {
               </Text>
             )
           case 'link':
+            // A bare URL is its own text: childless, so a terminal without OSC 8
+            // prints it once rather than text-then-URL.
+            if (n.c.length === 1 && n.c[0]?.t === 'text' && n.c[0].v === n.href) {
+              return <Link key={key} href={n.href} />
+            }
             return (
               <Link key={key} href={n.href}>
                 {runs(n.c, key)}
