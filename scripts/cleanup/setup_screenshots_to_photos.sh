@@ -10,6 +10,7 @@
 # code hash, so macOS may ask again.
 #
 #   setup_screenshots_to_photos.sh              build, install and load the agent
+#   setup_screenshots_to_photos.sh --pilot      build, then import 3 copied files once via launchd
 #   setup_screenshots_to_photos.sh --uninstall  unload the agent and move its plist aside
 set -euo pipefail
 
@@ -59,6 +60,51 @@ if [[ ! -x "$BIN" || "$(cat "$STATE_DIR/build.sha256" 2>/dev/null)" != "$src_has
     codesign --force --sign - --identifier "$LABEL" "$BIN"
     print -r -- "$src_hash" > "$STATE_DIR/build.sha256"
     print "Built $BIN (new code hash: macOS may ask for Photos access again)"
+fi
+
+if [[ "${1:-}" == --pilot ]]; then
+    # Import 2 screenshots and 1 recording from copies in $STATE_DIR/pilot, run by launchd so
+    # the Photos grant goes to this binary, then unload. The copies keep each original's name,
+    # size and dates, so the full run's ledger later skips those originals.
+    pilot="$STATE_DIR/pilot"
+    mkdir -p "$pilot"
+    setopt extended_glob
+    existing=("$pilot"/*(N.))
+    if (( ${#existing} == 0 )); then
+        imgs=("$WATCH_DIR"/*.(#i)(png|jpg|jpeg|heic)(N.On[1,2]))
+        vids=("$WATCH_DIR"/*.(#i)(mov|mp4|m4v)(N.oL[1]))
+        for f in $imgs $vids; do ditto "$f" "$pilot/${f:t}"; done
+    fi
+    "$BIN" --dir "$pilot" --dry-run
+    plabel="$LABEL.pilot"
+    plist_tmp="$STATE_DIR/$plabel.plist"
+    cat > "$plist_tmp" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key><string>$plabel</string>
+    <key>ProgramArguments</key><array><string>$BIN</string><string>--dir</string><string>$pilot</string></array>
+    <key>RunAtLoad</key><true/>
+    <key>StandardOutPath</key><string>$STATE_DIR/pilot.log</string>
+    <key>StandardErrorPath</key><string>$STATE_DIR/pilot.log</string>
+</dict>
+</plist>
+EOF
+    : > "$STATE_DIR/pilot.log"
+    launchctl bootout "gui/$(id -u)/$plabel" 2>/dev/null || true
+    launchctl bootstrap "gui/$(id -u)" "$plist_tmp"
+    print "Pilot started. Click Allow if macOS asks for Photos access for screenshots-to-photos."
+    for _ in {1..130}; do
+        sleep 5
+        launchctl print "gui/$(id -u)/$plabel" 2>/dev/null | grep -q 'state = running' || break
+    done
+    launchctl bootout "gui/$(id -u)/$plabel" 2>/dev/null || true
+    print "--- pilot log ---"
+    cat "$STATE_DIR/pilot.log"
+    print "--- pass if: 3 'imported' lines and a 'check: 3/3' line dated in the past ---"
+    print "Then install the agent (backfills the rest): zsh ${0:A}"
+    exit 0
 fi
 
 cat > "$PLIST" <<EOF
