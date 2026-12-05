@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>bundleid</key>
+	<string>com.yulong.bear-daylist</string>
+	<key>category</key>
+	<string>Productivity</string>
+	<key>connections</key>
+	<dict>
+		<key>FE7A8509-650D-413E-894A-862830A4A851</key>
+		<array>
+			<dict>
+				<key>destinationuid</key>
+				<string>77FA8FEE-30F0-4096-BBB7-46871867753B</string>
+				<key>modifiers</key>
+				<integer>0</integer>
+				<key>modifiersubtext</key>
+				<string></string>
+				<key>vitoclose</key>
+				<false/>
+			</dict>
+		</array>
+	</dict>
+	<key>createdby</key>
+	<string>Yulong Lin</string>
+	<key>description</key>
+	<string>Open a Day List in Bear by day: tomorrow, today, a weekday, or last week's</string>
+	<key>disabled</key>
+	<false/>
+	<key>name</key>
+	<string>Bear Day List</string>
+	<key>objects</key>
+	<array>
+		<dict>
+			<key>config</key>
+			<dict>
+				<key>alfredfiltersresults</key>
+				<false/>
+				<key>alfredfiltersresultsmatchmode</key>
+				<integer>0</integer>
+				<key>argumenttreatemptyqueryasnil</key>
+				<true/>
+				<key>argumenttrimmode</key>
+				<integer>0</integer>
+				<key>argumenttype</key>
+				<integer>1</integer>
+				<key>escaping</key>
+				<integer>102</integer>
+				<key>keyword</key>
+				<string>day</string>
+				<key>queuedelaycustom</key>
+				<integer>3</integer>
+				<key>queuedelayimmediatelyinitially</key>
+				<true/>
+				<key>queuedelaymode</key>
+				<integer>0</integer>
+				<key>queuemode</key>
+				<integer>2</integer>
+				<key>runningsubtext</key>
+				<string></string>
+				<key>script</key>
+				<string>export PATH="$HOME/code/dotfiles/custom_bins:/opt/homebrew/bin:/usr/local/bin:$PATH"
+bear-daylist alfred "$1"</string>
+				<key>scriptargtype</key>
+				<integer>1</integer>
+				<key>scriptfile</key>
+				<string></string>
+				<key>subtext</key>
+				<string>tomorrow, today, fri, last fri, 2 dec…</string>
+				<key>title</key>
+				<string>Open a Day List</string>
+				<key>type</key>
+				<integer>0</integer>
+				<key>withspace</key>
+				<true/>
+			</dict>
+			<key>type</key>
+			<string>alfred.workflow.input.scriptfilter</string>
+			<key>uid</key>
+			<string>FE7A8509-650D-413E-894A-862830A4A851</string>
+			<key>version</key>
+			<integer>3</integer>
+		</dict>
+		<dict>
+			<key>config</key>
+			<dict>
+				<key>concurrently</key>
+				<false/>
+				<key>escaping</key>
+				<integer>102</integer>
+				<key>script</key>
+				<string>export PATH="$HOME/code/dotfiles/custom_bins:/opt/homebrew/bin:/usr/local/bin:$PATH"
+bear-daylist open "$1"</string>
+				<key>scriptargtype</key>
+				<integer>1</integer>
+				<key>scriptfile</key>
+				<string></string>
+				<key>type</key>
+				<integer>0</integer>
+			</dict>
+			<key>type</key>
+			<string>alfred.workflow.action.script</string>
+			<key>uid</key>
+			<string>77FA8FEE-30F0-4096-BBB7-46871867753B</string>
+			<key>version</key>
+			<integer>2</integer>
+		</dict>
+	</array>
+	<key>readme</key>
+	<string>Type "day" then tomorrow (tmr), today, yesterday, a weekday ("day fri"), last week's ("day last fri"), or a date ("day 2 dec"). "fri" is the most recent Friday (today included); "last fri" the one before. Today and tomorrow are created if missing; past days only open.
+
+Logic lives in ~/code/dotfiles/custom_bins/bear-daylist; this plist is versioned in config/alfred/workflows/bear-daylist.</string>
+	<key>uidata</key>
+	<dict>
+		<key>77FA8FEE-30F0-4096-BBB7-46871867753B</key>
+		<dict>
+			<key>xpos</key>
+			<real>320.0</real>
+			<key>ypos</key>
+			<real>60.0</real>
+		</dict>
+		<key>FE7A8509-650D-413E-894A-862830A4A851</key>
+		<dict>
+			<key>xpos</key>
+			<real>60.0</real>
+			<key>ypos</key>
+			<real>60.0</real>
+		</dict>
+	</dict>
+	<key>variables</key>
+	<dict/>
+	<key>version</key>
+	<string>2.0</string>
+	<key>webaddress</key>
+	<string></string>
+</dict>
+</plist>
