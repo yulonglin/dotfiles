@@ -69,6 +69,13 @@ test('desktop is left alone', async $ => {
   await ui.unmount()
 })
 
+test('switched off in the config menu, it draws nothing of its own', { options: { enabled: false } }, async $ => {
+  const ui = await mount($, '**bold** text')
+  const coloured = (await ui.findAll({ type: 'Text' })).filter(t => t.props.color === 'claude')
+  expect(coloured).toHaveLength(0)
+  await ui.unmount()
+})
+
 test('a path with # links to the whole path', async $ => {
   const ui = await mount($, '**Open** `/tmp/Q#1.md`')
   expect((await ui.find({ type: 'Link' }))?.props.href).toBe('file:///tmp/Q%231.md')

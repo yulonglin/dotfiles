@@ -10,7 +10,12 @@ const BOLD_COLOR = 'claude'
 // Claude Code draws inline code in this theme colour; matched so redrawn rows look native.
 const CODE_COLOR = 'permission'
 
-export const register: Register = on => {
+export const register: Register = (on, options) => {
+  // The off switch: a row in the config menu (userConfig `enabled`); a change reloads this module.
+  if (options.enabled === false) {
+    return
+  }
+
   on('ui.render', { component: 'AssistantMessage' }, ($, e, next) => {
     // Desktop and mobile style replies through themes; summaries keep their mark.
     if (e.surface !== 'terminal' || e.props.isSummary || !hasBold(e.props.text) || needsWholeMessage(e.props.text)) {
