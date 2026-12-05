@@ -59,6 +59,8 @@ def isolated(monkeypatch, tmp_path):
     monkeypatch.setattr(ct, "frontmost_bundle", lambda: None)
     # Most tests switch modes without a person to ask; the reason tests restore it.
     monkeypatch.setattr(ct, "loosening_reason", lambda *a, **k: None)
+    # The reason tests type no sentence; the sentence tests set one themselves.
+    monkeypatch.setattr(ct, "LOOSEN_SENTENCE", "")
     monkeypatch.setattr(ct, "SZ_DOMAIN", tmp_path / "no-screenzen" / "prefs")
     # 'focus add' and Alfred now ask which words name installed apps: not this Mac's.
     monkeypatch.setattr(ct, "APP_DIRS", [])
@@ -3969,6 +3971,92 @@ def test_a_break_and_off_need_a_reason(cfg, reasons, monkeypatch):
     ct.cmd_break(cfg, ["10"])
     assert on(reasons) == []
     assert log_lines()[-1]["command"] == "focus break 10"
+
+
+def typed_lines(monkeypatch, lines: list) -> list:
+    """read_typed returns these in turn; an exception in the list is raised."""
+    shown = []
+
+    def fake(prompt):
+        shown.append(prompt)
+        item = lines.pop(0)
+        if isinstance(item, BaseException) or (
+            isinstance(item, type) and issubclass(item, BaseException)
+        ):
+            raise item
+        return item
+
+    monkeypatch.setattr(ct, "read_typed", fake)
+    return shown
+
+
+SENTENCE = "I break {what} with a good reason."
+
+
+def test_a_loosening_needs_the_sentence_copied_before_the_reason(
+    cfg, reasons, monkeypatch, capsys
+):
+    # Socialite's pattern: its own words, typed back (Yulong, 2026-11-30).
+    monkeypatch.setattr(ct, "LOOSEN_SENTENCE", SENTENCE)
+    monkeypatch.setattr(ct, "in_off_hours", lambda cfg, now=None: True)
+    prompts = at_terminal(monkeypatch, ["lunch"])
+    typed_lines(
+        monkeypatch,
+        [
+            "I break turning blocking off with a reason.",  # a slip: asked again
+            "I  break turning blocking off with a good reason.",  # extra space is fine
+        ],
+    )
+    ct.cmd_off(cfg)
+    out = capsys.readouterr()
+    assert "I break turning blocking off with a good reason." in out.out
+    assert "word 8 should be 'good'" in out.err
+    assert prompts == ["Why turning blocking off? One line: "]
+    assert on(reasons) == [] and log_lines()[-1]["reason"] == "lunch"
+
+
+def test_a_pasted_or_cancelled_sentence_changes_nothing(cfg, reasons, monkeypatch):
+    monkeypatch.setattr(ct, "LOOSEN_SENTENCE", SENTENCE)
+    at_terminal(monkeypatch, [])
+    typed_lines(monkeypatch, [ct.Pasted, KeyboardInterrupt])
+    with pytest.raises(ct.Cancelled):
+        ct.cmd_start(cfg, "writing")
+    assert on(reasons) == ["mode: research"] and log_lines() == []
+
+
+def test_the_sentence_is_case_exact():
+    assert ct.same_sentence("a  B c", "a B c")
+    assert not ct.same_sentence("a b c", "a B c")
+    assert ct.first_slip("a B", "a B c") == "it stops before 'c'"
+
+
+def test_the_sentence_comes_from_the_note_and_can_be_turned_off(tmp_path):
+    for value in ('"Mine: {what}."', '""'):
+        ct.load_config(note_with(tmp_path, f"loosen_sentence: {value}"))
+    with pytest.raises(SystemExit, match="loosen_sentence"):
+        ct.load_config(note_with(tmp_path, "loosen_sentence: 3"))
+
+
+def test_an_empty_sentence_asks_nothing(monkeypatch):
+    monkeypatch.setattr(ct, "read_typed", lambda p: pytest.fail("asked"))
+    ct.copy_sentence("a break")  # the fixture's sentence is ''
+
+
+def test_the_sentence_dialog_asks_again_until_it_matches(monkeypatch):
+    monkeypatch.setattr(ct, "LOOSEN_SENTENCE", SENTENCE)
+    monkeypatch.setattr(ct.sys.stdin, "isatty", lambda: False)
+    monkeypatch.setattr(ct, "can_show_dialog", lambda: True)
+    replies = ["nope", "I break a break with a good reason."]
+    calls = []
+
+    def run(cmd, **k):
+        calls.append(cmd[3:])
+        return ct.subprocess.CompletedProcess(cmd, 0, stdout=replies.pop(0), stderr="")
+
+    monkeypatch.setattr(ct.subprocess, "run", run)
+    ct.copy_sentence("a break")
+    assert calls[0] == ["I break a break with a good reason."]
+    assert calls[1][1].startswith("Not the same sentence")
 
 
 def test_an_agent_is_delayed_not_asked(cfg, reasons, monkeypatch):

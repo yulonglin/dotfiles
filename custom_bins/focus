@@ -121,6 +121,13 @@ mode from none, and any change that only tightens, run at once. People are
 not delayed by this, with one exception: a committed block delays a person too
 (2026-11-18).
 
+A person who loosens by hand (a break, 'off', a loosening switch, a capped
+renewal) first types back a fixed sentence word for word, as Socialite asks
+before DM-only mode turns off, then a one-line reason. The note's
+`loosen_sentence` sets the sentence ({what} becomes the loosening); '' turns it
+off. A paste is refused and a slip is asked again; Ctrl-C or Cancel changes
+nothing (2026-11-30).
+
 'focus <mode> [MINUTES] --commit' (default 60 min) starts the mode and keeps its
 block locked until the end time with a rolling lock: the launchd tick (and every
 focus command, first) keeps the lock about `commit_wait_minutes` (default 5, at
@@ -441,6 +448,7 @@ def load_config(path: Path) -> dict:
         "commit_wait_minutes",
         "commit_text_chars",
         "emergency_text_chars",
+        "loosen_sentence",
         "default_mode",
         "scheduled_mode",
         "windows",
@@ -466,6 +474,8 @@ def load_config(path: Path) -> dict:
     ):
         if key in cfg and not (isinstance(cfg[key], int) and cfg[key] >= low):
             problems.append(f"'{key}' must be a whole number >= {low}")
+    if "loosen_sentence" in cfg and not isinstance(cfg["loosen_sentence"], str):
+        problems.append("'loosen_sentence' must be text ('' turns the sentence off)")
     for name in [*(cfg.get("modes") or {}), *(cfg.get("timers") or {})]:
         if name in ("allow", "end"):
             problems.append(f"{name!r} is taken by the command 'focus {name}'")
@@ -1062,6 +1072,14 @@ WINDOW_FILE = PENDING.parent / "window.json"  # the open window: its key and end
 DEFAULT_COMMIT_WAIT = 5  # how far ahead the rolling lock is kept, in minutes
 DEFAULT_COMMIT_TEXT = 150  # characters to type back before allow or end
 DEFAULT_EMERGENCY_TEXT = 100  # characters to type back for an emergency break
+# Copied out word for word before a loosening's reason, as Socialite makes you type
+# its own sentence before DM-only mode turns off (Yulong, 2026-11-30). The note's
+# `loosen_sentence` replaces it; '' turns it off. {what} becomes the loosening.
+DEFAULT_LOOSEN_SENTENCE = (
+    "I am breaking my own block for {what}. I have a really good reason, "
+    "and I accept that this undoes the plan I made with a clear head."
+)
+LOOSEN_SENTENCE = DEFAULT_LOOSEN_SENTENCE  # set from the note in main
 EXTEND_AHEAD_S = 150  # extend once less lock than this remains: two ticks and a margin
 
 
@@ -1247,12 +1265,85 @@ def ask_reason(what: str) -> str:
         args = [what, f"{BLANK_REASON}, or Cancel."]
 
 
+SENTENCE_DIALOG = """on run argv
+    set promptText to "Type this sentence exactly:" & return & return & item 1 of argv
+    if (count of argv) > 1 then set promptText to item 2 of argv & return & return & promptText
+    set dialogReply to display dialog promptText default answer "" \
+        with title "focus" buttons {"Cancel", "Go on"} default button "Go on" \
+        cancel button "Cancel" giving up after 300
+    if gave up of dialogReply then error number -128
+    return text returned of dialogReply
+end run"""
+
+
+def same_sentence(typed: str, sentence: str) -> bool:
+    """Word for word and case for case; only runs of spaces may differ."""
+    return typed.split() == sentence.split()
+
+
+def first_slip(typed: str, sentence: str) -> str:
+    """Where the typed text first leaves the sentence, so a retry is not a hunt."""
+    want, got = sentence.split(), typed.split()
+    for i, w in enumerate(want):
+        if i >= len(got):
+            return f"it stops before {w!r}"
+        if got[i] != w:
+            return f"word {i + 1} should be {w!r}, not {got[i]!r}"
+    return "it goes on past the end"
+
+
+def copy_sentence(what: str) -> None:
+    """Before the reason, a person types LOOSEN_SENTENCE back word for word, at the
+    terminal (a paste is refused) or in a macOS dialog (Alfred). A mismatch says where
+    it slipped and asks again; Ctrl-C, end of input, Cancel or the dialog's timeout
+    give up, and then nothing changes. An empty sentence skips this step."""
+    if not LOOSEN_SENTENCE.strip():
+        return
+    sentence = LOOSEN_SENTENCE.replace("{what}", what)
+    gave_up = "focus: sentence not typed; nothing changed"
+    if sys.stdin.isatty():
+        print(f"Type this sentence exactly (pasting is refused):\n\n{sentence}\n")
+        while True:
+            try:
+                typed = read_typed("> ")
+            except (EOFError, KeyboardInterrupt):
+                print(file=sys.stderr)
+                raise Cancelled(gave_up) from None
+            except Pasted:
+                print(file=sys.stderr)
+                print("focus: that was pasted, not typed. Type it.", file=sys.stderr)
+                continue
+            if same_sentence(typed, sentence):
+                return
+            print(
+                f"focus: not the same sentence ({first_slip(typed, sentence)}); "
+                "type it again, or Ctrl-C to cancel.",
+                file=sys.stderr,
+            )
+    need_reason_input(what)
+    args = [sentence]
+    while True:
+        r = subprocess.run(
+            ["osascript", "-e", SENTENCE_DIALOG, *args], capture_output=True, text=True
+        )
+        if r.returncode != 0:
+            if "(-128)" in r.stderr:
+                raise Cancelled(gave_up)
+            sys.exit(f"focus: the sentence dialog failed: {r.stderr.strip()}")
+        typed = r.stdout.strip()
+        if same_sentence(typed, sentence):
+            return
+        args = [sentence, f"Not the same sentence: {first_slip(typed, sentence)}."]
+
+
 def loosening_reason(what: str, command: str, **extra) -> None:
-    """A person who loosens blocking types why, or nothing changes; the reason goes to
-    COMMIT_LOG (Yulong, 2026-11-20). An agent is held by gate()'s delay instead: it has
-    no terminal or dialog, and a reason it wrote itself would prove nothing."""
+    """A person who loosens blocking first copies the loosen sentence, then types why,
+    or nothing changes; the reason goes to COMMIT_LOG (Yulong, 2026-11-20; sentence
+    2026-11-30). An agent is held by gate()'s delay instead: it has no terminal or
+    dialog, and a reason it wrote itself would prove nothing."""
     if by_agent():
         return
+    copy_sentence(what)
     log_reason(command, ask_reason(what), **extra)
 
 
@@ -1801,6 +1892,7 @@ def start_capped(
         if need_reason:
             what = f"a day stretch of {mode}" if day else f"{mode} again today"
             command = f"focus {mode} {'--day ' if day else ''}{minutes}"
+            copy_sentence(what)
             log_reason(command, ask_reason(what), mode=mode, minutes=minutes)
         clear_capped(now)  # a renewed day stretch gives back what it did not use
         d = capped_day(now)
@@ -5512,9 +5604,10 @@ def main() -> None:
     if a.command == "uninstall-agent":
         cmd_uninstall_agent()
         return
-    global CONFIG_PATH
+    global CONFIG_PATH, LOOSEN_SENTENCE
     CONFIG_PATH = a.config.expanduser().resolve()
     cfg = load_config(CONFIG_PATH)
+    LOOSEN_SENTENCE = cfg.get("loosen_sentence", DEFAULT_LOOSEN_SENTENCE)
     if not cfg.get("modes"):
         sys.exit(f"focus: no modes in {a.config}")
     # Any focus command ends a break that is over, so a lost waiter cannot leave it open.
