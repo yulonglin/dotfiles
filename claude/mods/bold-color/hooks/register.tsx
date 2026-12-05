@@ -83,13 +83,20 @@ export const register: Register = on => {
       </Box>
     )
 
+    // An own tree replaces the whole row, so redraw the engine's gutter: the reply's
+    // opening `⏺` on its first block, two columns of indent on every block.
     return (
-      <Box flexDirection="column">
-        {groups.map((g, gi) => (
-          <Box key={`g${gi}`} flexDirection="column" marginTop={gi === 0 ? 0 : 1}>
-            {g.kind === 'markdown' ? <Markdown text={g.text} /> : g.rows.map((r, ri) => row(r, `g${gi}.${ri}`))}
-          </Box>
-        ))}
+      <Box flexDirection="row">
+        <Box width={2} flexShrink={0}>
+          <Text color="text">{e.props.isFirstOfReply ? '⏺' : ' '}</Text>
+        </Box>
+        <Box flexDirection="column" flexShrink={1}>
+          {groups.map((g, gi) => (
+            <Box key={`g${gi}`} flexDirection="column" marginTop={gi === 0 ? 0 : 1}>
+              {g.kind === 'markdown' ? <Markdown text={g.text} /> : g.rows.map((r, ri) => row(r, `g${gi}.${ri}`))}
+            </Box>
+          ))}
+        </Box>
       </Box>
     )
   })
