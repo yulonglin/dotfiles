@@ -68,3 +68,9 @@ test('desktop is left alone', async $ => {
   expect(coloured).toHaveLength(0)
   await ui.unmount()
 })
+
+test('a path with # links to the whole path', async $ => {
+  const ui = await mount($, '**Open** `/tmp/Q#1.md`')
+  expect((await ui.find({ type: 'Link' }))?.props.href).toBe('file:///tmp/Q%231.md')
+  await ui.unmount()
+})

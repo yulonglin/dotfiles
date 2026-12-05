@@ -18,9 +18,21 @@ export type Row = {
 
 export type Group = { kind: 'markdown'; text: string } | { kind: 'styled'; rows: Row[] }
 
-const FENCE = /^\s*(```|~~~)/
+const FENCE = /^\s{0,3}(`{3,}|~{3,})/
 const TABLE = /^\s*\|/
 const HEADING = /^\s{0,3}#{1,6}\s/
+// Block syntax this parser does not redraw: setext underlines, table separators
+// with or without outer pipes, and indented code. A chunk with any stays native.
+const RULE_OR_SEPARATOR = /^\s*\|?\s*(:?-{3,}:?\s*\|?\s*)+$|^\s{0,3}(=+|-+)\s*$/
+const INDENTED_CODE = /^( {4}|\t)/
+// A reference definition elsewhere in the reply resolves links in any chunk,
+// so splitting would break them; such replies stay native whole.
+const REFERENCE_DEF = /^\s{0,3}\[[^\]]+\]:\s*\S/m
+
+/** True when the reply uses syntax that only the whole-message renderer can resolve. */
+export function needsWholeMessage(text: string): boolean {
+  return REFERENCE_DEF.test(text)
+}
 const LIST = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/
 const QUOTE = /^\s{0,3}>\s?(.*)$/
 
@@ -39,15 +51,21 @@ export function hasBold(text: string): boolean {
 export function split(text: string): Group[] {
   const chunks: string[][] = []
   let current: string[] = []
-  let inFence = false
+  // The open fence's marker: only the same character, at least as long, closes it.
+  let fence: string | null = null
 
   for (const line of text.split('\n')) {
-    if (FENCE.test(line)) {
-      inFence = !inFence
+    const marker = FENCE.exec(line)?.[1]
+    if (marker) {
+      if (fence === null) {
+        fence = marker
+      } else if (marker[0] === fence[0] && marker.length >= fence.length && line.trim() === marker) {
+        fence = null
+      }
       current.push(line)
       continue
     }
-    if (!inFence && line.trim() === '') {
+    if (fence === null && line.trim() === '') {
       if (current.length > 0) {
         chunks.push(current)
       }
@@ -63,7 +81,16 @@ export function split(text: string): Group[] {
   const groups: Group[] = []
   for (const chunk of chunks) {
     const body = chunk.join('\n')
-    const isPlain = chunk.some(l => FENCE.test(l) || TABLE.test(l) || HEADING.test(l)) || !hasBold(body)
+    const isList = LIST.test(chunk[0] ?? '')
+    const isPlain =
+      chunk.some(
+        l =>
+          FENCE.test(l) ||
+          TABLE.test(l) ||
+          HEADING.test(l) ||
+          RULE_OR_SEPARATOR.test(l) ||
+          (!isList && INDENTED_CODE.test(l)),
+      ) || !hasBold(body)
     const last = groups[groups.length - 1]
 
     if (isPlain) {
@@ -127,10 +154,13 @@ export function inline(s: string): Inline[] {
     const rest = s.slice(i)
     let m: RegExpExecArray | null
 
-    if ((m = /^`([^`]+)`/.exec(rest))) {
+    if ((m = /^\\([!-\/:-@[-`{-~])/.exec(rest))) {
+      // A markdown escape: the character drawn literally, never a delimiter.
+      plain += m[1] ?? ''
+    } else if ((m = /^`([^`]+)`/.exec(rest))) {
       flush()
       out.push({ t: 'code', v: m[1] ?? '' })
-    } else if ((m = /^\*\*(.+?)\*\*/.exec(rest)) || (m = /^__(.+?)__(?!\w)/.exec(rest))) {
+    } else if ((m = /^\*\*((?:`[^`]*`|\\.|[^`\\])+?)\*\*/.exec(rest)) || (m = /^__(.+?)__(?!\w)/.exec(rest))) {
       flush()
       out.push({ t: 'bold', c: inline(m[1] ?? '') })
     } else if ((m = /^~~(.+?)~~/.exec(rest))) {
@@ -140,7 +170,7 @@ export function inline(s: string): Inline[] {
       // A bare URL stays clickable, as the engine's renderer makes it.
       flush()
       out.push({ t: 'link', href: m[0], c: [{ t: 'text', v: m[0] }] })
-    } else if ((m = /^\[([^\]]+)\]\(([^)\s]+)\)/.exec(rest))) {
+    } else if ((m = /^\[([^\]]+)\]\(((?:[^()\s]|\([^()\s]*\))+)\)/.exec(rest))) {
       flush()
       out.push({ t: 'link', href: m[2] ?? '', c: inline(m[1] ?? '') })
     } else if (

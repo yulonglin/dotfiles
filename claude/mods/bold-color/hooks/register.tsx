@@ -1,6 +1,6 @@
 import type { Register, RenderChildren } from 'claude-code'
 
-import { hasBold, inline, split } from './parse'
+import { hasBold, inline, needsWholeMessage, split } from './parse'
 import type { Inline, Row } from './parse'
 
 // TokyoNight orange, the value config/ghostty.conf gives Ghostty's `bold-color`.
@@ -11,7 +11,7 @@ const CODE_COLOR = 'permission'
 export const register: Register = on => {
   on('ui.render', { component: 'AssistantMessage' }, ($, e, next) => {
     // Desktop and mobile style replies through themes; summaries keep their mark.
-    if (e.surface !== 'terminal' || e.props.isSummary || !hasBold(e.props.text)) {
+    if (e.surface !== 'terminal' || e.props.isSummary || !hasBold(e.props.text) || needsWholeMessage(e.props.text)) {
       return next(e)
     }
 
@@ -36,7 +36,7 @@ export const register: Register = on => {
             )
             // An absolute path in backticks stays clickable, as the engine links it.
             return /^\/\S+$/.test(n.v) ? (
-              <Link key={key} href={`file://${encodeURI(n.v)}`}>
+              <Link key={key} href={`file://${n.v.split('/').map(encodeURIComponent).join('/')}`}>
                 {code}
               </Link>
             ) : (
