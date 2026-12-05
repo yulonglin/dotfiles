@@ -1,0 +1,19 @@
+{
+  "name": "bold-color",
+  "version": "0.2.0",
+  "description": "Draw **bold** in Claude's terminal replies in its own colour, for terminals with no bold-color setting (Rex)",
+  "userConfig": {
+    "enabled": {
+      "type": "boolean",
+      "title": "Colour bold text",
+      "description": "Draw **bold** in replies in Claude's orange. Turn off once your terminal colours bold itself.",
+      "default": true
+    },
+    "italics": {
+      "type": "boolean",
+      "title": "Colour italic text",
+      "description": "Also draw *italics* in replies in Claude's blue-violet accent.",
+      "default": true
+    }
+  }
+}
