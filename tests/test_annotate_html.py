@@ -392,8 +392,11 @@ def test_layer_javascript_parses(tmp_path: Path) -> None:
     assert r.returncode == 0, r.stderr
 
 
-def test_md2artifact_output_uses_the_same_layer(tmp_path: Path) -> None:
-    """One copy: a md2artifact page passes --check and carries the v1 root."""
+def test_md2artifact_output_carries_no_layer_until_injected(tmp_path: Path) -> None:
+    """Since 2026-11-30 an md2artifact page has no layer of its own.
+
+    `--check` reports it absent, and `annotate-html` can still add one.
+    """
     probe = subprocess.run(
         ["/usr/bin/python3", "-c", "import markdown_it"], capture_output=True
     )
@@ -409,7 +412,10 @@ def test_md2artifact_output_uses_the_same_layer(tmp_path: Path) -> None:
     )
     assert r.returncode == 0, r.stderr
     html = out.read_text(encoding="utf-8")
-    assert '<div data-annotation-layer="v2" data-key="review-s"' in html
+    assert "<div data-annotation-layer" not in html
+    assert '<div class="md2a-page" data-md2a="v1" data-key="review-s">' in html
+    assert run(str(out), "--check").returncode == 2
+    assert run(str(out)).returncode == 0
     assert run(str(out), "--check").returncode == 0
 
 
