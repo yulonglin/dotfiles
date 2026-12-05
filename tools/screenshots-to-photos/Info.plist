@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key>
+    <string>com.user.screenshots-to-photos</string>
+    <key>CFBundleName</key>
+    <string>screenshots-to-photos</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>NSPhotoLibraryUsageDescription</key>
+    <string>Copies new screenshots and screen recordings from ~/Screenshots into the "Mac Screenshots" album so iCloud Photos backs them up.</string>
+    <key>NSPhotoLibraryAddUsageDescription</key>
+    <string>Copies new screenshots and screen recordings from ~/Screenshots into Photos so iCloud Photos backs them up.</string>
+</dict>
+</plist>
