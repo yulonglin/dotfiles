@@ -20,6 +20,7 @@ The rule governs how **results are presented**. It does not govern the per-examp
 
 **Where the sources disagree: the two-bar chart.** Tufte's rule 22, as the `tufte-data-viz` skill carries it, holds that a chart of two bars is almost always worse than a sentence; the escalate-and-stop rule above sends any comparison to a plot. Both are stated rather than averaged, because they optimise for different things — Tufte for ink spent per number, this file for a reader comparing conditions across a page full of them. Judge it on what the two values are: the whole finding, quoted once, is a sentence, while one comparison among several a reader will make is a plot, so that every comparison on the page reads the same way.
 
+- **One estimate per table cell, with its interval and sample size, and a key under every results table** (Yulong, 2026-11-30). Two separate counts packed into one cell ("3/9 / 0/9") read as four numbers: split them into their own columns. Headers are plain words, not shorthand copied from a README. Any abbreviation a header uses (a set called "D") is defined in bold directly above the table, with one worked row in the key ("held-out GPQA: 15 caught by CoT − 3 also caught by action = 12").
 - **One plot per claim.** A summary claim may open the page with its own summary plot.
 - **A results paragraph carries at most one measured quantity, with its interval and sample size n.** A second measured quantity in the same paragraph is a figure or a table you have not drawn yet. This results-prose rule does not require confidence intervals in a paper abstract: follow the abstract's audience and venue, and place detailed uncertainty in the figures and results.
 - Chunks of prose are fine and skimmable, so length is not what is being policed here — the problem is density of digits.
@@ -47,6 +48,12 @@ Watch the words that sound standard and are not:
 - **null** — what is the null, and what would the number be under it?
 - **gate**, **ceiling**, **floor**, **cap** — of what, measured how?
 
+Three habits that cost a review round each on 2026-11-30:
+
+- **A metric gets a worked example, not just a definition.** "pass@10 is the share of prompts whose hidden step is in the top 10" drew a "??". What landed was one concrete prompt, its hidden step, what the lens printed, whether that counts as a hit, and how hits become the number ("25 of 92 prompts = 0.27"). The same goes for any unit the page counts: say what one unit is ("scoring a visit means…").
+- **One word, one meaning, per page.** Don't let a word carry two senses on the same page: "checkpoint" for a saved training snapshot in one section and for a position inside a forward pass in another made a reader ask which was meant. When a field has its own term, use it and say whose it is (NDIF's "visit"), not a coinage.
+- **A headline states the finding at its real strength.** "CoT readouts mostly restate the CoT" invited "mostly? so what does it add?". When the honest answer is "nothing measurable", the heading says that.
+
 Placement, for anything the reader has to know to read a number: the name of the statistical test and the definition of the interval sit **adjacent to the number they describe** — in the caption, the cell or the sentence — not in a methods section the reader has to go and find. What the test and the interval must say for themselves is `results-analysis.md`. Reserve **P0/P1/P2** for priorities and nothing else.
 
 Avoid buzzwords, corporate jargon and fluffy transitions. Avoid coining terms; when something genuinely is new, explain it the first time. Coinings feedback has already caught: “substrate” → dataset; “arm” → condition (“arm” is bandits-only at ML venues); “upstream” → name the actual source (the benchmark's authors, the original paper); “surface of record” → “we report the X surface”; “behaviour-blind diagnostic” → name it plainly (a length-only baseline); “finest step” → say the granularity in words. The test: would a reviewer who skipped the setup section know the word? The same goes for people and labs: “Vivek Hebbar at Redwood”, “Mary Phuong at GDM” — never “a group at X”.
@@ -70,6 +77,17 @@ A review, audit or backlog handed to Yulong rates each item on **value, risk and
 Callouts, bolding and colour draw the eye to what matters; syntax highlighting on code. Show the high-level takeaway first; collapse transcripts, prompts, logs and JSON by default, expandable on demand. Progressive disclosure is the default — full transparency without cognitive overload.
 
 Long or repeated units — samples, episodes, runs — each collapse independently, and the **collapsed row carries its outcome** so the page is skimmable closed.
+
+**A results page shows real transcripts, not paraphrased case notes** (Yulong, 2026-11-30: "?? transcripts??"). Each claim about what a model or monitor did gets at least one verbatim excerpt (the input, the model's reasoning and action, each monitor's verdict and a rationale quote), pulled from the run's files even when they live on a server. Paraphrase only to redact hazardous content, and say so.
+
+**A status page carries the chain behind each decision, not only the verdicts** (Yulong, 2026-11-30: "I don't understand the conclusions and premises for the questions"). For each experiment it gives:
+
+- the premise: why this setting could show the effect;
+- what was found;
+- what that implies;
+- the decision asked of the reader, and why it follows.
+
+A question put to Yulong restates its premise and what each option changes, so it can be answered without rereading the thread.
 
 Pages are explorable, not just readable: a table of contents with jump links, cross-links between related analyses and examples, and important context kept visible while scrolling long transcripts.
 
