@@ -1,0 +1,5 @@
+{
+  "name": "bold-color",
+  "version": "0.1.0",
+  "description": "Draw **bold** in Claude's terminal replies in its own colour, for terminals with no bold-color setting (Rex)"
+}

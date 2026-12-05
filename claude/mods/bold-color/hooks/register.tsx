@@ -1,0 +1,96 @@
+import type { Register, RenderChildren } from 'claude-code'
+
+import { hasBold, inline, split } from './parse'
+import type { Inline, Row } from './parse'
+
+// TokyoNight orange, the value config/ghostty.conf gives Ghostty's `bold-color`.
+const BOLD_COLOR = '#ff9e64'
+// Claude Code draws inline code in this theme colour; matched so redrawn rows look native.
+const CODE_COLOR = 'permission'
+
+export const register: Register = on => {
+  on('ui.render', { component: 'AssistantMessage' }, ($, e, next) => {
+    // Desktop and mobile style replies through themes; summaries keep their mark.
+    if (e.surface !== 'terminal' || e.props.isSummary || !hasBold(e.props.text)) {
+      return next(e)
+    }
+
+    const groups = split(e.props.text)
+    if (!groups.some(g => g.kind === 'styled')) {
+      return next(e)
+    }
+
+    const { Box, Text, Link, Markdown } = $.ui.resolve(e)
+
+    const runs = (nodes: Inline[], k: string): RenderChildren[] =>
+      nodes.map((n, i) => {
+        const key = `${k}.${i}`
+        switch (n.t) {
+          case 'text':
+            return n.v
+          case 'code':
+            return (
+              <Text key={key} color={CODE_COLOR}>
+                {n.v}
+              </Text>
+            )
+          case 'bold':
+            return (
+              <Text key={key} bold color={BOLD_COLOR}>
+                {runs(n.c, key)}
+              </Text>
+            )
+          case 'italic':
+            return (
+              <Text key={key} italic>
+                {runs(n.c, key)}
+              </Text>
+            )
+          case 'strike':
+            return (
+              <Text key={key} strikethrough>
+                {runs(n.c, key)}
+              </Text>
+            )
+          case 'link':
+            return (
+              <Link key={key} href={n.href}>
+                {runs(n.c, key)}
+              </Link>
+            )
+        }
+      })
+
+    const marker = (row: Row): string => {
+      switch (row.marker?.kind) {
+        case 'bullet':
+          return '- '
+        case 'ordered':
+          return `${row.marker.n} `
+        case 'quote':
+          return '▎ '
+        default:
+          return ''
+      }
+    }
+
+    const row = (r: Row, k: string) => (
+      <Box key={k} flexDirection="row" marginLeft={r.depth * 2}>
+        {r.marker ? <Text dimColor={r.marker.kind === 'quote'}>{marker(r)}</Text> : null}
+        <Box flexShrink={1}>
+          <Text italic={r.marker?.kind === 'quote'}>{runs(inline(r.text), k)}</Text>
+        </Box>
+      </Box>
+    )
+
+    return (
+      <Box flexDirection="column">
+        {groups.map((g, gi) => (
+          <Box key={`g${gi}`} flexDirection="column" marginTop={gi === 0 ? 0 : 1}>
+            {g.kind === 'markdown' ? <Markdown text={g.text} /> : g.rows.map((r, ri) => row(r, `g${gi}.${ri}`))}
+          </Box>
+        ))}
+      </Box>
+    )
+  })
+}
