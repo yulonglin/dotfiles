@@ -8,6 +8,12 @@
       "title": "Colour bold text",
       "description": "Draw **bold** in replies in Claude's orange. Turn off once your terminal colours bold itself.",
       "default": true
+    },
+    "italics": {
+      "type": "boolean",
+      "title": "Colour italic text",
+      "description": "Also draw *italics* in replies in Claude's blue-violet accent.",
+      "default": true
     }
   }
 }

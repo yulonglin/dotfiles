@@ -36,11 +36,22 @@ export function needsWholeMessage(text: string): boolean {
 const LIST = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/
 const QUOTE = /^\s{0,3}>\s?(.*)$/
 
-/** True when the text holds a `**` or `__` bold span outside code. */
-export function hasBold(text: string): boolean {
+// Bold `**x**` / `__x__`, and italic `*x*` / `_x_` where `_` is not inside a word,
+// so snake_case names and paths do not count as emphasis.
+export const BOLD = /\*\*[^*\n]+?\*\*|(^|[^\w])__[^_\n]+?__(?!\w)/
+export const ITALIC = /(^|[^*\w])\*(?![\s*])[^*\n]+?\*(?!\*)|(^|[^\w])_(?![\s_])[^_\n]+?_(?!\w)/
+
+/** Bold or italic markers anywhere: the hook's matcher, so the engine skips other blocks. */
+export const EMPHASIS = new RegExp(`${BOLD.source}|${ITALIC.source}`)
+
+/** True when the text holds a bold span (or, with `italics`, an italic one) outside code. */
+export function hasEmphasis(text: string, italics = false): boolean {
   const withoutCode = text.replace(/(```|~~~)[\s\S]*?(\1|$)/g, '').replace(/`[^`\n]*`/g, '')
-  return /\*\*[^*\n]+?\*\*|(^|[^\w])__[^_\n]+?__(?!\w)/.test(withoutCode)
+  return BOLD.test(withoutCode) || (italics && ITALIC.test(withoutCode))
 }
+
+/** True when the text holds a `**` or `__` bold span outside code. */
+export const hasBold = (text: string): boolean => hasEmphasis(text)
 
 /**
  * Splits a reply into blank-line-separated chunks. A chunk that holds bold and is
@@ -48,7 +59,7 @@ export function hasBold(text: string): boolean {
  * headings, text with no bold) stays markdown for the engine to draw, and
  * neighbouring markdown chunks merge so the engine keeps its own spacing.
  */
-export function split(text: string): Group[] {
+export function split(text: string, italics = false): Group[] {
   const chunks: string[][] = []
   let current: string[] = []
   // The open fence's marker: only the same character, at least as long, closes it.
@@ -90,7 +101,7 @@ export function split(text: string): Group[] {
           HEADING.test(l) ||
           RULE_OR_SEPARATOR.test(l) ||
           (!isList && INDENTED_CODE.test(l)),
-      ) || !hasBold(body)
+      ) || !hasEmphasis(body, italics)
     const last = groups[groups.length - 1]
 
     if (isPlain) {

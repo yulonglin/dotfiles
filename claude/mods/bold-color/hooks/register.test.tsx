@@ -76,6 +76,21 @@ test('switched off in the config menu, it draws nothing of its own', { options: 
   await ui.unmount()
 })
 
+test('italics are coloured, also in a block with no bold, but snake_case is not italic', async $ => {
+  const ui = await mount($, 'An *aside* and _another_ in my_var_name text.')
+  const italic = (await ui.findAll({ type: 'Text' })).filter(t => t.props.color === 'merged').map(t => t.text)
+  expect(italic).toEqual(['aside', 'another'])
+  expect(await ui.find({ type: 'Text', text: 'my_var_name' })).toBeDefined()
+  await ui.unmount()
+})
+
+test('with italics switched off, an italic-only block is left to the engine', { options: { italics: false } }, async $ => {
+  const ui = await mount($, 'An *aside* only.')
+  const italic = (await ui.findAll({ type: 'Text' })).filter(t => t.props.color === 'merged')
+  expect(italic).toHaveLength(0)
+  await ui.unmount()
+})
+
 test('a path with # links to the whole path', async $ => {
   const ui = await mount($, '**Open** `/tmp/Q#1.md`')
   expect((await ui.find({ type: 'Link' }))?.props.href).toBe('file:///tmp/Q%231.md')
