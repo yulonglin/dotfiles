@@ -108,7 +108,8 @@ COMPONENTS:
     --secrets-env     Verify BWS secrets are configured
     --dep-audit       Install weekly dependency audit (supply chain defense)
     --stale-claims    Install weekly staleness audit of auto-loaded AI instructions
-    --cleanup         Install file cleanup: Downloads/Screenshots (macOS only)
+    --cleanup         Install file cleanup: Downloads/Screenshots, and copy
+                      screenshots into Photos for iCloud backup (macOS only)
     --claude-cleanup  Install Claude Code session cleanup (both platforms)
     --ai-update       Install AI tools auto-update (daily, both platforms)
     --mcp-sync        Install daily shared MCP sync for Claude and Codex
@@ -1208,6 +1209,10 @@ if [[ "$DEPLOY_CLEANUP" == "true" ]] && is_macos; then
     else
         log_warning "File cleanup install script not found"
     fi
+    # The cleanup trashes screenshots after 180 days, so copy each one into Photos first:
+    # iCloud Photos then keeps it after the local file is gone.
+    zsh "$DOT_DIR/scripts/cleanup/setup_screenshots_to_photos.sh" || \
+        log_warning "screenshots-to-photos installation failed"
 fi
 
 # ─── Storage Tiering Config (Linux) ──────────────────────────────────────────
