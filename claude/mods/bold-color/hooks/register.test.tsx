@@ -34,7 +34,7 @@ const mount = ($: Engine, text: string, surface = 'terminal') =>
 test('bold in prose, lists and quotes is drawn in the bold colour', async $ => {
   const ui = await mount($, REPLY)
   const bold = await ui.findAll({ type: 'Text' })
-  const coloured = bold.filter(t => t.props.color === '#ff9e64').map(t => t.text)
+  const coloured = bold.filter(t => t.props.color === 'claude').map(t => t.text)
 
   expect(coloured).toEqual(['Short answer: yes.', 'Done', 'deep', 'Decision:'])
   expect((await ui.find({ type: 'Link' }))?.props.href).toBe('https://example.com')
@@ -64,7 +64,7 @@ test('a reply with no bold, or bold only in code, is left to the engine', async 
 
 test('desktop is left alone', async $ => {
   const ui = await mount($, '**bold**', 'desktop')
-  const coloured = (await ui.findAll({ type: 'Text' })).filter(t => t.props.color === '#ff9e64')
+  const coloured = (await ui.findAll({ type: 'Text' })).filter(t => t.props.color === 'claude')
   expect(coloured).toHaveLength(0)
   await ui.unmount()
 })

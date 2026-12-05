@@ -3,8 +3,10 @@ import type { Register, RenderChildren } from 'claude-code'
 import { hasBold, inline, needsWholeMessage, split } from './parse'
 import type { Inline, Row } from './parse'
 
-// TokyoNight orange, the value config/ghostty.conf gives Ghostty's `bold-color`.
-const BOLD_COLOR = '#ff9e64'
+// Claude Code's own orange accent: a theme key, so it follows the light and dark
+// themes (Yulong, 2026-12-05). Ghostty's `bold-color` in config/ghostty.conf is the
+// fixed-hex equivalent, #ff9e64.
+const BOLD_COLOR = 'claude'
 // Claude Code draws inline code in this theme colour; matched so redrawn rows look native.
 const CODE_COLOR = 'permission'
 
