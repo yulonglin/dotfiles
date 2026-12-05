@@ -1,4 +1,9 @@
-"""Behavioural checks for the md2artifact comment box, driven in a real browser.
+"""Behavioural checks for the annotation layer's comment box, in a real browser.
+
+The layer is what `annotate-html` injects into a hand-built page. md2artifact
+stopped carrying it on 2026-11-30 (its pages use the viewer's native comments),
+so each page here is an md2artifact build with the layer injected by
+`annotate-html --key`, which keeps a realistic host page around the layer.
 
 The structural tests in `test_md2artifact_ios.py` assert the generated page still
 carries each load-bearing piece. These assert what a reviewer actually
@@ -60,6 +65,7 @@ class _Server(socketserver.ThreadingTCPServer):
 
 ROOT = Path(__file__).resolve().parent.parent
 MD2REVIEW = ROOT / "custom_bins" / "md2artifact"
+ANNOTATE = ROOT / "custom_bins" / "annotate-html"
 
 SAMPLE = """# Review Sample
 
@@ -123,6 +129,12 @@ def site(tmp_path_factory) -> str:
         )
         # A render failure is a real regression, not a reason to skip.
         assert r.returncode == 0, f"md2artifact failed: {r.stderr}"
+        r = subprocess.run(
+            [sys.executable, str(ANNOTATE), str(tmp / name), "--key", key],
+            capture_output=True,
+            text=True,
+        )
+        assert r.returncode == 0, f"annotate-html failed: {r.stderr}"
 
     handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(tmp))
     httpd = _Server(("127.0.0.1", 0), handler)
@@ -644,6 +656,12 @@ def sandboxed_site(tmp_path_factory) -> str:
         text=True,
     )
     assert r.returncode == 0, f"md2review failed: {r.stderr}"
+    r = subprocess.run(
+        [sys.executable, str(ANNOTATE), str(tmp / "index.html"), "--key", "review-sample"],
+        capture_output=True,
+        text=True,
+    )
+    assert r.returncode == 0, f"annotate-html failed: {r.stderr}"
     (tmp / "host.html").write_text(SANDBOX_HOST, encoding="utf-8")
 
     handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(tmp))

@@ -52,6 +52,16 @@ test_case "publish of html with layer" \
     "{\"tool_name\":\"Artifact\",\"tool_input\":{\"file_path\":\"$LAYERED\"}}" 0
 test_case "publish of html with the older hand-ported marker" \
     "{\"tool_name\":\"Artifact\",\"tool_input\":{\"file_path\":\"$OLDPORT\"}}" 0
+MD2A="$WORK/md2a.html"
+printf '<title>M</title>\n<p>x</p>\n<div class="md2a-page" data-md2a="v1" data-key="review-m">\n</div>\n' > "$MD2A"
+test_case "publish of an md2artifact page (data-md2a root, no layer)" \
+    "{\"tool_name\":\"Artifact\",\"tool_input\":{\"file_path\":\"$MD2A\"}}" 0
+PROSE="$WORK/prose.html"
+printf '<title>G</title>\n<p>md2artifact pages carry <code>&lt;div class="md2a-page" data-md2a="v1" data-key="k"&gt;</code> and data-md2a="v1".</p>\n' > "$PROSE"
+echo "=== SHOULD BLOCK: the marker in prose is not the root (exit 2) ==="
+test_case "a guide that mentions data-md2a in prose" \
+    "{\"tool_name\":\"Artifact\",\"tool_input\":{\"file_path\":\"$PROSE\"}}" 2
+echo "=== SHOULD ALLOW (exit 0), continued ==="
 test_case "publish of markdown" \
     "{\"tool_name\":\"Artifact\",\"tool_input\":{\"file_path\":\"$MD\"}}" 0
 test_case "action=read" \

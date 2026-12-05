@@ -97,11 +97,10 @@ Model and tokenizer or chat template; dataset and split; prompt version and syst
 
 ## Annotation: commenting is the point of publishing
 
-Manual inspection is iterative, so reviewers must be able to leave notes by highlighting arbitrary text, images or other content. Select text, a comment box appears, type, press Enter, saved. Nothing implicit ever writes a comment.
+Manual inspection is iterative, so reviewers must be able to leave notes on arbitrary text, images or other content. On an Artifact page that is the viewer's native comments: select text (or press `c` on an md2artifact page), type, post; a session reads the threads through `ArtifactComments` and answers them in the page (`artifact-writing`).
 
-- **Copy all** — comments must be exportable to the clipboard to paste into Claude Code — and **Delete all** globally; **edit** and **delete** on each comment.
-- Comments survive refresh and republish, and never flicker or vanish when text is selected.
-- Bookmark or star examples, and record labels and hypotheses while reviewing — then export those the same way as comments, in a form that rejoins to the data.
+- A suggested edit is a comment reading `replace with: <new wording>`.
+- Bookmark or star examples, and record labels and hypotheses while reviewing — in a form that rejoins to the data and reaches a session without a manual export.
 - Destructive controls confirm through a mechanism that actually fires in the deployment environment; a guard that is silently inert is worse than no guard.
 
 ## The results page has a fixed shape
