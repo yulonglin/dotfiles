@@ -50,4 +50,6 @@ key = "OPENROUTER_API_KEY - personal"   # balance is read live; no entries neede
 
 Only a person edits the ledger, with `secrets edit` (or `secrets set CREDIT_LEDGER "$(cat file)"`). The tool never writes it: one secret edited from two machines is last-write-wins, so an automatic write could drop a top-up added elsewhere. Add a line when a MATS request is approved, and a snapshot whenever you read a balance off a dashboard.
 
-To test a ledger without touching BWS: `CREDIT_LEDGER_FILE=path.toml uv run claude/agents/llm-billing.py --credits`.
+To try a ledger edit before saving it to BWS: `CREDIT_LEDGER_FILE=path.toml uv run claude/agents/llm-billing.py --credits`. This reads the ledger from the file but still calls the providers with the real keys it names; it is not an offline mode. `tests/test_credit_ledger.py` is the offline check.
+
+Entries dated after today are skipped until their date. Same-day entries count in the order they are listed, so put a same-day top-up after the snapshot it adds to. Date Modal snapshots on the 1st of a month: Modal reports spend by whole month, so a mid-month snapshot gives only an upper bound for that month.

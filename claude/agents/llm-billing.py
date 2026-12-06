@@ -44,8 +44,11 @@ def _get(url: str, headers: dict, params: dict | None = None, quiet: bool = Fals
         if not quiet:
             console.print(f"  [dim red]{e.response.status_code}: {url}[/]")
         return None
-    except (httpx.HTTPError, json.JSONDecodeError) as e:
-        console.print(f"  [dim red]Error: {e}[/]")
+    except (httpx.HTTPError, json.JSONDecodeError, ValueError) as e:
+        # Error type only: the message of a failed authenticated request can echo
+        # a header value, i.e. the API key.
+        if not quiet:
+            console.print(f"  [dim red]Error: {type(e).__name__}: {url}[/]")
         return None
 
 
@@ -96,11 +99,14 @@ def openrouter_remaining(key: str) -> dict | None:
     cap = d.get("limit_remaining")
     c = _get("https://openrouter.ai/api/v1/credits", h, quiet=True)
     account = None
-    if c and "data" in c:
-        account = float(c["data"].get("total_credits", 0)) - float(c["data"].get("total_usage", 0))
+    cd = (c or {}).get("data") or {}
+    tc, tu = cd.get("total_credits"), cd.get("total_usage")
+    if isinstance(tc, (int, float)) and isinstance(tu, (int, float)):
+        account = float(tc) - float(tu)
     candidates = [v for v in (cap, account) if v is not None]
     return {
         "remaining": min(candidates) if candidates else None,
+        "limit": d.get("limit"),
         "cap_remaining": cap,
         "cap_resets_at": (d.get("effective_budget") or {}).get("resets_at"),
         "account_remaining": account,
@@ -116,10 +122,11 @@ def query_openrouter(key: str) -> dict | None:
     status = "ok" if r["account_remaining"] is not None else "key cap only; account balance not visible"
     return {
         "provider": "OpenRouter",
-        "limit": r["cap_remaining"],
+        "limit": r["limit"],
         "used": r["usage"],
         "remaining": r["remaining"],
         "status": status,
+        "upper_bound": r["account_remaining"] is None,
     }
 
 
@@ -250,7 +257,7 @@ def show_balances(balances: list[dict]) -> None:
         rem = b.get("remaining")
         if rem is not None:
             color = "green" if rem > 10 else "yellow" if rem > 2 else "red"
-            rem_str = f"[{color}]${rem:.2f}[/]"
+            rem_str = f"[{color}]{'≤ ' if b.get('upper_bound') else ''}${rem:.2f}[/]"
         else:
             rem_str = "—"
         table.add_row(b["provider"], limit, used, rem_str, b.get("status", ""))
@@ -340,18 +347,25 @@ def ledger_base(entries: list[dict]) -> tuple[float | None, str | None, list[str
     Returns (amount, since_date, notes). amount is None when any entry it needs is a
     placeholder. With no snapshot, the base is the sum of all top-ups counted from
     the first one (assumes the account started at zero).
+
+    Entries dated after today are skipped until their date. Same-date entries keep
+    ledger order (the sort is stable), so a top-up listed after a same-day snapshot
+    counts. A missing or non-numeric amount counts as a placeholder.
     """
-    es = sorted(entries, key=lambda e: str(e["date"]))
-    snaps = [e for e in es if e.get("kind") == "snapshot"]
-    if snaps:
-        s = snaps[-1]
-        used = [s] + [e for e in es if e.get("kind") == "topup" and str(e["date"]) > str(s["date"])]
+    today = _day_key(_utc_now())
+    es = sorted((e for e in entries if str(e.get("date", "")) and str(e["date"]) <= today),
+                key=lambda e: str(e["date"]))
+    snap_idx = [i for i, e in enumerate(es) if e.get("kind") == "snapshot"]
+    if snap_idx:
+        i = snap_idx[-1]
+        used = [es[i]] + [e for e in es[i + 1:] if e.get("kind") == "topup"]
     else:
         used = [e for e in es if e.get("kind") == "topup"]
     if not used:
-        return None, None, ["no entries"]
+        return None, None, ["no entries dated today or earlier"]
     since = str(used[0]["date"])
-    notes = [f"{e['kind']} {e['date']}: {UNKNOWN}" for e in used if e.get("amount") == UNKNOWN]
+    notes = [f"{e['kind']} {e['date']}: {UNKNOWN}" for e in used
+             if not isinstance(e.get("amount"), (int, float))]
     if notes:
         return None, since, notes
     return sum(float(e["amount"]) for e in used), since, []
@@ -365,18 +379,21 @@ def modal_spend_since(token_label: str, since: str) -> float | None:
     $173.29 metered, the gap being $156.83 of volumes). The figure per month is cost
     after free allowances and before credits (billed_cost minus the credits
     adjustment), so Modal's own monthly plan credit counts as spend — a conservative
-    choice, since whether MATS credit lands in that adjustment is not known. Month
-    granularity: a snapshot dated mid-month still counts that whole month.
+    choice, since whether MATS credit lands in that adjustment is not known.
+    `since` must be the first of a month: summaries come in whole months only, so
+    the caller handles a mid-month snapshot by starting from the next month.
     Proxy variables are dropped: the Modal gRPC client fails with them set.
     """
     import subprocess
+    y, m = int(since[:4]), int(since[5:7])
+    now = _utc_now()
+    if (y, m) > (now.year, now.month):
+        return 0.0
     tid, tsec = _secret(f"MODAL_TOKEN_ID - {token_label}"), _secret(f"MODAL_TOKEN_SECRET - {token_label}")
     if not (tid and tsec):
         return None
     env = {k: v for k, v in os.environ.items() if k not in _PROXY_VARS}
     env |= {"MODAL_TOKEN_ID": tid, "MODAL_TOKEN_SECRET": tsec}
-    y, m = int(since[:4]), int(since[5:7])
-    now = _utc_now()
     total = 0.0
     while (y, m) <= (now.year, now.month):
         cmd = ["uvx", "--from", "modal", "modal", "billing", "summary", "--json", "--for", f"{y:04d}-{m:02d}"]
@@ -423,13 +440,23 @@ def account_remaining(acct: dict) -> dict:
         return row
 
     if prov == "modal":
-        spent = modal_spend_since(acct["token"], since)
+        # Whole months only: from a snapshot on the 1st, its month is counted; from a
+        # mid-month snapshot, the rest of that month cannot be separated from the
+        # spend before it, so counting starts next month and the result is a ceiling.
+        y, m = int(since[:4]), int(since[5:7])
+        whole = since[8:10] == "01"
+        start = f"{y:04d}-{m:02d}-01" if whole else (f"{y + 1:04d}-01-01" if m == 12 else f"{y:04d}-{m + 1:02d}-01")
+        spent = modal_spend_since(acct["token"], start)
         if spent is None:
             row["remaining"], row["kind"] = base, "upper bound"
             row["detail"] = f"credit since {since}; Modal spend not readable"
-        else:
+        elif whole:
             row["remaining"], row["kind"] = base - spent, "estimate"
-            row["detail"] = f"${base:.2f} since {since} − ${spent:.2f} cost (whole months, before credits)"
+            row["detail"] = f"${base:.2f} since {since} − ${spent:.2f} cost (before credits)"
+        else:
+            row["remaining"], row["kind"] = base - spent, "upper bound"
+            row["detail"] = (f"${base:.2f} since {since} − ${spent:.2f} cost from {start[:7]}; "
+                             f"rest of {since[:7]} not separable — date Modal snapshots on the 1st")
         return row
 
     # openai / anthropic: project keys cannot read spend (403/401 on the cost
@@ -447,8 +474,14 @@ def show_credits() -> None:
         table.add_column(col, justify=just, style="bold" if col == "Account" else None)
     styles = {"exact": "green", "estimate": "green", "upper bound": "yellow", "key cap": "yellow", UNKNOWN: "red"}
     for acct in ledger.get("account", []):
-        console.print(f"[dim]Checking {acct['id']}...[/]")
-        r = account_remaining(acct)
+        console.print(f"[dim]Checking {acct.get('id', '?')}...[/]")
+        try:
+            r = account_remaining(acct)
+        except (KeyError, TypeError, ValueError) as e:
+            # One malformed account must not hide the others.
+            r = {"id": str(acct.get("id", "?")), "provider": str(acct.get("provider", "?")),
+                 "remaining": None, "kind": UNKNOWN,
+                 "detail": f"ledger entry malformed ({type(e).__name__}: {e}) — fix with `secrets edit`"}
         if r["remaining"] is None:
             rem = f"[red]{UNKNOWN}[/]"
         else:

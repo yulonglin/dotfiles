@@ -68,3 +68,42 @@ def test_openrouter_hidden_account_uses_cap_or_lower_ledger(monkeypatch):
     acct["entries"] = [{"date": "2026-12-05", "kind": "topup", "amount": 120}]
     row = lb.account_remaining(acct)
     assert row["kind"] == "upper bound" and row["remaining"] == 120.0
+
+
+def test_same_day_topup_after_snapshot_counts():
+    entries = [{"date": "2026-12-01", "kind": "snapshot", "amount": 100},
+               {"date": "2026-12-01", "kind": "topup", "amount": 50}]
+    assert lb.ledger_base(entries)[0] == 150.0
+
+
+def test_future_entries_skipped():
+    entries = [{"date": "2026-01-01", "kind": "snapshot", "amount": 100},
+               {"date": "2999-01-01", "kind": "topup", "amount": 500}]
+    assert lb.ledger_base(entries)[0] == 100.0
+
+
+def test_missing_amount_is_placeholder_not_crash():
+    amount, _, notes = lb.ledger_base([{"date": "2026-12-01", "kind": "snapshot"}])
+    assert amount is None and notes
+
+
+def test_openrouter_empty_credits_is_not_exact_zero(monkeypatch):
+    monkeypatch.setattr(lb, "_secret", lambda name: "k")
+    replies = {"https://openrouter.ai/api/v1/key": {"data": {"limit_remaining": 60.0, "limit": 100}},
+               "https://openrouter.ai/api/v1/credits": {"data": {}}}
+    monkeypatch.setattr(lb, "_get", lambda url, h, params=None, quiet=False: replies.get(url))
+    row = lb.account_remaining({"id": "p", "provider": "openrouter", "key": "K"})
+    assert row["kind"] == "key cap" and row["remaining"] == 60.0
+    bal = lb.query_openrouter("k")
+    assert bal["limit"] == 100 and bal["upper_bound"] is True
+
+
+def test_modal_mid_month_snapshot_is_upper_bound_and_skips_its_month(monkeypatch):
+    seen = []
+    monkeypatch.setattr(lb, "modal_spend_since", lambda tok, start: seen.append(start) or 0.0)
+    acct = {"id": "m", "provider": "modal", "token": "t",
+            "entries": [{"date": "2026-11-15", "kind": "snapshot", "amount": 100}]}
+    row = lb.account_remaining(acct)
+    assert seen == ["2026-12-01"] and row["kind"] == "upper bound" and row["remaining"] == 100.0
+    acct["entries"][0]["date"] = "2026-11-01"
+    assert lb.account_remaining(acct)["kind"] == "estimate"
