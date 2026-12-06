@@ -114,6 +114,18 @@ def openrouter_remaining(key: str) -> dict | None:
     }
 
 
+def openrouter_wallet_empty(key: str) -> bool:
+    """True when a 1-token request is refused with 402 (no credit). Costs a fraction of a cent."""
+    try:
+        r = httpx.post("https://openrouter.ai/api/v1/chat/completions",
+                       headers={"Authorization": f"Bearer {key}"}, timeout=30,
+                       json={"model": "openai/gpt-4o-mini", "max_tokens": 1,
+                             "messages": [{"role": "user", "content": "1"}]})
+    except httpx.HTTPError:
+        return False
+    return r.status_code == 402
+
+
 def query_openrouter(key: str) -> dict | None:
     """Balance only — no usage history API exists."""
     r = openrouter_remaining(key)
@@ -426,6 +438,12 @@ def account_remaining(acct: dict) -> dict:
         else:
             # Account balance hidden (e.g. a MATS-owned account): the key cap is a
             # ceiling, lowered by any ledger figure recorded for this account.
+            # A 1-token request is the only way to see an empty hidden wallet: it
+            # returns 402 (the MATS key on 2026-12-06 showed a $300 cap and 402).
+            if openrouter_wallet_empty(key):
+                row["remaining"], row["kind"] = 0.0, "empty"
+                row["detail"] = "1-token request returned 402: account out of credit despite key cap"
+                return row
             row["kind"] = "key cap"
             row["detail"] = f"account balance not visible; cap resets {r['cap_resets_at']}"
             base, since, _ = ledger_base(acct.get("entries", [])) if acct.get("entries") else (None, None, [])
@@ -472,7 +490,7 @@ def show_credits() -> None:
     for col, just in (("Account", "left"), ("Provider", "left"), ("Remaining", "right"),
                       ("Kind", "left"), ("Detail", "left")):
         table.add_column(col, justify=just, style="bold" if col == "Account" else None)
-    styles = {"exact": "green", "estimate": "green", "upper bound": "yellow", "key cap": "yellow", UNKNOWN: "red"}
+    styles = {"exact": "green", "estimate": "green", "upper bound": "yellow", "key cap": "yellow", "empty": "red", UNKNOWN: "red"}
     for acct in ledger.get("account", []):
         console.print(f"[dim]Checking {acct.get('id', '?')}...[/]")
         try:

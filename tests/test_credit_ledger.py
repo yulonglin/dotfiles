@@ -15,6 +15,12 @@ lb = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(lb)
 
 
+@pytest.fixture(autouse=True)
+def _no_live_probe(monkeypatch):
+    """Tests never spend: the hidden-wallet 1-token probe answers 'not empty'."""
+    monkeypatch.setattr(lb, "openrouter_wallet_empty", lambda key: False)
+
+
 def test_latest_snapshot_resets_and_later_topups_add():
     entries = [
         {"date": "2026-11-01", "kind": "topup", "amount": 999},
@@ -96,6 +102,15 @@ def test_openrouter_empty_credits_is_not_exact_zero(monkeypatch):
     assert row["kind"] == "key cap" and row["remaining"] == 60.0
     bal = lb.query_openrouter("k")
     assert bal["limit"] == 100 and bal["upper_bound"] is True
+
+
+def test_openrouter_hidden_wallet_402_reports_empty(monkeypatch):
+    monkeypatch.setattr(lb, "_secret", lambda name: "k")
+    monkeypatch.setattr(lb, "openrouter_wallet_empty", lambda key: True)
+    replies = {"https://openrouter.ai/api/v1/key": {"data": {"limit_remaining": 300.0}}}
+    monkeypatch.setattr(lb, "_get", lambda url, h, params=None, quiet=False: replies.get(url))
+    row = lb.account_remaining({"id": "m", "provider": "openrouter", "key": "K"})
+    assert row["kind"] == "empty" and row["remaining"] == 0.0
 
 
 def test_modal_mid_month_snapshot_is_upper_bound_and_skips_its_month(monkeypatch):
