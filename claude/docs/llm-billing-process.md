@@ -10,6 +10,7 @@ cd "${DOT_DIR:-$HOME/code/dotfiles}" && uv run claude/agents/llm-billing.py
 - Working directory must be the dotfiles repo (`$DOT_DIR` or `~/code/dotfiles`)
 - Do not modify the script — just run it and show results
 - If user asks about a specific provider, still run the full report (it skips unconfigured providers automatically)
+- **"How much credit is left" on each key or account** → add `--credits`. It reads every account from the BWS secret `CREDIT_LEDGER` and labels each figure exact, estimate, upper bound (`≤`), key cap or unknown; relay those labels, never drop the `≤`. Format, and what each provider can show: `docs/credit-ledger.md`
 
 ## Output
 
