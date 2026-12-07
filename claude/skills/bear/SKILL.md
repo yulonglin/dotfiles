@@ -67,6 +67,17 @@ mcp__plugin_bear-mcp_bear__edit_note(id=ID, address="### Schedule", edits=[...])
 
 **Live notes move under you.** If the user is editing in Bear while you work, a `find` that matched a minute ago can fail with `string_not_found` — that is the atomic guard working. Re-read the section (step 3), not the whole note, and retry with the current text; keep each `find` to the smallest span that is still unique, so an edit elsewhere in the section does not invalidate it.
 
+## Every write to Yulong's note is one atomic, insert-only edit
+
+Yulong edits his notes while agents write to them, so any write that carries his text back in can erase what he typed since your read (Yulong, 7 Dec 2026: "atomic when updating, rather than overwriting my stuff"). Rules for any note he wrote or may be editing:
+
+- **One `edit_note` call per change**, with every edit for that change in its `edits` array, so all of it lands or none does. Never split one change across calls.
+- **Insert, don't replace, around his text.** Use `insertAfter` / `insertBefore` on a short anchor. `replace` and `delete` only on text Claude wrote (for example its own `Proposed` callout), never on a span that contains his words, even one character of them.
+- **Never read-modify-write the whole note or a section.** No `overwrite_note`, no `bearcli cat` → change → write back, no `append_to_note` of a rebuilt block, unless Yulong asks for that exact rewrite. These carry a snapshot of his text back in and erase anything he typed since the read; `baseHash` only catches it if the read was recent.
+- **Read right before you write, not minutes earlier.** The anchor must come from a read in the same step; if `string_not_found`, re-read the section and retry, never widen the edit to force a match.
+- **Attachments are two writes, so keep them back to back.** `bearcli attachments add` appends a link at the end of the note (one write). Move it with a single `edit_note` (delete the appended line and insert it at the target in the same `edits` array) immediately after, with no other work in between.
+- **Check after writing.** `edit_note` reports the sections it touched and the changed length; if the length moved by more than your inserted text, he edited concurrently — re-read the section and confirm his lines are intact before the next write.
+
 ## Surgical-edit playbook (the default workflow)
 
 This mirrors how `Edit` works on source files. Use this for almost every modification.
@@ -112,7 +123,7 @@ mcp__plugin_bear-mcp_bear__edit_note(id=ID, edits=[{ find: "task", replace: "TAS
 
 ## Full-rewrite playbook (when `edit_note` won't do)
 
-Reach for `overwrite_note` only when the change is structural (reordering sections, generating from a template). Without `address` it replaces the entire note; with `address` it replaces one section — its heading and everything nested under it — so the content must start with a same-level heading (address the section's `preamble` to replace only the body). Either way:
+Reach for `overwrite_note` only when the change is structural (reordering sections, generating from a template), and on a note Yulong writes in only when he asked for that rewrite — see **Every write to Yulong's note is one atomic, insert-only edit** above. Without `address` it replaces the entire note; with `address` it replaces one section — its heading and everything nested under it — so the content must start with a same-level heading (address the section's `preamble` to replace only the body). Either way:
 
 ```
 # 1. Read — read_note_content returns the hash (get_note does not)
