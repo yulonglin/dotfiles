@@ -287,7 +287,9 @@ env_name_key_count() {
 # resolve, so this is what separates "fine" from "warn".
 env_name_is_declared() {
     "$SECRETS_HELPER" scope-entries "$1" 2>/dev/null \
-        | awk -F'\t' '$1 == "active" { found = 1 } END { exit !found }'
+        | awk -F'\t' '$1 == "active" { found = 1 } END { exit !found }' && return 0
+    # A name the BWS KEY_PRIORITY secret orders resolves without a machine pin.
+    [[ -n "$("$SECRETS_HELPER" priority "$1" 2>/dev/null)" ]]
 }
 
 normalize_export_bindings() {
