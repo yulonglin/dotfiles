@@ -18,15 +18,28 @@
 
 _ts_now() { date +%s }
 
-# Resolve the local IANA zone. Order: CLAUDE_LOCAL_TZ, TZ, /etc/timezone,
-# /etc/localtime symlink, UTC. Sets TS_TZ and TS_TZ_WARN.
+# The reader's zone, one IANA name on the first line (e.g. America/New_York).
+# Per machine and outside the public repo: a committed zone is a location log.
+_ts_zone_file() {
+    printf '%s' "${CLAUDE_LOCAL_TZ_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/claude/local-tz}"
+}
+
+# Resolve the local IANA zone. Order: CLAUDE_LOCAL_TZ, the zone file (not on
+# macOS, whose system zone follows travel and must beat a stale file), TZ,
+# /etc/timezone, /etc/localtime symlink, UTC. The file exists because hooks in
+# background jobs never see shell exports. Sets TS_TZ and TS_TZ_WARN.
 _ts_resolve_tz() {
     TS_TZ=""
     TS_TZ_WARN=""
-    local cand
-    for cand in "${CLAUDE_LOCAL_TZ:-}" "${TZ:-}"; do
+    local cand file_tz="" f
+    f=$(_ts_zone_file)
+    if [[ ${OSTYPE:-} != darwin* && -r $f ]]; then
+        file_tz=$(head -1 "$f" 2>/dev/null)
+        file_tz=${file_tz//[[:space:]]/}
+    fi
+    for cand in "${CLAUDE_LOCAL_TZ:-}" "$file_tz" "${TZ:-}"; do
         [[ -n $cand ]] || continue
-        if [[ -f /usr/share/zoneinfo/$cand ]]; then
+        if [[ $cand != *..* && -f /usr/share/zoneinfo/$cand ]]; then
             TS_TZ=$cand; return
         fi
         TS_TZ_WARN="invalid zone '$cand' (not in /usr/share/zoneinfo)"

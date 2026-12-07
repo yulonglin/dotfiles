@@ -73,10 +73,9 @@ fi
 export VISUAL="$EDITOR"
 unset _fa_conf EDITOR_CLI EDITOR_CLI_SSH
 
-# Local zone for the Claude time-awareness hooks (claude/hooks/inject_timestamp.sh,
-# elapsed_stamp.sh). Servers run on UTC but the reader is in California; a Mac
-# already has the right zone in /etc/localtime, which also follows travel.
-[[ $OSTYPE == darwin* ]] || export CLAUDE_LOCAL_TZ="${CLAUDE_LOCAL_TZ:-America/Los_Angeles}"
+# The Claude time-stamp hooks read the reader's zone from
+# ~/.config/claude/local-tz on servers (set it with `claude-tz`), not from an
+# export here: hooks in background jobs never see this shell's environment.
 
 # Claude Code tmpdir - avoid root-owned /tmp/claude issues
 if [[ -n "$TMPDIR" && -w "$TMPDIR" ]]; then

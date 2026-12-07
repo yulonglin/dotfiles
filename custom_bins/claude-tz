@@ -1,0 +1,60 @@
+#!/usr/bin/env zsh
+# Show or set the reader's time zone for the Claude time-stamp hooks
+# (claude/hooks/lib_time_stamp.sh). The zone lives in a per-machine file,
+# not in the public dotfiles repo and not in the system clock.
+emulate -L zsh
+setopt no_unset pipe_fail
+
+FILE=${CLAUDE_LOCAL_TZ_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/claude/local-tz}
+
+if [[ -t 1 && -z ${NO_COLOR:-} ]]; then
+    ok()   { print -P "%F{green}$1%f" }
+    warn() { print -P "%F{yellow}$1%f" }
+    err()  { print -P "%F{red}$1%f" >&2 }
+else
+    ok()   { print -r -- "$1" }
+    warn() { print -r -- "$1" }
+    err()  { print -r -- "$1" >&2 }
+fi
+
+usage() {
+    cat <<EOF
+Usage: claude-tz [ZONE | --clear | --help]
+
+Show or set the time zone the Claude [Now: ...] stamp uses on this machine.
+
+  claude-tz                     show the zone file and the zone the stamp resolves to
+  claude-tz America/New_York    set the zone (an IANA name in /usr/share/zoneinfo)
+  claude-tz --clear             remove the file; the stamp falls back to TZ, then the system zone
+
+File: $FILE (override with CLAUDE_LOCAL_TZ_FILE)
+macOS ignores the file, because its system zone follows travel.
+The system clock zone is not changed.
+EOF
+}
+
+case ${1:-} in
+    -h|--help) usage; exit 0 ;;
+    --clear)
+        if [[ -e $FILE ]]; then rm -f -- "$FILE"; ok "cleared: $FILE removed"; else warn "nothing to clear: $FILE does not exist"; fi
+        exit 0 ;;
+    -*) err "unknown option: $1"; usage >&2; exit 2 ;;
+    "")
+        if [[ -r $FILE ]]; then print -r -- "file:     $FILE = $(head -1 "$FILE")"
+        else warn "file:     $FILE (not set)"; fi
+        source ${0:A:h:h}/claude/hooks/lib_time_stamp.sh 2>/dev/null || exit 0
+        _ts_resolve_tz
+        print -r -- "resolves: $TS_TZ  ($(TZ=$TS_TZ date '+%a %Y-%m-%d %H:%M %Z'))"
+        [[ -n $TS_TZ_WARN ]] && warn "warning:  $TS_TZ_WARN"
+        [[ ${OSTYPE:-} == darwin* ]] && warn "note:     macOS ignores the file and uses its system zone"
+        exit 0 ;;
+esac
+
+zone=$1
+if [[ $zone == *..* || ! -f /usr/share/zoneinfo/$zone ]]; then
+    err "invalid zone '$zone': not in /usr/share/zoneinfo (try America/New_York, Europe/London)"
+    exit 1
+fi
+mkdir -p -- "${FILE:h}"
+print -r -- "$zone" > "$FILE.tmp.$$" && mv -f -- "$FILE.tmp.$$" "$FILE"
+ok "set: $zone ($(TZ=$zone date '+%a %H:%M %Z')) -> $FILE"
