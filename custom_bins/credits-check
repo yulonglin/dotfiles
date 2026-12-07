@@ -9,14 +9,16 @@
 # $CREDITS_SNAPSHOT_DIR (default ~/vault/tooling/dotfiles/assets/compute-credits),
 # never to this public repo. Rules match the Compute Credits dashboard:
 # empty or <= $0 is "top up now", under $CREDITS_THRESHOLD (default 100) is
-# "top up soon", no known figure is "add balance". Accounts named `mats` are
-# topped up by a MATS compute request (one per service). The skill `compute-spend`
+# "top up soon", no known figure is "add balance". MATS_ACCOUNTS (one per
+# service) are topped up by a MATS compute request. The skill `compute-spend`
 # says how to upload the snapshot to the dashboard.
 set -euo pipefail
 
 DOT_DIR=${0:A:h:h}
 OUT_DIR=${CREDITS_SNAPSHOT_DIR:-$HOME/vault/tooling/dotfiles/assets/compute-credits}
 THRESHOLD=${CREDITS_THRESHOLD:-100}
+# The one account per service that MATS compute requests top up; keep in step with the dashboard page.
+MATS_ACCOUNTS='["openrouter-mats","openai-mats-10","anthropic-mats-stream-10","modal-elj-c8-wen"]'
 notify=0
 
 for arg in "$@"; do
@@ -41,12 +43,12 @@ if ! uv run "$DOT_DIR/claude/agents/llm-billing.py" --credits --json >"$snap.tmp
 fi
 mv "$snap.tmp" "$snap"
 
-summary=$(jq -r --argjson t "$THRESHOLD" '
+summary=$(jq -r --argjson t "$THRESHOLD" --argjson mats "$MATS_ACCOUNTS" '
   def act: if .remaining == null then "add balance"
            elif .kind == "empty" or .remaining <= 0 then "top up now"
            elif .remaining < $t then "top up soon"
            else "ok" end;
-  [.rows[] | {id: (.id + (if (.id | test("mats")) then " (MATS request)" else "" end)), a: act}] as $r
+  [.rows[] | {id: (.id + (if (.id | IN($mats[])) then " (MATS request)" else "" end)), a: act}] as $r
   | ["top up now", "top up soon", "add balance"]
   | map(. as $k | [$r[] | select(.a == $k) | .id] | select(length > 0) | "\($k): \(join(", "))")
   | join("\n")' "$snap")

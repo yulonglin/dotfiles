@@ -68,16 +68,18 @@
 <script>
 {
   const THRESHOLD = 100; // USD: below this an account needs a top-up soon
+  // The one account per service that MATS compute requests top up (Yulong, 2026-12-07).
+  const MATS = ['openrouter-mats', 'openai-mats-10', 'anthropic-mats-stream-10', 'modal-elj-c8-wen'];
   const rank = {"Top up now": 0, "Top up soon": 1, "Add balance": 2, "OK": 3};
 
   dash.calc('status', {
     title: 'Action per account',
-    description: 'Top up now if empty or at or below $0; top up soon if under $100; add balance if unknown; else OK. Accounts named mats are topped up by a MATS compute request, one per service; others by their owner.',
+    description: 'Top up now if empty or at or below $0; top up soon if under $100; add balance if unknown; else OK. The four MATS accounts, one per service, are topped up by a MATS compute request; others by their owner.',
     inputs: ['credits'],
     fn: (credits) => credits.map((r) => {
       const v = r.remaining == null ? null : Number(r.remaining);
       const status = v == null ? 'Add balance' : (r.kind === 'empty' || v <= 0) ? 'Top up now' : v < THRESHOLD ? 'Top up soon' : 'OK';
-      return {id: r.id, status, route: /mats/.test(r.id) ? 'MATS request' : 'Owner tops up'};
+      return {id: r.id, status, route: MATS.includes(r.id) ? 'MATS request' : 'Owner tops up'};
     }),
   });
 
