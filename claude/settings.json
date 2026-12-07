@@ -39,7 +39,6 @@
       "Artifact",
       "Read",
       "EnterWorktree",
-      "Read(**/.envrc)",
       "Bash(model-router-wire *)",
       "Bash(mutool draw *)",
       "mcp__claude_ai_Notion__notion-fetch",
