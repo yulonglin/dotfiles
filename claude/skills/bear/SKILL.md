@@ -168,7 +168,7 @@ Tags are inserted at Bear's configured top-or-bottom position; inline `#hashtag`
 
 `rename_tag` with `force: true` MERGES tags irreversibly — check both populations first via `list_notes(tag=..., limit=0)` (counts only).
 
-**Removing a parent tag also removes its nested tags.** On 2026-12-06, a note tagged `#debug`, `#debug/macos` and `#debug/bear` came back from `remove_tags(tags=["debug"])` with `tags: []`. To swap a plain parent tag for nested ones, add the nested tags only: Bear lists the parent tag because a nested tag implies it, so there's no need to remove it. If a parent tag really must be removed, re-read the tag line afterwards and add back what was lost.
+**Removing a parent tag also removes its nested tags.** On 2026-12-06, a note tagged `#debug`, `#debug/macos` and `#debug/bear` came back from `remove_tags(tags=["debug"])` with `tags: []`. Adding the nested tags alone leaves the literal `#debug` on the tag line. Two ways to swap a plain parent tag for nested ones: leave the parent where it is, or delete its literal text from the tag line with `edit_note` (untested). After any removal, read the tag line again and add back whatever was lost.
 
 ## Attachments playbook: replace a file in place
 
@@ -252,7 +252,7 @@ Pass `includeContent: true` on either to also pull each note's raw Markdown body
 | 12 | **`find` matched a minute ago, now `string_not_found`** | The note changed under you (user editing live). Re-read only that section by `address`, retry with the current text, and shorten each `find` to the smallest unique span |
 | 13 | **A guessed argument is silently ignored** (`section=` on `read_note_content` returned the whole 43 KB note, three times in parallel, 2026-10-08) | Load the schemas first — **Before the first call** above. The section argument is `address`. `guard_bear_mcp_args.sh` now refuses unknown keys |
 | 14 | **Search returns every match** (`search_notes` with no `limit` returned 98 notes of metadata) | Pass `limit` <= 10, search `@title "exact phrase"`, and sweep in a subagent. The hook refuses a missing or larger `limit` |
-| 15 | **`remove_tags` on a parent tag drops its nested tags** (`remove_tags(["debug"])` left a note tagged `#debug/macos #debug/bear` with no tags, 2026-12-06) | Don't remove the parent tag: a nested tag already implies it. If it must go, check the returned `tags` and add back the nested ones |
+| 15 | **`remove_tags` on a parent tag drops its nested tags** (`remove_tags(["debug"])` left a note tagged `#debug/macos #debug/bear` with no tags, 2026-12-06) | Don't call `remove_tags` on a parent tag. To drop its literal text, delete it from the tag line with `edit_note` (untested). After any removal, check the returned `tags` and add back the nested ones |
 | 10 | **Dollar amounts render as garbled math** (e.g. `$5 ... $10` becomes math in the editor) | An unescaped `$`-pair triggered MathJax (Bear 2.5+, editor/reading view). Escape literal dollar signs as `\$` |
 
 For CLI-specific failure modes (sandbox SIGABRT, PATH issues in cron, stdin/flag escaping), see [`references/cli.md`](references/cli.md).
