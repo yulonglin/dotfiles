@@ -66,6 +66,19 @@ Or cover every figure a script writes with `import figcheck; figcheck.install()`
 
 Checking must happen on the live `Figure` — a saved PNG no longer knows where its text boxes were. For anything that only exists as a PDF — a TikZ figure, a compiled paper page, a plot from another tool — `figcheck-pdf figure.pdf` (or `--page N` / `--all` on a built paper) reads MuPDF's text boxes and fails on overlapping text and on text running past the page box; text hidden under a fill or by a clip path in the content stream is outside what it can see. It sees text only, and body text with superscripts trips it, so use it on figure pages; arrow anchoring and box spacing still need the rendered PNG and `references/visual-layout-quality.md`. Two deliberate exclusions in `figcheck`: `axvspan`/`axhspan` shading is decoration rather than a bar, and a legend's own entries inside its frame are not collisions.
 
+## Run The Quality Pass Before Shipping A Chart
+
+Tufte's data-ink principles, kept where they agree with the house style (palette, fonts and background come from `palette.py`, not from Tufte's gray-and-serif defaults). Use it to draw a chart, and to review or clean up one in any library:
+
+- **Chartjunk off**: no top or right spines, no 3D, no gradient fills, no decorative animation; gridlines horizontal-only and faint, or none.
+- **Label directly where it fits**: series names at line ends or beside bars; keep a legend only when direct labels would collide, and then the caption names every series (`presentation.md`).
+- **One y-axis**: never a dual y-axis, which implies a correlation; use small multiples on one shared scale instead.
+- **Chart type by data**: horizontal bars for categories (in identity order, not ranked, unless a ranking is asked for); lines for ordered x; no pie charts and no stacked bars past a few segments — small multiples instead; a heatmap only with value labels in its cells.
+- **Context on the chart**: a reference line, band or second series answers "compared to what?", and the notable point (peak, crossover, event) carries a short annotation.
+- **Numbers for humans**: units stated once on the axis, separators and abbreviations, precision matched to the interval.
+- **Accessible**: colour is never the only cue (add shape, pattern or a direct label); text contrast at least 4.5:1; an Artifact chart gets an `aria-label` stating its finding.
+- **Warranted**: a single number is a sentence; a chart earns its space by showing a pattern, comparison or distribution (`presentation.md` § the two-bar chart).
+
 ## Load The Reference For What You Are Doing
 
 | Reference | When |
@@ -73,7 +86,7 @@ Checking must happen on the live `Figure` — a saved PNG no longer knows where 
 | `references/matplotlib.md` | Callout shapes, curved annotation arrows, error bars, common chart patterns |
 | `references/visual-layout-quality.md` | Arrow anchoring, label placement in empty space, spacing floors — read whenever adding annotations to any chart |
 
-For chart *design* — mark choice, colour assignment, legends, dashboards — load the built-in `dataviz` skill instead; it covers that across every medium. **This file owns the house style; `tufte-data-viz` owns the quality pass** — load it to review or clean up any chart, in any library or medium, against data-ink, direct labeling, range-frame axes and accessibility, once the style here is picked. For LaTeX diagrams use the `tikz-diagrams` skill. For mechanisms and flows on a page, mermaid renders natively in Artifacts with no library.
+For chart *design* — mark choice, colour assignment, legends, dashboards — load the built-in `dataviz` skill instead; it covers that across every medium. This file owns both the house style and the quality pass below. For LaTeX diagrams use the `tikz-diagrams` skill. For mechanisms and flows on a page, mermaid renders natively in Artifacts with no library.
 
 ## Conventions
 

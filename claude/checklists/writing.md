@@ -72,7 +72,7 @@ The goal is not to sound human. It is that each of these actively obscures the p
 - **Padding** — restating the question, excessive context-setting, a conclusion that repeats the introduction.
 - **Uniformity** — every paragraph the same length and shape, so nothing signals which one matters.
 - **Refusing to take a position** — presenting "both sides" where the evidence favours one. If you have a lean, state it and mark its confidence.
-- **Bullet points for narrative or argument.** Chains of "because A, therefore B" belong in prose, where the connectives carry the logic. Save bullets and tables for comparable data and parallel independent items.
+- **Bullets that drop the connectives.** Bullets are the default for reports and posts (`presentation.md`), but a chain of "because A, therefore B" split across bullets loses its logic. Keep the chain inside one bullet, as a paragraph, or in a framing paragraph, so the connectives survive.
 - **Dramatic framing** — "confesses", "blabbers", "clear win", "earns its keep" — trades precision for story; state what happened in the register the evidence supports.
 - **Narrative self-reference** — "this half of the report", "five findings carry the report", "the most useful single view of our data" — the document talking about itself instead of the subject.
 - **Lecturing the self-evident** — explaining standard practice the venue's readers already know (why results compare to chance). If every reader knows it, cut it.

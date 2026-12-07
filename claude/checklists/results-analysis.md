@@ -1,6 +1,6 @@
 # Results Analysis
 
-Turning a finished run into something a reader can check and inspect — the standard for evidence, review and annotation. The core principle: **optimise for manual inspection.** A human should be able to reconstruct exactly what happened without reading code — read transcripts, label them, and rebuild the full input and output of any example. Domain subskills live in `results-analysis/`: `monitoring.md` today, `jlens.md` and `sandbagging.md` beside it.
+Turning a finished run into something a reader can check and inspect — the standard for evidence, review and annotation. The core principle: **optimise for manual inspection.** A human should be able to reconstruct exactly what happened without reading code — read transcripts, label them, and rebuild the full input and output of any example. Domain subskills live in `results-analysis/`: `monitoring.md` and `sandbagging.md`. The J-Lens checklist lives with its project, at `/Users/yulong/vault/research/monitorability/docs/jlens-results-checklist.md`.
 
 ## Every number ships with its null and its ceiling
 

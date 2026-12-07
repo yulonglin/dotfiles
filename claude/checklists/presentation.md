@@ -24,7 +24,7 @@ Papers and reports still prioritise plots for clarity: figures carry every compa
 
 The rule governs how **results are presented**. It does not govern the per-example tables a reader uses to **inspect evidence** — one row per sample, sorted and filtered from the headers — which are a `results-analysis.md` affordance. Results go in plots; evidence goes in tables you can sort and filter.
 
-**Where the sources disagree: the two-bar chart.** Tufte (rule 22 in `tufte-data-viz`) says two bars are worse than a sentence; this file sends any comparison to a plot. Judge by what the two values are: the whole finding, quoted once, is a sentence; one comparison among several on the page is a plot, so every comparison reads the same way.
+**Where the sources disagree: the two-bar chart.** Tufte says two bars are worse than a sentence; this file sends any comparison to a plot. Judge by what the two values are: the whole finding, quoted once, is a sentence; one comparison among several on the page is a plot, so every comparison reads the same way.
 
 - **One estimate per table cell, with its interval and sample size, and a key under every results table** (Yulong, 2026-11-30). Two separate counts packed into one cell ("3/9 / 0/9") read as four numbers: split them into their own columns. Headers are plain words, not shorthand copied from a README. Any abbreviation a header uses (a set called "D") is defined in bold directly above the table, with one worked row in the key ("held-out GPQA: 15 caught by CoT − 3 also caught by action = 12").
 - **One plot per claim.** A summary claim may open the page with its own summary plot.
@@ -69,11 +69,11 @@ Avoid buzzwords, corporate jargon and fluffy transitions. Avoid coining terms; w
 
 Shipping mechanics: no FIXME/TODO/placeholder text that renders into the output — author notes are `%` or `<!-- -->` comments, resolved before shipping. No inline arXiv IDs; every citation verified against live metadata (title and full author list) before its entry is written (`check-bib-references`). Artifacts are mobile-first (~390px, wrapped code, capped SVG width); slides follow the 6×6 rule.
 
-## Science write-ups read like a paper; triage lists may be bullets
+## Bullets carry the content; paragraphs frame it
 
-A findings page, report, post or paper for collaborators reads like a LessWrong AI-safety post or a NeurIPS paper: motivation, setup, results with their figures, limitations, in paragraphs whose connectives carry the argument (`writing.md`). `~/.claude/docs/paper-writing-style-guide.md` carries the paper conventions. A status update, review or backlog for a reader who triages items — usually Yulong — may instead use bullets that each lead with a bolded takeaway, one idea per bullet. The dividing question is whether the reader is following an argument or deciding item by item.
+Default to bullets over paragraphs, in reports, findings pages and posts alike — a bullet may hold a full paragraph, and leads with a bolded takeaway so the page skims. Plain paragraphs are for framing and transitions: the motivation, the bridge between sections, the closing implication. Split a bullet that holds two ideas. Like a LessWrong AI-safety post or a NeurIPS paper means a clear argument, defined terminology, setup before results and stated limitations — not a wall of text (Yulong, 2026-12-07: "bullets (or paragraphs in bullets) over paragraphs"). A paper's camera-ready prose follows its venue; `~/.claude/docs/paper-writing-style-guide.md` carries those conventions.
 
-Bold is scarce in both: defined terms at first use, the headline number, paragraph leads of a few words — never a whole sentence. A page with ten bolded sentences has zero emphasised ones.
+Beyond those leads, bold is scarce: defined terms at first use and the headline number. A bolded lead is a few words, never a whole sentence. A page with ten bolded sentences has zero emphasised ones.
 
 ## Findings arrive rated, so fixing is a choice
 

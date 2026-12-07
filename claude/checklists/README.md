@@ -11,7 +11,7 @@ Activity checklists that say what good looks like, plus the domain subskills und
 | `experiments.md` | running experiments | Will this run finish, and will I trust it when it does? |
 | `local-services.md` | services, proxies, hooks, and upgrades | Does it recover safely, and can failures be diagnosed? |
 
-`results-analysis/` holds domain subskills — what the generic standard cannot say about a specific research area: `monitoring.md` (usable verbatim as an analysis prompt), `jlens.md`, `sandbagging.md`.
+`results-analysis/` holds domain subskills — what the generic standard cannot say about a specific research area: `monitoring.md` (usable verbatim as an analysis prompt) and `sandbagging.md`. The J-Lens checklist moved to its project, at `/Users/yulong/vault/research/monitorability/docs/jlens-results-checklist.md`.
 
 `claude/rules/research-core.md` is the always-loaded companion, and it owns the red lines rather than the craft: the reviewer test, no circular reasoning, separation of concerns, and report what happened. The checklists carry everything else, so a standard you cannot find in that file is delegated here, not missing.
 

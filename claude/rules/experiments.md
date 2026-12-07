@@ -1,9 +1,7 @@
 # Experiments
 
-**Pilot in two stages, both hard gates.** Stage one at `n=1–2` for the correctness of every stage, eyeballed this session on this code. Stage two at `n≥4` for memory and length, which is where those failures first appear — so a one-sample pilot cannot clear them. Nothing reaches full scale until both pass.
+These gates hold even when the checklist is not loaded; the full standard, with the reasons, is `~/.claude/checklists/experiments.md` (design: `research.md`).
 
-**Spend gate.** Estimate from actual rates. Under $100, run now and report the estimate with the result; $100 or more, propose and wait. Pre-paid cluster allocations skip it.
-
-**Route work by shape.** Memory-heavy or long-lived work (past ~2 GB RSS or ~1 h) goes to the queue via `jexp` for its caps; pure API fan-out runs backgrounded from main context; never detached inside a subagent (`delegation.md`). On a server with an attached volume at `/workspace`, experiment outputs and log directories go there, not on the root disk. The runner-by-shape table is in the checklist; commands and caps are in the `jobs` skill.
-
-**The full standard is `~/.claude/checklists/experiments.md`** — piloting, the five-minute failure checks, resource awareness, exploratory vs confirmatory, and what the output directory must explain on its own. Designing the experiment before it runs: `~/.claude/checklists/research.md`.
+- **Pilot in two stages, both hard gates**: `n=1–2` for correctness of every stage, eyeballed this session; then `n≥4` for memory and length. Nothing reaches full scale until both pass.
+- **Spend gate**: estimate from actual rates. Under $100, run and report the estimate with the result; $100 or more, propose and wait. Pre-paid cluster allocations skip it.
+- **Route by shape**: past ~2 GB RSS or ~1 h goes to the queue via `jexp`; pure API fan-out runs backgrounded from main context, never detached inside a subagent (`delegation.md`). On a server with `/workspace`, outputs and logs go there, not the root disk.
