@@ -493,5 +493,13 @@ echo "=== priority subcommand lists the order ==="
 R=$(run_with_conf '' priority RUNPOD_API_KEY)
 check     "lists head first"          "$R" $'0\nRUNPOD_API_KEY - three\nRUNPOD_API_KEY - one:Two'
 
+echo "=== KEY_PRIORITY parsing matches key-health: last line wins, blank labels ignored ==="
+grep -v '^KEY_PRIORITY' "$FIXTURE/raw" > "$FIXTURE/raw.tmp" && mv "$FIXTURE/raw.tmp" "$FIXTURE/raw"
+printf '%s\n' "KEY_PRIORITY	$(b64 $'RUNPOD_API_KEY = three\nRUNPOD_API_KEY = one:Two, three\nANTHROPIC_API_KEY = ')		uuid-prio" >> "$FIXTURE/raw"
+R=$(run_with_conf '' priority RUNPOD_API_KEY)
+check     "later line overwrites"     "$R" $'0\nRUNPOD_API_KEY - one:Two\nRUNPOD_API_KEY - three'
+R=$(run_with_conf '' shell ANTHROPIC_API_KEY)
+check     "blank list still ambiguous" "$R" "Ambiguous env name 'ANTHROPIC_API_KEY'"
+
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
