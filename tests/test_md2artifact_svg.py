@@ -745,7 +745,7 @@ def test_the_grammar_accepts_the_styling_a_real_diagram_uses(tmp_path: Path) -> 
     """The cost check: the properties and value shapes measured in this repo.
 
     Every property here is used by a diagram in this repo's tests or in the
-    `tufte-data-viz` skill's SVG templates. If the allowlist ever has to grow,
+    former `tufte-data-viz` skill's SVG templates (in git history). If the allowlist ever has to grow,
     this is where the new property gets pinned.
     """
     body = (

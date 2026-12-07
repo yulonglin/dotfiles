@@ -20,12 +20,12 @@ The five files at `claude/checklists/` say what good looks like. They are **not*
 | Checklist | The question it answers | Routed to by |
 |---|---|---|
 | `writing.md` | Will the reader finish holding the idea I meant? | `clear-writing`, `review-draft`, `review-paper`, `deslop` |
-| `presentation.md` | Can a busy reviewer get the findings in minutes? | `research-presentation`, `slidev`, `artifact-writing`, `tufte-data-viz`, `tikz-diagrams` |
+| `presentation.md` | Can a busy reviewer get the findings in minutes? | `research-presentation`, `slidev`, `artifact-writing`, `house-plots`, `tikz-diagrams` |
 | `results-analysis.md` | Is the claim supported, and can a reader check it? | `results-artifact`, `check-prose-claims`, `read-paper` |
 | `research.md` | Is this worth running, and could it come out the other way? | `spec-interview-research`, `research-loop` |
 | `experiments.md` | Will this run finish, and will I trust it when it does? | `jobs`, `mats-slurm`, `research-loop` |
 
-`checklists/results-analysis/` holds domain subskills — what the generic standard cannot say about one research area: `monitoring.md` (usable verbatim as an analysis prompt), `jlens.md` and `sandbagging.md`. Reach for the subskill by path when the work is in that area; nothing routes to `jlens.md` or `sandbagging.md` automatically.
+`checklists/results-analysis/` holds domain subskills — what the generic standard cannot say about one research area: `monitoring.md` (usable verbatim as an analysis prompt) and `sandbagging.md`; the J-Lens checklist lives with its project, at `/Users/yulong/vault/research/monitorability/docs/jlens-results-checklist.md`. Reach for the subskill by path when the work is in that area; nothing routes to `sandbagging.md` automatically.
 
 `claude/rules/research-core.md` is the always-loaded companion and owns the red lines rather than the craft. A standard you cannot find there is delegated to a checklist, not missing.
 
@@ -59,7 +59,6 @@ The five files at `claude/checklists/` say what good looks like. They are **not*
 | Skill | Use when |
 |---|---|
 | `house-plots` | Any matplotlib figure — pastel defaults, the palette, overlap checking. Code lives in `lib/plotting/` |
-| `tufte-data-viz` | The chart-quality pass — reviewing or styling any chart, in any library or medium |
 | `tikz-diagrams` | A conceptual (non-data) diagram for a LaTeX paper — pipelines, architectures, eval flows |
 
 ## Designing research

@@ -470,7 +470,7 @@ def _local(name: str) -> str:
 # `color`, `background`, `vertical-align`, `stop-color`, `flood-color`,
 # `clip-path`, `mask`, `filter` and `marker-end` all appear in
 # tests/test_md2artifact_svg.py or in the SVG templates of the
-# `tufte-data-viz` skill. The rest are the paint, text and reference
+# former `tufte-data-viz` skill (in git history). The rest are the paint, text and reference
 # properties those imply — a chart that sets `stroke-linejoin` will set
 # `stroke-linecap`, one that sets `marker-end` will set `marker-start`.
 #

@@ -1,6 +1,6 @@
 # Results Analysis
 
-Turning a finished run into something a reader can check and inspect — the standard for evidence, review and annotation. The core principle: **optimise for manual inspection.** A human should be able to reconstruct exactly what happened without reading code — read transcripts, label them, and rebuild the full input and output of any example. Domain subskills live in `results-analysis/`: `monitoring.md` today, `jlens.md` and `sandbagging.md` beside it.
+Turning a finished run into something a reader can check and inspect — the standard for evidence, review and annotation. The core principle: **optimise for manual inspection.** A human should be able to reconstruct exactly what happened without reading code — read transcripts, label them, and rebuild the full input and output of any example. Domain subskills live in `results-analysis/`: `monitoring.md` and `sandbagging.md`. The J-Lens checklist lives with its project, at `/Users/yulong/vault/research/monitorability/docs/jlens-results-checklist.md`.
 
 ## Every number ships with its null and its ceiling
 
@@ -10,7 +10,7 @@ What would this number be with no signal at all? Put that beside it, not in a fo
 
 **Beside every interval: the unit of analysis, and `n` at that unit.** The usual way an interval in LLM work becomes confidently narrow is treating tokens, turns, resampled rollouts or several samples from one prompt as independent when the independent unit is the prompt, the question or the episode. Say which unit the interval is over, how many of them there are, what was resampled versus genuinely independent, and how the interval was constructed — cluster bootstrap over questions, per-seed variance, analytic. Report at least two seeds — two is the floor at which across-seed variance exists at all, and it is a house convention set here rather than a derived constant, so raise it for any project where seed variance is itself part of the finding — or say why across-seed variance is not reported. `results-analysis/sandbagging.md` works a concrete case: intervals omitting question-level clustering and threshold noise are narrower than the truth, and which way they bias is stated where the number appears.
 
-**Every comparison names its test, its effect size and `n` per condition.** Which test — Fisher, McNemar, a bootstrap — and what its significance means for this comparison (`presentation.md`); how large the difference is in the units of the metric; and how many units of analysis sat in each arm. A p-value on its own is incomplete: it says the difference is unlikely under the null, not that it is large enough to matter.
+**Every comparison names its test, its effect size and `n` per condition.** Which test — Fisher, McNemar, a bootstrap — and what its significance means for this comparison (`presentation.md`); how large the difference is in the units of the metric; and how many units of analysis sat in each condition. A p-value on its own is incomplete: it says the difference is unlikely under the null, not that it is large enough to matter.
 
 **Many uncorrected contrasts: put the count beside each hit.** When a page computes many contrasts without correction, state beside each number whose interval excludes 0 how many contrasts were computed and how many chance alone would give (about 5% of the count). Separate the expected hits (controls, or repeats of one identical result) from the unpredicted ones, and label a single unpredicted hit as a hypothesis, not a finding (Yulong, 2026-10-15).
 
@@ -18,7 +18,9 @@ What would this number be with no signal at all? Put that beside it, not in a fo
 
 **A baseline near its ceiling gets its headroom drawn.** On the comparison plot, draw the headroom (the most any condition could gain, 1 − baseline), and report each gain also as a share of that headroom. A null near the ceiling says little about the treatment, and the page must say so (Yulong, 2026-10-15).
 
-**A number appears only where it discriminates.** A failed attempt is “we could not get it to work”, not take-rates with Wilson bounds; precision on an uninformative quantity dresses a null in rigor it does not have. In prose, one measured quantity per paragraph, with its interval and n; further numbers are a figure or table not yet drawn, and each is attributed to its metric, method, setting and the dataset/model it was measured on.
+**A number appears only where it discriminates.** A failed attempt is “we could not get it to work”, not take-rates with Wilson bounds; precision on an uninformative quantity dresses a null in rigor it does not have. How many numbers prose may carry is `presentation.md`; each number is attributed to its metric, method, setting and the dataset and model it was measured on.
+
+**Every claim names the datasets and settings it was shown on, and says plainly where it was not tested or did not hold.** A result from one dataset, model or prompt is stated as a result on that dataset, model or prompt; generality is claimed only where it was measured. Put the scope in the claim sentence or the figure caption, not a caveats section the reader may skip, and draw the dataset where the claim fails beside the one where it holds (`presentation.md`, claims shown across datasets) (Yulong, 2026-12-07).
 
 **State each limitation once, in one dedicated place.** Measure with the imperfect instrument, then surface its issues together; a limitation relitigated beside every number drowns the findings. The per-finding caveat slot carries only what is specific to that finding. Cut caveats that restate the field's default design — keep only limitations a reader would act on — and if a section is mostly qualifications, invert it.
 
@@ -85,7 +87,7 @@ Label as you go, and export the labels in a form that can be rejoined to the dat
 
 ## Provenance travels with every example
 
-Model and tokenizer or chat template; dataset and split; prompt version and system prompt; sampling parameters (temperature, top-p, max tokens, seed); the judge model, version and prompt hash where a judge produced the number; the endpoint and the date the samples were drawn; and the training hyperparameters where they apply. Every result should be reproducible and attributable without reading the code.
+Model and tokenizer or chat template; dataset and split; prompt version and system prompt; sampling parameters (temperature, top-p, max tokens, seed); the judge model, version and prompt hash where a judge produced the number; the endpoint and the date the samples were drawn; and the training hyperparameters where they apply. Every result should be reproducible and attributable without reading the code. The scientific part (model, dataset, prompt, sampling) is shown with the example and summarised in the setup; the operational part (run IDs, paths, endpoint URLs, cost) sits in the page's Logistics section, not the narrative (`presentation.md`).
 
 **Hosted models drift under a fixed name, so seeds are not enough.** Conditions being compared are run in the same window, and a changed judge, endpoint or model snapshot is an instrument change, not a result.
 
@@ -103,21 +105,21 @@ Manual inspection is iterative, so reviewers must be able to leave notes on arbi
 - Bookmark or star examples, and record labels and hypotheses while reviewing — in a form that rejoins to the data and reaches a session without a manual export.
 - Destructive controls confirm through a mechanism that actually fires in the deployment environment; a guard that is silently inert is worse than no guard.
 
-## The results page has a fixed shape
+## The results page foregrounds a few claims
 
-At most **three highlighted claims**. For each: a title that states the claim, a figure supporting it, and explanatory text. Then caveats and next steps, with a note on which look promising and what research question each would answer.
+Highlight a few claims — about three. For each: a title that states the claim, a figure supporting it, and explanatory text. Then caveats and next steps, with a note on which look promising and what research question each would answer.
 
 The cap is on what the page *foregrounds*, not on what it reports: **every run condition appears on the page and is linked, including the failures and the nulls** (`experiments.md`). Three claims hiding seven conditions is exactly the failure this shape exists to prevent.
 
 **Each reported finding is labelled *pre-specified* or *discovered in this data*.** Analysis carries more selection pressure than any other stage — slices, metrics, comparisons and re-judgings are all chosen after seeing the numbers — so state how many slices, metrics and comparisons were examined, not only the ones that survived. A discovered finding is a hypothesis: it is not quoted as a result until fresh episodes have tested it.
 
-Per finding: **claim → figure → caption → setup → implications → caveats and uncertainty → next steps.**
+A finding usually runs claim → figure → caption → setup → implications → caveats and uncertainty → next steps; reorder when the argument reads better another way.
 
 This is the page a reviewer opens. It links out to the others: the dataset explainer (tasks, affordances, sampling), the transcript review and labelling page, and the spec proposing what comes next.
 
 ## Condition labels come from design, not outcomes
 
-**Which arm, which prompt, which trajectory file produced the sample — that comes from experimental design and never from the quantity being measured.** Assigning a condition from an outcome makes any resulting correlation unfalsifiable, because it is forced by construction.
+**Which condition, which prompt, which trajectory file produced the sample — that comes from experimental design and never from the quantity being measured.** Assigning a condition from an outcome makes any resulting correlation unfalsifiable, because it is forced by construction.
 
 **Outcome annotation is a different thing, and it is allowed**: describing what a rollout actually did is the point of qualitative analysis. What it must not do is discover the categories and measure their prevalence on the same rollouts — that is HARKing with extra steps. So name a discovery slice up front, build the codebook on it alone, **freeze the codebook**, and estimate prevalence only on episodes that did not form it. The page says which episodes were the discovery slice and which produced the prevalence numbers. A category added after seeing the measurement data restarts this.
 

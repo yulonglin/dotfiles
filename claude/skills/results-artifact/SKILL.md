@@ -7,7 +7,7 @@ description: Statistical machinery for a research results or findings page — w
 
 The standard for what a results page must show, and how it is reviewed, lives in **`~/.claude/checklists/results-analysis.md`**. Read it when building or reviewing the page; it is the content, and this file adds only the statistical machinery it deliberately does not carry.
 
-The checklist covers the null-and-ceiling and interval principles, causal register, metric hygiene (ground truth, positive class, base rate and skew, judge-not-regex), the ingredients a reader needs to reconstruct the run, every aggregate being one click from its examples, sampled and rejoinable transcript review, provenance, the annotation layer, the fixed per-finding shape, and separation of concerns. Its `Related` section names this file as the home for what follows.
+The checklist covers the null-and-ceiling and interval principles, causal register, metric hygiene (ground truth, positive class, base rate and skew, judge-not-regex), the ingredients a reader needs to reconstruct the run, every aggregate being one click from its examples, sampled and rejoinable transcript review, provenance, the annotation layer, the default per-finding shape, and separation of concerns. Its `Related` section names this file as the home for what follows.
 
 ## Which interval, which test
 

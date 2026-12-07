@@ -49,7 +49,7 @@ Every TikZ figure is test-compiled in a scratch document that loads the paper's 
 
 ## Reach for a neighbour instead when
 
-- the figure plots **data** rather than a concept — bars, lines, scatter, small multiples: `tufte-data-viz` for the quality pass and the `house-plots` skill for the house palette and matplotlib/PGF setup
+- the figure plots **data** rather than a concept — bars, lines, scatter, small multiples: the `house-plots` skill for the house palette, the matplotlib/PGF setup and the chart quality pass
 - the diagram goes on an **Artifact page** rather than into a paper — mermaid renders natively there with no library, and the built-in `artifact-diagramming` skill covers inline SVG
 - the question is what the figure must **say** and where it sits in the argument: `~/.claude/checklists/presentation.md`
 - you are checking **arrow anchoring, label placement and spacing floors** on a drawn figure: `house-plots/references/visual-layout-quality.md`
