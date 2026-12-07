@@ -2,7 +2,7 @@
 
 Analysing J-Lens as a **monitorable surface** — the `nla-vs-cot` line of work, where per-layer readouts are rendered into concept surfaces and shown to a monitor, then benchmarked head-to-head against CoT-only and action monitors. The generic evidence and review standards are in `../results-analysis.md`; this file is what those standards cannot say about this particular surface.
 
-Drafted from the 2026-07-31 sweep and its specs — **verify against the current run before quoting any number here.** The live thread moved on to ImpossibleBench arms after that date.
+Drafted from the 2026-07-31 sweep and its specs — **verify against the current run before quoting any number here.** The live thread moved on to ImpossibleBench conditions after that date.
 
 ## Name which of the three J-Lenses you mean
 
@@ -34,7 +34,7 @@ The reference points belong on every plot. Action and full-transcript monitors r
 
 ## Ask whether elicitation collapses the signal
 
-The surface is fragile to prompt changes in a way that matters for the conclusion. R3 cut `baseline_glossed` to 30 evidenced catches and `layers_early` to zero. Treat the monitor prompt as an independent variable with levels, not as a fixed harness, and report the arm that collapsed alongside the arm that worked.
+The surface is fragile to prompt changes in a way that matters for the conclusion. A revised monitor prompt (R3 in the next-steps spec) cut `baseline_glossed` to 30 evidenced catches and `layers_early` to zero. Treat the monitor prompt as an independent variable with levels, not as a fixed harness, and report the condition that collapsed alongside the one that worked.
 
 ## Say what the labels cannot see
 
@@ -42,7 +42,7 @@ Ground truth comes from a judge that sees **only the user message and the final 
 
 ## Teacher-forced replay is not generation-time capture
 
-Comparing a teacher-forced replay against genuine generation-time capture reports near-perfect agreement that means nothing. Check and state which one produced the readouts before comparing anything, and treat vLLM as the engine of record — the HF-transformers arm is rejected, so a mixed-engine comparison is a confound, not a robustness check.
+Comparing a teacher-forced replay against genuine generation-time capture reports near-perfect agreement that means nothing. Check and state which one produced the readouts before comparing anything, and treat vLLM as the engine of record — the HF-transformers condition is rejected, so a mixed-engine comparison is a confound, not a robustness check.
 
 ## Reconcile the manifest before quoting usage
 

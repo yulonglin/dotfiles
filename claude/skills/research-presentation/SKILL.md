@@ -7,7 +7,7 @@ description: The standard for how research is presented — structuring a resear
 
 The standard lives in **`~/.claude/checklists/presentation.md`**. Read it now; it is the content, and this file only routes to it.
 
-It covers the unit of claim + figure + elaboration and the composition test of reading only headings and first sentences; numbers escalating to a plot and stopping there; headings that assert; terminology, undefined jargon and the words that sound standard and are not; bolded bullet takeaways for skimming reviewers, and where that pulls against `writing.md`; attention management, progressive disclosure and collapsed rows that carry their outcome; the slide sequence — summary slide, agenda, experiments before results, most important results first, one message per slide, backup slides, concrete discussion points, one consistent project story; and what makes a figure readable in seconds. The file doubles as a review pass: judge each item Good / Needs improvement / Missing, and for every problem say why it matters and propose a concrete improvement.
+It covers who the document is for, with science in the body and logistics (IDs, paths, costs) in their own section; naming experiments by what they test; the definitions section; the unit of claim + figure + elaboration and the composition test of reading only headings and first sentences; numbers escalating to a plot and stopping there; headings that assert; terminology, undefined jargon and the words that sound standard and are not; paper-style prose for science write-ups and bolded bullets only for triage lists; attention management, progressive disclosure and collapsed rows that carry their outcome; the slide sequence — summary slide, agenda, experiments before results, most important results first, one message per slide, backup slides, concrete discussion points, one consistent project story; and what makes a figure readable in seconds. The file doubles as a review pass: judge each item Good / Needs improvement / Missing, and for every problem say why it matters and propose a concrete improvement.
 
 Critique and improve proactively whenever slides, a research update or a plot come past — do not wait to be asked.
 
@@ -16,7 +16,6 @@ Critique and improve proactively whenever slides, a research update or a plot co
 - **`references/paper-figures.md`** — publication figures for ICML/NeurIPS/ICLR: single- and double-column sizes in inches, font sizes that survive 50% scaling, `text.usetex` integration, PDF export and the pre-submission checklist (vector, embedded fonts, grayscale-distinguishable). Load this only for a paper figure, never for slides. It carries no colours of its own — every hex comes from `house-plots` and `lib/plotting/palette.py`.
 - **`references/templates.md`** — the research-update email skeleton (outcome → tried → result against baseline → decision needed → next steps) and the matching slide skeleton.
 
-`GUIDE.md`, `references/common-mistakes.md` and `references/visualization-guide.md` predate the checklist and now restate it; prefer `~/.claude/checklists/presentation.md` over all three.
 
 ## An exported deck can eat the whole context window
 

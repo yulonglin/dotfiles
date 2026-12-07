@@ -21,9 +21,9 @@ Read `config/model-router.toml` in the dotfiles repo. Select an eligible writer 
 Send source material before drafting so the writer can choose the structure. Include:
 
 - Findings, decisions, constraints and source paths or links.
-- The audience, intended action and length target.
+- The audience, intended action and length target, and what belongs in a separate Logistics section.
 - Reviewer comments verbatim when revising.
-- `~/.claude/CLAUDE.md` and `~/.claude/checklists/writing.md` for the current standards; do not restate them here.
+- `~/.claude/CLAUDE.md` and `~/.claude/checklists/writing.md` for the current standards, plus `~/.claude/checklists/presentation.md` for a findings page, report or deck; do not restate them here.
 - The output contract: return only the document text, without a preamble or outer code fence; do not write files.
 
 ## Verify the text before delivery

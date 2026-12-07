@@ -2,9 +2,9 @@
 
 Clarity is not politeness or plain style. It is the reader finishing your sentence holding the idea you meant them to hold, and it fails in specific, checkable ways. This file collects the rules that survive contact with a real draft, ordered by how much a violation costs the reader.
 
-## Submission prose serves the reader
+## Reader-facing prose carries the science, not the work log
 
-A paper submission is a finished scientific argument, not the authors' work log. Lead with the research question, methods, supported findings and implications. Keep audit status, verification queues, unrun experiments, revision history and author decisions in separate internal notes, not the submission's prose or an appendix added merely to hold bookkeeping. A working artifact may expose these in a separate author-review view; its reader-facing narrative stays clean.
+A paper, post, report or findings page is a finished scientific argument, not the authors' work log. Lead with the research question, methods, supported findings and implications. Keep audit status, verification queues, unrun experiments, revision history, author decisions, run IDs, experiment codes, paths and costs out of the narrative: in a paper, in internal notes; in a working page, in one marked Logistics section (`presentation.md` defines the split). Name experiments by what they test, not by codes.
 
 Replace habitual hedges with direct claims whose scope matches the evidence. Remove speculative filler rather than dressing it as a finding. Retain qualifications that change the scientific interpretation, relevant null or opposite results, and concise substantive limitations; a polished presentation does not enlarge the claim. Do the verification behind the scenes instead of repeatedly announcing it to the reader.
 
@@ -89,12 +89,14 @@ Do not hard-wrap prose in a PR body. Let GitHub wrap each paragraph, with blank 
 
 ## Reference drafts worth calibrating against
 
-Calibrate against ML papers where the first paragraph frames the problem without waste, threat models are stated upfront, figures earn their space, and limitations are stated matter-of-factly rather than apologetically. Technical blogs with voice and depth belong too, Ferenc Huszár's [inference.vc](https://www.inference.vc/) among them. What to notice in each: the first sentence of every section does real work, concrete examples arrive before abstractions, and claims are direct — *"We find X"*, not *"our results suggest that X may potentially"*. Pieces that meet the bar:
+Calibrate against NeurIPS-style ML papers and LessWrong AI-safety posts where the first paragraph frames the problem without waste, threat models are stated upfront, figures earn their space, and limitations are stated matter-of-factly rather than apologetically. Technical blogs with voice and depth belong too, Ferenc Huszár's [inference.vc](https://www.inference.vc/) among them. What to notice in each: the first sentence of every section does real work, concrete examples arrive before abstractions, and claims are direct — *"We find X"*, not *"our results suggest that X may potentially"*. Pieces that meet the bar:
 
 - Sutton, [The Bitter Lesson](http://www.incompleteideas.net/IncIdeas/BitterLesson.html)
 - Greenblatt et al., [AI Control: Improving Safety Despite Intentional Subversion](https://arxiv.org/abs/2312.06942)
 - Khan et al., [Debating with More Persuasive LLMs Leads to More Truthful Answers](https://arxiv.org/abs/2402.06782)
 - Kaiming He's papers
+
+Title, abstract, introduction and figure conventions distilled from the first two are in `~/.claude/docs/paper-writing-style-guide.md`.
 
 ## Related
 

@@ -18,7 +18,9 @@ What would this number be with no signal at all? Put that beside it, not in a fo
 
 **A baseline near its ceiling gets its headroom drawn.** On the comparison plot, draw the headroom (the most any condition could gain, 1 − baseline), and report each gain also as a share of that headroom. A null near the ceiling says little about the treatment, and the page must say so (Yulong, 2026-10-15).
 
-**A number appears only where it discriminates.** A failed attempt is “we could not get it to work”, not take-rates with Wilson bounds; precision on an uninformative quantity dresses a null in rigor it does not have. In prose, one measured quantity per paragraph, with its interval and n; further numbers are a figure or table not yet drawn, and each is attributed to its metric, method, setting and the dataset/model it was measured on.
+**A number appears only where it discriminates.** A failed attempt is “we could not get it to work”, not take-rates with Wilson bounds; precision on an uninformative quantity dresses a null in rigor it does not have. How many numbers prose may carry is `presentation.md`; each number is attributed to its metric, method, setting and the dataset and model it was measured on.
+
+**Every claim names the datasets and settings it was shown on, and says plainly where it was not tested or did not hold.** A result from one dataset, model or prompt is stated as a result on that dataset, model or prompt; generality is claimed only where it was measured. Put the scope in the claim sentence or the figure caption, not a caveats section the reader may skip, and draw the dataset where the claim fails beside the one where it holds (`presentation.md`, claims shown across datasets) (Yulong, 2026-12-07).
 
 **State each limitation once, in one dedicated place.** Measure with the imperfect instrument, then surface its issues together; a limitation relitigated beside every number drowns the findings. The per-finding caveat slot carries only what is specific to that finding. Cut caveats that restate the field's default design — keep only limitations a reader would act on — and if a section is mostly qualifications, invert it.
 
@@ -85,7 +87,7 @@ Label as you go, and export the labels in a form that can be rejoined to the dat
 
 ## Provenance travels with every example
 
-Model and tokenizer or chat template; dataset and split; prompt version and system prompt; sampling parameters (temperature, top-p, max tokens, seed); the judge model, version and prompt hash where a judge produced the number; the endpoint and the date the samples were drawn; and the training hyperparameters where they apply. Every result should be reproducible and attributable without reading the code.
+Model and tokenizer or chat template; dataset and split; prompt version and system prompt; sampling parameters (temperature, top-p, max tokens, seed); the judge model, version and prompt hash where a judge produced the number; the endpoint and the date the samples were drawn; and the training hyperparameters where they apply. Every result should be reproducible and attributable without reading the code. The scientific part (model, dataset, prompt, sampling) is shown with the example and summarised in the setup; the operational part (run IDs, paths, endpoint URLs, cost) sits in the page's Logistics section, not the narrative (`presentation.md`).
 
 **Hosted models drift under a fixed name, so seeds are not enough.** Conditions being compared are run in the same window, and a changed judge, endpoint or model snapshot is an instrument change, not a result.
 
@@ -103,15 +105,15 @@ Manual inspection is iterative, so reviewers must be able to leave notes on arbi
 - Bookmark or star examples, and record labels and hypotheses while reviewing — in a form that rejoins to the data and reaches a session without a manual export.
 - Destructive controls confirm through a mechanism that actually fires in the deployment environment; a guard that is silently inert is worse than no guard.
 
-## The results page has a fixed shape
+## The results page foregrounds a few claims
 
-At most **three highlighted claims**. For each: a title that states the claim, a figure supporting it, and explanatory text. Then caveats and next steps, with a note on which look promising and what research question each would answer.
+Highlight a few claims — about three. For each: a title that states the claim, a figure supporting it, and explanatory text. Then caveats and next steps, with a note on which look promising and what research question each would answer.
 
 The cap is on what the page *foregrounds*, not on what it reports: **every run condition appears on the page and is linked, including the failures and the nulls** (`experiments.md`). Three claims hiding seven conditions is exactly the failure this shape exists to prevent.
 
 **Each reported finding is labelled *pre-specified* or *discovered in this data*.** Analysis carries more selection pressure than any other stage — slices, metrics, comparisons and re-judgings are all chosen after seeing the numbers — so state how many slices, metrics and comparisons were examined, not only the ones that survived. A discovered finding is a hypothesis: it is not quoted as a result until fresh episodes have tested it.
 
-Per finding: **claim → figure → caption → setup → implications → caveats and uncertainty → next steps.**
+A finding usually runs claim → figure → caption → setup → implications → caveats and uncertainty → next steps; reorder when the argument reads better another way.
 
 This is the page a reviewer opens. It links out to the others: the dataset explainer (tasks, affordances, sampling), the transcript review and labelling page, and the spec proposing what comes next.
 
