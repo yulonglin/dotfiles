@@ -484,6 +484,24 @@ def account_remaining(acct: dict) -> dict:
     return row
 
 
+def credit_rows() -> list[dict]:
+    """Every ledger account's row; a malformed account becomes an `unknown` row, never hides the others."""
+    rows = []
+    for acct in load_ledger().get("account", []):
+        try:
+            rows.append(account_remaining(acct))
+        except (KeyError, TypeError, ValueError) as e:
+            rows.append({"id": str(acct.get("id", "?")), "provider": str(acct.get("provider", "?")),
+                         "remaining": None, "kind": UNKNOWN,
+                         "detail": f"ledger entry malformed ({type(e).__name__}: {e}) — fix with `secrets edit`"})
+    return rows
+
+
+def dump_credits_json() -> None:
+    """`--credits --json`: the same rows as the table, for the Compute Credits dashboard."""
+    print(json.dumps({"generated_at": _utc_now().isoformat(timespec="seconds"), "rows": credit_rows()}, indent=1))
+
+
 def show_credits() -> None:
     ledger = load_ledger()
     table = Table(title="Credits Remaining (USD)", show_header=True, header_style="bold cyan", padding=(0, 1))
@@ -515,7 +533,7 @@ def show_credits() -> None:
 
 def main() -> None:
     if "--credits" in sys.argv[1:]:
-        show_credits()
+        dump_credits_json() if "--json" in sys.argv[1:] else show_credits()
         return
 
     balances: list[dict] = []

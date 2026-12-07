@@ -1,0 +1,64 @@
+#!/usr/bin/env zsh
+# credits-check: snapshot the credit left on each billing account and say which need a top-up.
+#
+#   credits-check            print the accounts that need action, write the snapshot
+#   credits-check --notify   also post a macOS notification (the Thursday launchd job uses this)
+#   credits-check --help
+#
+# The snapshot is `llm-billing.py --credits --json`, written to
+# $CREDITS_SNAPSHOT_DIR (default ~/vault/tooling/dotfiles/assets/compute-credits),
+# never to this public repo. Rules match the Compute Credits dashboard:
+# empty or <= $0 is "top up now", under $CREDITS_THRESHOLD (default 100) is
+# "top up soon", no known figure is "add balance". The skill `compute-spend`
+# says how to upload the snapshot to the dashboard.
+set -euo pipefail
+
+DOT_DIR=${0:A:h:h}
+OUT_DIR=${CREDITS_SNAPSHOT_DIR:-$HOME/vault/tooling/dotfiles/assets/compute-credits}
+THRESHOLD=${CREDITS_THRESHOLD:-100}
+notify=0
+
+for arg in "$@"; do
+    case $arg in
+        --notify) notify=1 ;;
+        -h|--help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        *) print -u2 "credits-check: unknown argument: $arg (try --help)"; exit 2 ;;
+    esac
+done
+
+# launchd starts with a bare PATH: uv, jq and secrets must resolve.
+export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$DOT_DIR/custom_bins:$PATH"
+
+mkdir -p "$OUT_DIR"
+snap="$OUT_DIR/credits-$(date -u +%F).json"
+if ! uv run "$DOT_DIR/claude/agents/llm-billing.py" --credits --json >"$snap.tmp"; then
+    rm -f "$snap.tmp"
+    msg="credits-check failed: llm-billing.py exited non-zero"
+    print -u2 "$msg"
+    (( notify )) && osascript -e "display notification \"$msg\" with title \"Compute credits\""
+    exit 1
+fi
+mv "$snap.tmp" "$snap"
+
+summary=$(jq -r --argjson t "$THRESHOLD" '
+  def act: if .remaining == null then "add balance"
+           elif .kind == "empty" or .remaining <= 0 then "top up now"
+           elif .remaining < $t then "top up soon"
+           else "ok" end;
+  [.rows[] | {id, a: act}] as $r
+  | ["top up now", "top up soon", "add balance"]
+  | map(. as $k | [$r[] | select(.a == $k) | .id] | select(length > 0) | "\($k): \(join(", "))")
+  | join("\n")' "$snap")
+
+print "Snapshot: $snap"
+if [[ -z $summary ]]; then
+    print "All accounts have enough credit."
+else
+    print -- "$summary"
+fi
+
+if (( notify )); then
+    body=${${summary:-All accounts have enough credit.}//$'\n'/; }
+    body=${body//\"/\'}
+    osascript -e "display notification \"$body\" with title \"Thursday compute top-up check\" subtitle \"Ask Claude: compute-spend, refresh the dashboard\""
+fi

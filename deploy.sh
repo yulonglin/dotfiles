@@ -1567,6 +1567,14 @@ queue_scheduled_job() {
             "$DOT_DIR/scripts/cleanup/setup_things_orphans.sh" --uninstall >/dev/null 2>&1 || true
     fi
 
+    # Thursday 09:00 compute-credit check, so MATS top-ups land before the weekend.
+    if [[ "$DEPLOY_CREDITS_CHECK" == "true" ]] && is_macos; then
+        queue_scheduled_job credits-check "$DOT_DIR/scripts/cleanup/setup_credits_check.sh"
+    elif is_macos && (( ${EXPLICIT_OPT_OUTS[(Ie)CREDITS_CHECK]} )); then
+        [[ -f "$DOT_DIR/scripts/cleanup/setup_credits_check.sh" ]] && \
+            "$DOT_DIR/scripts/cleanup/setup_credits_check.sh" --uninstall >/dev/null 2>&1 || true
+    fi
+
     if [[ "$DEPLOY_COREAUDIO_WATCH" == "true" ]] && is_macos; then
         queue_scheduled_job coreaudio-watch "$DOT_DIR/scripts/cleanup/setup_coreaudio_watch.sh"
     fi

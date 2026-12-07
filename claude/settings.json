@@ -986,7 +986,11 @@
       "nvidia-smi",
       "jupyter",
       "ipython",
-      "tensorboard"
+      "tensorboard",
+      "secrets get:*",
+      "secrets ls:*",
+      "secrets check:*",
+      "secrets doctor"
     ]
   },
   "feedbackSurveyRate": 0,
