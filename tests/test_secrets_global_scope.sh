@@ -448,5 +448,50 @@ echo "=== a legacy-marked but STALE declaration still warns ==="
 run_fake_bws 'ANTHROPIC_API_KEY [global] = ANTHROPIC_API_KEY - deleted'
 check "stale marked mapping still warns" "$FAKE_ERR" "duplicate env name 'ANTHROPIC_API_KEY'"
 
+# --- the BWS KEY_PRIORITY secret disambiguates without a machine pin ---------
+
+echo "=== KEY_PRIORITY-listed duplicate does not warn ==="
+FAKE_BIN_PRIO="$FIXTURE/fakebin-prio"
+mkdir -p "$FAKE_BIN_PRIO"
+cat > "$FAKE_BIN_PRIO/bws" <<'FAKEBWS'
+#!/usr/bin/env bash
+cat <<'JSON'
+[
+  {"id": "uuid-alpha", "key": "ANTHROPIC_API_KEY - alpha", "value": "fake-a", "note": ""},
+  {"id": "uuid-beta",  "key": "ANTHROPIC_API_KEY - beta gamma", "value": "fake-b", "note": ""},
+  {"id": "uuid-rp1",   "key": "RUNPOD_API_KEY - one:Two", "value": "fake-r1", "note": ""},
+  {"id": "uuid-rp3",   "key": "RUNPOD_API_KEY - three", "value": "fake-r3", "note": ""},
+  {"id": "uuid-prio",  "key": "KEY_PRIORITY", "value": "# order\nRUNPOD_API_KEY = three, one:Two\n", "note": ""}
+]
+JSON
+FAKEBWS
+chmod +x "$FAKE_BIN_PRIO/bws"
+FAKE_BIN_SAVED="$FAKE_BIN"; FAKE_BIN="$FAKE_BIN_PRIO"
+run_fake_bws ''
+FAKE_BIN="$FAKE_BIN_SAVED"
+check     "keys exits 0"                      "$FAKE_RC" "0"
+check_not "prioritised name stays quiet"      "$FAKE_ERR" "duplicate env name 'RUNPOD_API_KEY'"
+check     "unlisted name still warns"         "$FAKE_ERR" "duplicate env name 'ANTHROPIC_API_KEY'"
+
+echo "=== no fresh probe, no pin -> first key in KEY_PRIORITY ==="
+printf '%s\n' "KEY_PRIORITY	$(b64 $'RUNPOD_API_KEY = three, one:Two')		uuid-prio" >> "$FIXTURE/raw"
+R=$(run_with_conf '' shell RUNPOD_API_KEY)
+check     "exit 0"                    "$R" $'0\n'
+check     "resolves the head key"     "$R" "fake-runpod-three"
+check     "announces unprobed order"  "$R" "KEY_PRIORITY order; health not probed"
+
+echo "=== KEY_PRIORITY head blocked in conf -> next key ==="
+R=$(run_with_conf 'RUNPOD_API_KEY = !RUNPOD_API_KEY - three' shell RUNPOD_API_KEY)
+check     "skips the blocked head"    "$R" "fake-runpod-one"
+
+echo "=== machine pin beats unprobed KEY_PRIORITY ==="
+R=$(run_with_conf 'RUNPOD_API_KEY = RUNPOD_API_KEY - one:Two' shell RUNPOD_API_KEY)
+check     "uses the pin"              "$R" "fake-runpod-one"
+check_not "no priority notice"        "$R" "KEY_PRIORITY order"
+
+echo "=== priority subcommand lists the order ==="
+R=$(run_with_conf '' priority RUNPOD_API_KEY)
+check     "lists head first"          "$R" $'0\nRUNPOD_API_KEY - three\nRUNPOD_API_KEY - one:Two'
+
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
