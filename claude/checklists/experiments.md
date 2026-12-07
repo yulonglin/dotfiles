@@ -28,7 +28,7 @@ Before generating: endpoint health, disk for 3× projected output, memory agains
 
 Debug on one-sample runs or fixtures — never by relaunching the full run with a print added. Validate outputs as they land. Prefer append-only resumable pipelines whose resume keys include the prompt and config hashes, so a reworded prompt invalidates stale rows rather than silently reusing them.
 
-**Spend gate.** Estimate from actual rates. Under $100, run now and report the estimate with the result, in its Logistics section. $100 or more, propose and wait. Pre-paid cluster allocations skip it.
+**Spend gate.** Estimate from actual rates. Under $100, run now and report the estimate with the result. $100 or more, propose and wait. Pre-paid cluster allocations skip it.
 
 **A run of a night or longer gets its own review before launch.** Spec and report all the work up to pressing play, iterate until Yulong is happy with what is about to run, then launch. While it runs, sanity-check the outputs yourself instead of asking him to watch; if he wants to see the run, the spec asks for a short script that shows it in a separate terminal.
 

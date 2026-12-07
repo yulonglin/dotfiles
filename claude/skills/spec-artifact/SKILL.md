@@ -19,7 +19,7 @@ Not once at the top — per requirement. State the research question in one sent
 
 ## The bar for speccing is low
 
-A spec is these three sections and often fits in a message. Don't escalate a two-arm contrast into a document — see `rules/experiments.md`.
+A spec is these three sections and often fits in a message. Don't escalate a two-condition contrast into a document — see `rules/experiments.md`.
 
 ## Plans are mostly generated, and reviewed the same way
 
