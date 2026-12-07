@@ -34,7 +34,7 @@
   </header>
 
   <section class="cc-thu" id="thursday" hidden>
-    <p><b>It is Thursday: file MATS compute requests today</b> for every account marked "Top up now" or "Top up soon", so the credit lands before the weekend.</p>
+    <p><b>It is Thursday: file MATS compute requests today</b> for every MATS account marked "Top up now" or "Top up soon", so the credit lands before the weekend. Other accounts are topped up by their owners.</p>
   </section>
   <section class="cc-thu" id="not-thursday" hidden>
     <p>Next top-up check: <b data-draw="nextthu">—</b>. Requests filed on Thursday land before the weekend.</p>
@@ -57,7 +57,7 @@
     <h2>All accounts</h2>
     <div class="cc-wrap">
       <table data-source="credits" data-row-key="id">
-        <thead><tr><th data-field="id">Account</th><th data-field="provider">Provider</th><th class="num" data-field="remaining">Remaining</th><th data-field="kind">Kind</th><th data-source="status" data-field="status">Action</th><th data-field="detail">Detail</th></tr></thead>
+        <thead><tr><th data-field="id">Account</th><th data-field="provider">Provider</th><th class="num" data-field="remaining">Remaining</th><th data-field="kind">Kind</th><th data-source="status" data-field="status">Action</th><th data-source="status" data-field="route">Top-up route</th><th data-field="detail">Detail</th></tr></thead>
         <tbody data-draw="table"></tbody>
       </table>
     </div>
@@ -72,12 +72,12 @@
 
   dash.calc('status', {
     title: 'Action per account',
-    description: 'Top up now if empty or at or below $0; top up soon if under $100; add balance if unknown; else OK.',
+    description: 'Top up now if empty or at or below $0; top up soon if under $100; add balance if unknown; else OK. Accounts named mats are topped up by a MATS compute request, one per service; others by their owner.',
     inputs: ['credits'],
     fn: (credits) => credits.map((r) => {
       const v = r.remaining == null ? null : Number(r.remaining);
       const status = v == null ? 'Add balance' : (r.kind === 'empty' || v <= 0) ? 'Top up now' : v < THRESHOLD ? 'Top up soon' : 'OK';
-      return {id: r.id, status};
+      return {id: r.id, status, route: /mats/.test(r.id) ? 'MATS request' : 'Owner tops up'};
     }),
   });
 
@@ -105,8 +105,8 @@
   const joined = () => {
     const c = dash.data('credits'), s = dash.data('status');
     if (c.status !== 'ok' || s.status !== 'ok') return null;
-    const byId = new Map(s.data.map((x) => [x.id, x.status]));
-    return c.data.map((r) => ({...r, status: byId.get(r.id)}))
+    const byId = new Map(s.data.map((x) => [x.id, x]));
+    return c.data.map((r) => ({...r, status: byId.get(r.id)?.status, route: byId.get(r.id)?.route}))
       .sort((a, b) => rank[a.status] - rank[b.status] || (Number(a.remaining) || 0) - (Number(b.remaining) || 0));
   };
 
@@ -135,7 +135,7 @@
     const max = Math.max(1, ...rows.map((r) => Math.abs(Number(r.remaining) || 0)));
     for (const r of rows) {
       const row = document.createElement('div'); row.className = 'cc-row';
-      const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = r.id; nm.title = r.provider;
+      const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = r.id + (r.route === 'MATS request' ? ' · MATS' : ''); nm.title = r.provider;
       const tr = document.createElement('div'); tr.className = 'cc-track';
       if (r.remaining != null) {
         const f = document.createElement('div'); f.className = 'cc-fill';
@@ -156,12 +156,12 @@
     if (!rows) return;
     for (const r of rows) {
       const tr = document.createElement('tr');
-      const cells = [r.id, r.provider, money(r), r.kind, r.status, r.detail || ''];
+      const cells = [r.id, r.provider, money(r), r.kind, r.status, r.route, r.detail || ''];
       cells.forEach((t, i) => {
         const td = document.createElement('td'); td.textContent = t;
         if (i === 2) td.className = 'num';
         if (i === 4) td.className = cls[r.status] || '';
-        if (i === 5) td.className = 'det';
+        if (i === 6) td.className = 'det';
         tr.append(td);
       });
       tb.append(tr);

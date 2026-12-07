@@ -30,6 +30,8 @@ The page marks each account "Top up now" (empty or at or below $0), "Top up soon
 
 ## File a MATS compute request
 
+Compute requests top up only the MATS accounts, one per service: the ledger accounts named `mats` (`openrouter-mats`, `openai-mats-10`, `anthropic-mats-stream-10`, and the older `openai-mats-team-phuong` and `anthropic-mats`). Personal and borrowed accounts (`personal`, `tomek`, `openrouter-openai`) are topped up by their owners, so a low balance there is a message to the owner, not a request. Which Modal workspace a request tops up is not recorded yet.
+
 1. **Size it from evidence.** Use the dashboard, the run's cost estimate and the ledger. Check the MATS dashboard for requests already filed or pending before drafting, so nothing is requested twice.
 2. **Draft every request in one file** under the project's `docs/`, giving each its provider, account, amount, any cap, "already set up" and a justification tied to named runs. Take every specific from a source (the project `README.md`, `LOG.md`, a spec) and mark the rest `[CHECK]`. Never invent a rationale.
 3. **Get approval in chat.** Yulong approves each request by name and amount. A draft is not an approval.
