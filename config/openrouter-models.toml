@@ -150,7 +150,7 @@ review_days = 14
 
 # Stamped by `council refresh --apply`. A date in the past by more than
 # `review_days` is what makes the nudge fire.
-reviewed = "2026-11-21"
+reviewed = "2026-12-07"
 
 # Everything between the markers is REWRITTEN mechanically by
 # `openrouter-cli council refresh --apply`. Edit by hand only to force a seat;
@@ -170,14 +170,14 @@ reviewed = "2026-11-21"
 #
 # BEGIN council-auto
 seats = [
-  { alias = "opus", slug = "anthropic/claude-fable-5.2", family = "anthropic", score = 173.4, basis = "eci" },
-  { alias = "gpt", slug = "openai/gpt-6.2-astra", family = "openai", score = 172.82, basis = "eci" },
-  { alias = "muse", slug = "meta/muse-wonder", family = "meta", score = 161.74, basis = "eci" },
-  { alias = "kimi", slug = "moonshotai/kimi-k3.1-pro", family = "moonshotai", score = 161.2, basis = "eci" },
-  { alias = "glm", slug = "z-ai/glm-5.3", family = "z-ai", score = 157.1, basis = "eci" },
-  { alias = "grok", slug = "x-ai/grok-4.7", family = "x-ai", score = 156.43, basis = "newest-within-ci" },
+  { alias = "opus", slug = "anthropic/claude-fable-5.2", family = "anthropic", score = 172.37, basis = "eci" },
+  { alias = "gpt", slug = "openai/gpt-6.2-astra", family = "openai", score = 171.05, basis = "eci" },
+  { alias = "kimi", slug = "moonshotai/kimi-k3.1-pro", family = "moonshotai", score = 162.33, basis = "eci" },
+  { alias = "muse", slug = "meta/muse-wonder", family = "meta", score = 162.07, basis = "eci" },
+  { alias = "glm", slug = "z-ai/glm-5.4", family = "z-ai", score = 161.56, basis = "aa-only" },
+  { alias = "qwen", slug = "qwen/qwen4-max", family = "qwen", score = 160.93, basis = "eci" },
+  { alias = "grok", slug = "x-ai/grok-4.7", family = "x-ai", score = 157.47, basis = "eci" },
   { alias = "gemini", slug = "google/gemini-4-neon", family = "google", score = 0.0, basis = "pinned" },
-  { alias = "qwen", slug = "qwen/qwen4-max", family = "qwen", score = 0.0, basis = "newest-in-line" },
 ]
 # END council-auto
 
