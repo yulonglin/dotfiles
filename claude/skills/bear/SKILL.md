@@ -236,6 +236,45 @@ Pass `includeContent: true` on either to also pull each note's raw Markdown body
 | Links | `@wikilinks`, `@backlinks` |
 | Bear Pro | `@ocr` |
 
+## Export to Google Docs: rebuild a share copy with `scripts/bear2gdoc.py`
+
+The Bear note stays the one home; the Google Doc is a collaborator-facing copy rebuilt from it on every run and never edited back (`rules/safety.md`, one copy of each document). What may go into that copy is in `checklists/writing.md` ("A copy shared with collaborators carries only what they can use"); this section is the mechanics.
+
+```
+# 1. Dry run: writes note-snapshot.md, share-copy.md and share-copy.html to --out, uploads nothing
+claude/skills/bear/scripts/bear2gdoc.py NOTE_ID --out ~/scratch/<slug>-gdoc --dry-run
+
+# 2. Read the JSON it prints ("stripped" counts, "leftovers"), and diff note-snapshot.md against share-copy.md
+
+# 3. First upload creates the doc; later uploads pass --doc-id so the link stays the same
+claude/skills/bear/scripts/bear2gdoc.py NOTE_ID --out ~/scratch/<slug>-gdoc [--doc-id DOC_ID]
+
+# 4. Sharing, once: anyone with the link can comment
+gws drive permissions create --params '{"fileId":"DOC_ID"}' --json '{"type":"anyone","role":"commenter","allowFileDiscovery":false}'
+```
+
+It runs `bearcli`, so run it outside the sandbox; `gws` needs `www.googleapis.com`. How each piece of Bear markup lands (checked on 8 Dec 2026 against a live doc: 16 images, 5 tables, 188 bullets, highlights kept):
+
+| Bear | Google Doc |
+|---|---|
+| `![](fig.png)` attachment | Embedded image, 620 px wide (Drive's HTML import keeps `data:` URI images) |
+| `==text==` / `==🔴text==` | Yellow highlight / that colour's highlight, dot removed |
+| `> [!WARNING] text` callout | A plain paragraph led by **Warning:** (Docs has no callout block); an `**Updated …**` callout is dropped |
+| `[[note\|alias]]` | The alias as plain text; a trailing pointer (after a full stop, a `·`, or ending a table cell) or a `Details: [[note]]` sentence is dropped |
+| `#tag` lines, inline `#FIXME …`, `#QUESTION …` | Dropped, with the rest of the line |
+| Struck `- ~~item~~`, `- > quote` replies, items by a model (`**Claude …`, `**Updated …`) and the question they answer | Dropped with their children |
+| `(… Yulong to decide)` asides, `` `/Users/…` `` paths | Dropped |
+| Headings matching `--drop-section` (default `logistics` or `(for <name>)`) | Dropped with their subsections |
+| `\$` | `$` |
+| "section 5", "(4.3)", "Appendix C.1", "Figure 8", and Bear heading links (`[[/Heading]]`, `[[Note/Heading]]`) | In-doc links to that heading or caption (an `<a href="#id">` imports as a Docs bookmark link) |
+| Author placeholders ("source needed") | The sentence or parenthetical is dropped |
+| Tables | Borders, cell padding, and a shaded bold header row |
+| Paragraphs, bullets, headings | 10 pt after paragraphs, 4 pt after bullets, space around headings (Drive's import keeps only inline margins) |
+
+A figure taller than a page (about 650 pt at full width) overflows in Docs; split it into panels at the source rather than shrinking it.
+
+Bear lets a table or a list start directly under a line of text; the script adds the blank line Markdown needs, or the table or list arrives as literal pipes and dashes. Any `[[`, tag, FIXME, callout marker or local path that survives is listed under `leftovers`, and `--strict` then refuses the upload.
+
 ## Conventions
 
 - **Todos and separate points are bullet lists, one item per line.** A task is its own `- [ ]` line so it can be ticked; sub-points nest two spaces under their parent. Never pack several items into one line with commas, semicolons or "then" — `- [ ] 19:30 session 2 — jobs 20m; then pings: A, B, C` becomes a `session 2` line with `jobs` and `pings` nested under it and A, B, C nested under `pings`. Match the marker the note already uses (`- [ ]` in a task list, `-` in a plain list).
