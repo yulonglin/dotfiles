@@ -136,6 +136,35 @@ class TestIndexScores:
         orc.index_scores(["a", "b", "c"])
         assert orc.AA_ONLY == {"c"}
 
+    def test_an_epoch_only_older_sibling_does_not_outrank_a_better_scored_newer_one(self, monkeypatch):
+        """The 2026-12-07 numbers. Min-max averaging scored Epoch-only Kimi K3
+        above K3.1 Pro, which beats it on Epoch and also has an AA score."""
+        monkeypatch.setattr(orc, "AA_ONLY", set())
+        eci = {"fable": 173.4, "k31pro": 160.92, "k3": 158.37, "glm53": 156.87, "q27": 152.56}
+        aa = {"fable": 64.77, "k31pro": 46.55, "glm53": 31.55, "q27": 20.11}
+        monkeypatch.setattr(orc, "fetch_eci", lambda: eci)
+        monkeypatch.setattr(orc, "fetch_aa", lambda _: aa)
+        scores, _ = orc.index_scores(list(eci))
+        assert scores["k31pro"] > scores["k3"]
+
+    def test_deleting_a_models_aa_score_leaves_its_score_unchanged_on_average(self, monkeypatch):
+        """Having a second index must neither help nor hurt systematically."""
+        eci = {"a": 150.0, "b": 155.0, "c": 160.0, "d": 165.0, "e": 172.0}
+        aa = {"a": 22.0, "b": 35.0, "c": 38.0, "d": 55.0, "e": 61.0}
+        monkeypatch.setattr(orc, "fetch_eci", lambda: eci)
+        monkeypatch.setattr(orc, "fetch_aa", lambda _: aa)
+        both, _ = orc.index_scores(list(eci))
+        shift = [both[k] - eci[k] for k in eci]
+        assert abs(sum(shift) / len(shift)) < 1e-9
+        assert any(abs(s) > 0.1 for s in shift)  # AA does move single models
+
+    def test_scores_stay_on_the_epoch_scale(self, monkeypatch):
+        monkeypatch.setattr(orc, "fetch_eci", lambda: {"a": 150.0, "b": 160.0})
+        monkeypatch.setattr(orc, "fetch_aa", lambda _: {"a": 40.0, "b": 50.0, "c": 55.0})
+        scores, credits = orc.index_scores(["a", "b", "c"])
+        assert scores["a"] == pytest.approx(150.0) and scores["c"] == pytest.approx(165.0)
+        assert len(credits) == 2
+
     def test_aa_unreachable_leaves_nothing_aa_only(self, monkeypatch):
         monkeypatch.setattr(orc, "AA_ONLY", {"stale"})
         monkeypatch.setattr(orc, "fetch_eci", lambda: {"a": 150.0})
@@ -664,6 +693,15 @@ class TestArtificialAnalysisPages:
     def test_release_slug_normalises_onto_the_openrouter_tail(self):
         html = aa_record("qwen3-8-max", "qwen3-8-max-0902", 45.4)
         assert orc.norm("qwen3.8-max-0902") in orc.aa_page_records(html)[0]
+
+    def test_a_record_without_the_estimate_flag_counts_as_measured(self):
+        """AA's pages dropped `intelligenceIndexIsEstimated` by 2026-12-07 and put
+        `progressIndex` after the index; the old adjacent-pair regex then matched
+        nothing and every refresh silently ranked on Epoch alone."""
+        body = ('{"id":"00000000-0000-0000-0000-000000000001","slug":"z-1","name":"z-1",'
+                '"release":{"slug":"z-1","name":"x"},"deprecated":false,'
+                '"intelligenceIndex":46.7,"progressIndex":338.4}')
+        assert orc.aa_page_records(body.replace('"', '\\"')) == ({"z1": 46.7}, {})
 
     def test_estimates_are_kept_apart_from_measurements(self):
         html = aa_record("x-1", "x-1", 50.0, estimated=True) + aa_record("y-1", "y-1", 40.0)

@@ -39,6 +39,7 @@ import json
 import os
 import re
 import secrets
+import statistics
 import sys
 import urllib.error
 import urllib.request
@@ -600,9 +601,12 @@ def aa_page_records(html: str) -> tuple[dict[str, float], dict[str, float]]:
     for m in AA_RECORD.finditer(html.replace('\\"', '"')):
         body = m.group(1)[:6000]
         rel = re.search(r'"release":\{"slug":"([a-z0-9.-]+)"', body)
-        ii = re.search(r'"intelligenceIndex":([0-9.]+),"intelligenceIndexIsEstimated":(true|false)', body)
+        ii = re.search(r'"intelligenceIndex":([0-9.]+)', body)
+        # AA dropped the estimate flag from its pages by 2026-12-07 (the index
+        # is now followed by "progressIndex"); a record without it is measured.
+        flag = re.search(r'"intelligenceIndexIsEstimated":(true|false)', body)
         if rel and ii:
-            d = est if ii.group(2) == "true" else meas
+            d = est if flag and flag.group(1) == "true" else meas
             k = norm(rel.group(1))
             d[k] = max(d.get(k, 0.0), float(ii.group(1)))
     return meas, est
@@ -1137,11 +1141,23 @@ AA_ONLY: set[str] = set()
 def index_scores(candidates: list[str] | None = None) -> tuple[dict[str, float], list[str]]:
     """Capability score per normalised model name, plus attribution lines.
 
-    Epoch alone when Artificial Analysis is unreachable. With both, each index
-    is min-max normalised before averaging: the two use different scales, so a
-    raw mean would silently let whichever has the wider range dominate the
-    ranking. `candidates` (OpenRouter tails) are the models looked up on AA's
-    pages when there is no API key.
+    Epoch alone when Artificial Analysis is unreachable. With both, AA is
+    mapped into Epoch units by a least-squares line fitted on the models both
+    indices score, then averaged with Epoch where a model has both, so every
+    score stays on the raw ECI scale.
+
+    Why a fitted line and not min-max normalising each index over the
+    candidates (the rule until 2026-12-07): a model with one index got that
+    index alone and a model with both got the mean, so whichever index ran
+    lower mid-table penalised every model it covered. On 2026-12-07 that made
+    Epoch-only Kimi K3 (158.4) outrank K3.1 Pro (160.9 on Epoch, plus AA), and
+    Epoch-only GLM 5.2 outrank both 5.3 and 5.4. A fit with an intercept has
+    zero-mean residuals over the common set, so deleting a model's AA score
+    leaves its score unchanged on average: having a second index neither helps
+    nor hurts by construction.
+
+    `candidates` (OpenRouter tails) are the models looked up on AA's pages
+    when there is no API key.
     """
     eci = fetch_eci()
     aa = fetch_aa(candidates)
@@ -1149,28 +1165,27 @@ def index_scores(candidates: list[str] | None = None) -> tuple[dict[str, float],
     credits = ["Epoch AI Capabilities Index (CC-BY)"]
     if not aa:
         return eci, credits
-    credits.append("artificialanalysis.ai intelligence index")
 
-    # The scaling range comes from the candidates only. AA's page payload holds
-    # 26 models or ~130 depending on which pages a run happened to fetch, and
-    # a range over "whatever came back" would move every seat's score with no
-    # model having changed.
+    # The fit uses the candidates only. AA's page payload holds 26 models or
+    # ~130 depending on which pages a run happened to fetch, and a fit over
+    # "whatever came back" would move every seat's score with no model having
+    # changed.
     keys = {norm(t) for t in candidates or []}
-
-    def unit(d: dict[str, float]) -> dict[str, float]:
-        vals = [v for k, v in d.items() if k in keys]
-        if len(vals) < 2:
-            vals = list(d.values())
-        lo, hi = min(vals), max(vals)
-        if hi == lo:
-            return {k: 1.0 for k in d}
-        return {k: (v - lo) / (hi - lo) for k, v in d.items()}
-
-    ne, na = unit(eci), unit(aa)
-    AA_ONLY.update(set(na) - set(ne))
+    common = [k for k in eci if k in aa and k in keys]
+    if len({aa[k] for k in common}) < 2:
+        common = [k for k in eci if k in aa]
+    if len({aa[k] for k in common}) < 2:
+        print("note: too few models scored by both indices to calibrate"
+              " Artificial Analysis - using Epoch only.", file=sys.stderr)
+        return eci, credits
+    credits.append("artificialanalysis.ai intelligence index")
+    slope, icept = statistics.linear_regression([aa[k] for k in common],
+                                                [eci[k] for k in common])
+    on_eci = {k: icept + slope * v for k, v in aa.items()}
+    AA_ONLY.update(set(on_eci) - set(eci))
     out = {}
-    for name in set(ne) | set(na):
-        parts = [d[name] for d in (ne, na) if name in d]
+    for name in set(eci) | set(on_eci):
+        parts = [d[name] for d in (eci, on_eci) if name in d]
         out[name] = sum(parts) / len(parts)
     return out, credits
 
@@ -1217,7 +1232,8 @@ def pick_seat(family: str, rows: list[dict], scores: dict[str, float],
     # (2026-10-12), and Artificial Analysis ranked the newer one higher. The
     # older model keeps the seat only when its whole interval is above.
     # Intervals are in raw ECI units, so both ends must come from them, never
-    # from `score` (min-max normalised once the AA index is in the mix).
+    # from `score` (which, once the AA index is in the mix, blends in AA's
+    # calibrated value and has no interval of its own).
     cis = ECI_CI if cis is None else cis
     lo = cis.get(norm(best["tail"]), (float("inf"),))[0]
     tied = [(r, s) for r, s in have
