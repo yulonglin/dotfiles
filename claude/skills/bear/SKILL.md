@@ -266,6 +266,12 @@ It runs `bearcli`, so run it outside the sandbox; `gws` needs `www.googleapis.co
 | `(… Yulong to decide)` asides, `` `/Users/…` `` paths | Dropped |
 | Headings matching `--drop-section` (default `logistics` or `(for <name>)`) | Dropped with their subsections |
 | `\$` | `$` |
+| "section 5", "(4.3)", "Appendix C.1", "Figure 8", and Bear heading links (`[[/Heading]]`, `[[Note/Heading]]`) | In-doc links to that heading or caption (an `<a href="#id">` imports as a Docs bookmark link) |
+| Author placeholders ("source needed") | The sentence or parenthetical is dropped |
+| Tables | Borders, cell padding, and a shaded bold header row |
+| Paragraphs, bullets, headings | 10 pt after paragraphs, 4 pt after bullets, space around headings (Drive's import keeps only inline margins) |
+
+A figure taller than a page (about 650 pt at full width) overflows in Docs; split it into panels at the source rather than shrinking it.
 
 Bear lets a table or a list start directly under a line of text; the script adds the blank line Markdown needs, or the table or list arrives as literal pipes and dashes. Any `[[`, tag, FIXME, callout marker or local path that survives is listed under `leftovers`, and `--strict` then refuses the upload.
 

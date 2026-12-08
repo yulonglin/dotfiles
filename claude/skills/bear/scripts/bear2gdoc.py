@@ -138,6 +138,11 @@ def share_filter(text: str, drop_section: str | None, log: dict, owner: str) -> 
     # inline tags and anything after them on the line (comments)
     text, n = re.subn(rf"\s*{TAG}.*$", "", text, flags=re.M)
     log["inline_tags"] += n
+    # Bear links to a heading of this same note ([[/Heading]], [[Title/Heading]]) become in-doc links
+    title = re.escape(lines[0].lstrip("# ").strip()) if lines else ""
+    text, n = re.subn(rf"\[\[(?:{title})?/([^\]|]+?)(?:\\?\|([^\]]+))?\]\]",
+                      lambda m: f"⟦xref:{m.group(1).strip()}¦{(m.group(2) or m.group(1)).strip()}⟧", text, flags=re.I)
+    log["heading_links"] += n
     # wikilinks: pointer form after sentence end / separator, else alias text
     # "Details: [[note]], section X." -- the whole pointer sentence goes
     text, n = re.subn(r"\s*\b(?:Details|Source|Sources|See)\s*:\s*\[\[[^\]]+\]\][^.\n]*\.?", "", text)
@@ -155,7 +160,69 @@ def share_filter(text: str, drop_section: str | None, log: dict, owner: str) -> 
     # local paths
     text, n = re.subn(r"(Source:\s*)?`(?:/Users/|~/)[^`]*`[^.\n]*", "", text)
     log["local_paths"] += n
+    # author placeholders: "(link: source needed)", "Other reasons (...): source needed."
+    text, n = re.subn(r"\s*\([^()]*source needed[^()]*\)", "", text)
+    log["placeholders"] += n
+    text, n = re.subn(r"(?:(?<=[.!?])|^)\s*[^.\n]*source needed\.?", "", text, flags=re.M)
+    log["placeholders"] += n
     return text
+
+
+def slug(s: str) -> str:
+    return "h-" + re.sub(r"[^a-z0-9]+", "-", re.sub(r"<[^>]+>", "", s).lower()).strip("-")[:60]
+
+
+def add_cross_links(body: str) -> str:
+    """Give headings and figure captions ids, then link "section 5", "(4.3)", "Appendix C.1",
+    "Figure 8" and Bear heading links to them. Drive's import turns #anchors into in-doc links."""
+    ids: dict[str, str] = {}
+
+    def head(m: re.Match) -> str:
+        level, attrs, inner = m.group(1), m.group(2) or "", m.group(3)
+        hid = slug(inner)
+        plain = re.sub(r"<[^>]+>", "", inner).strip()
+        ids[plain.lower()] = hid
+        k = re.match(r"(Appendix [A-Z]|[A-Z]\.\d+|\d+(?:\.\d+)?)\b", plain)
+        if k:
+            ids.setdefault(k.group(1), hid)
+        return f'<h{level}{attrs} id="{hid}">{inner}</h{level}>'
+
+    body = re.sub(r"<h([1-6])((?: [^>]*)?)>(.*?)</h\1>", head, body)
+
+    def cap(m: re.Match) -> str:
+        n = m.group(2)
+        ids[f"Figure {n}"] = f"fig-{n}"
+        return f'<p{m.group(1)} id="fig-{n}"><strong>Figure {n}:'
+
+    body = re.sub(r"<p((?: [^>]*)?)><strong>Figure (\d+[a-z]?):", cap, body)
+
+    def link(key: str, text: str) -> str:
+        return f'<a href="#{ids[key]}">{text}</a>' if key in ids else text
+
+    def numbered(m: re.Match, seg: str) -> str:
+        key, before = m.group(1), seg[: m.start()][-12:]
+        # "4.3" after "(", ",", "in", "and", "–" or "section"; a bare "5" only after "section"
+        trigger = r"(?:[Ss]ections?)\s*$" if "." not in key else r"(?:[Ss]ections?|\bin|and|,|\(|–|^)\s*$"
+        return link(key, key) if re.search(trigger, before) else m.group(0)
+
+    def xref(seg: str) -> str:
+        seg = re.sub(r"⟦xref:([^¦⟧]*)¦([^⟧]*)⟧", lambda m: link(m.group(1).lower(), m.group(2)), seg)
+        seg = re.sub(r"\bFigure (\d+[a-z]?)\b(?!:)", lambda m: link(f"Figure {m.group(1)}", m.group(0)), seg)
+        seg = re.sub(r"\bAppendix ([A-Z](?:\.\d+)?)\b", lambda m: link(m.group(1) if "." in m.group(1) else m.group(0), m.group(0)), seg)
+        seg = re.sub(r"(?<![\d.§])\b([1-9](?:\.[1-9])?)\b(?![\d.%×])", lambda m: numbered(m, seg), seg)
+        return seg
+
+    out, skip = [], 0
+    for part in re.split(r"(<[^>]+>)", body):
+        if part.startswith("<"):
+            if re.match(r"<(h[1-6]|a)\b", part):
+                skip += 1
+            elif re.match(r"</(h[1-6]|a)>", part):
+                skip = max(0, skip - 1)
+            out.append(part)
+        else:
+            out.append(part if skip else xref(part))
+    return "".join(out)
 
 
 def to_html(md: str, note_id: str, out: Path) -> str:
@@ -197,6 +264,12 @@ def to_html(md: str, note_id: str, out: Path) -> str:
                "h2": "margin:18pt 0 8pt 0", "h3": "margin:14pt 0 6pt 0", "h4": "margin:12pt 0 6pt 0"}
     for tag, css in spacing.items():
         body = re.sub(rf"<{tag}>", f'<{tag} style="{css}">', body)
+    # tables: borders, padding, and a shaded bold header row
+    cell = "border:1px solid #b7b7b7;padding:4pt 6pt;vertical-align:top"
+    body = body.replace("<table>", '<table style="border-collapse:collapse">')
+    body = re.sub(r"<th( [^>]*)?>", f'<th style="{cell};background-color:#e8eef7;font-weight:bold;text-align:left">', body)
+    body = re.sub(r"<td( [^>]*)?>", f'<td style="{cell}">', body)
+    body = add_cross_links(body)
     return f'<html><head><meta charset="utf-8"></head><body style="font-family:Arial">{body}</body></html>'
 
 
@@ -223,7 +296,7 @@ def main() -> int:
         print(f"bearcli failed: {e}", file=sys.stderr)
         return 2
     (a.out / "note-snapshot.md").write_text(raw)
-    log = dict.fromkeys(["tag_lines", "inline_tags", "model_comments", "quote_comments", "struck_items", "callouts_flattened", "wikilink_pointers", "wikilinks_unlinked", "owner_asides", "local_paths"], 0)
+    log = dict.fromkeys(["tag_lines", "inline_tags", "model_comments", "quote_comments", "struck_items", "callouts_flattened", "wikilink_pointers", "wikilinks_unlinked", "owner_asides", "local_paths", "placeholders", "heading_links"], 0)
     shared = share_filter(raw, a.drop_section, log, a.owner)
     (a.out / "share-copy.md").write_text(shared)
     left = leftovers(shared)
