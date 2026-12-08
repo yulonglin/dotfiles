@@ -71,6 +71,16 @@ Keep pinned revisions, seeds, prompt hashes and rendered inputs. Delete guard ma
 
 **The output directory explains the experiment on its own** to a capable colleague who has never seen it. What counts as an output rather than scratch: `results-analysis.md`.
 
+## Sample size is a stop rule written before the first wave
+
+**Size a run for the width of its headline interval, not for a round number of seeds.** Before the first wave, write down the headline interval (the contrast the report leads with, at its unit of analysis), its target half-width, a floor on each class and on rollouts per task, the step size and a dollar cap. Size the first wave from a pilot's base rate and within-task correlation by simulating the full pipeline, analysis included; the closed form below is the sanity check. Hitting the cap before the target is reported as underpowered, not quietly extended.
+
+**Clustered rollouts count for less than their number.** With m rollouts per task and intra-task correlation ρ, n rollouts carry the information of n / (1 + (m − 1)ρ) independent ones (the design effect), so once ρ is non-trivial an interval clustered by task narrows mainly with the number of tasks. When tasks can be added, the cost-optimal repeats per task is m = √((cost of a new task / cost of a rollout) × (1 − ρ) / ρ) (Cochran's two-stage allocation); when the task set is fixed, repeats are the only lever and the number needed follows from the target width. Analyses that need several rollouts per task (per-task effects, same-task placebos, within-task splits) set a floor of 3 whatever the formula says.
+
+**Stop on width, never on the estimate.** Peeking until a difference turns significant inflates false findings; stopping when a pre-registered interval width is reached does not, to first order, because the width barely depends on which condition is ahead. To look at the estimate itself between waves, use an anytime-valid confidence sequence (Howard et al. 2021) or a group-sequential design with alpha spending, fixed before the first look.
+
+**Grow in full passes and never by selecting on the outcome.** Each wave adds the same number of repeats to every task; topping up only the tasks that produced positives, or duplicating minority rows, changes the population the result describes. Sampling the classes at different rates is legitimate case-control sampling when it is label-blind within each class and the rates are recorded: TPR, TNR, g-mean² and AUROC condition on the class and stay unbiased, while accuracy, precision and positive rate must be reweighted by the inverse sampling fraction. A minority class that stays scarce is fixed by more passes, more tasks, or a design that yields it by construction (a control arm gives negatives), not by reweighting.
+
 ## Report what happened
 
 Every condition, including the ones that did not work. Never quietly drop a failed condition, an outlier or a null result. Every surprise named in the report carries either a linked follow-up or a stated reason for not pursuing it — offering an explanation instead of either is the explaining-away this rule forbids.
