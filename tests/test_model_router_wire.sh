@@ -335,6 +335,12 @@ done
 has_top "$CLAUDE_SETTINGS" proxyAuthHelper && fail "proxy phase 2 left proxyAuthHelper in the user file"
 has_key "$CLAUDE_SETTINGS" HTTP_PROXY || fail "proxy phase 2 removed the user's own HTTP_PROXY"
 "$WIRE" apply --check >/dev/null 2>&1 || fail "--check fails after the proxy migration: $("$WIRE" apply --check 2>&1)"
+if [ "$(uname -s)" != Darwin ]; then
+  # An installed proxy drop-in does not excuse a missing CA: --check must flag it.
+  mv "$MODEL_ROUTER_CA" "$WORK/ca.away"
+  if "$WIRE" apply --check >/dev/null 2>&1; then fail "--check passed with the proxy drop-in installed but the router CA gone"; fi
+  mv "$WORK/ca.away" "$MODEL_ROUTER_CA"
+fi
 "$WIRE" status | grep -q 'HTTPS proxy http://127.0.0.1:8787 (Remote Control works) (from managed drop-in)' || fail "status does not report the proxy drop-in: $("$WIRE" status)"
 # A user-set (non-loopback) HTTPS_PROXY is never stripped or counted as the gateway.
 python3 - "$CLAUDE_SETTINGS" <<'PY'

@@ -319,20 +319,22 @@ def proxy_blocker(settings: dict) -> str | None:
     can apply (CA trusted, no NO_PROXY / NODE_EXTRA_CA_CERTS conflict). `apply
     --install` runs unattended from deploy.sh, so this is what keeps a deploy from
     swapping working base-URL routing for TLS failures."""
-    if managed_is_proxy():
-        return None
     env = settings.get("env", {})
-    for k in ("HTTPS_PROXY", "https_proxy"):
-        if env.get(k) and not is_router_key("HTTPS_PROXY", env[k]):
-            return f"{SETTINGS} sets its own {k}; the router's proxy would replace it"
-    if not os.access(LAUNCHER, os.X_OK):
-        return f"proxy helper {LAUNCHER} is missing; run /model-router:setup"
+    # Off macOS these hold even once the proxy drop-in is installed: without the
+    # CA file every session fails TLS, and the managed key would mask the user's.
     if not DARWIN:
         if not ROUTER_CA.is_file():
             return f"the router's CA {ROUTER_CA} does not exist yet; start the router (`bootstrap.sh service install`)"
         own = env.get("NODE_EXTRA_CA_CERTS")
         if own and own != str(ROUTER_CA):
             return f"{SETTINGS} sets its own NODE_EXTRA_CA_CERTS; Claude Code reads one CA file"
+    if managed_is_proxy():
+        return None
+    for k in ("HTTPS_PROXY", "https_proxy"):
+        if env.get(k) and not is_router_key("HTTPS_PROXY", env[k]):
+            return f"{SETTINGS} sets its own {k}; the router's proxy would replace it"
+    if not os.access(LAUNCHER, os.X_OK):
+        return f"proxy helper {LAUNCHER} is missing; run /model-router:setup"
     out = subprocess.run([bootstrap(), "settings", "proxy", "--project-dir", str(Path.home())],
                          capture_output=True, text=True, check=False)
     try:
