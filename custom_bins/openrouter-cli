@@ -601,11 +601,15 @@ def aa_page_records(html: str) -> tuple[dict[str, float], dict[str, float]]:
     for m in AA_RECORD.finditer(html.replace('\\"', '"')):
         body = m.group(1)[:6000]
         rel = re.search(r'"release":\{"slug":"([a-z0-9.-]+)"', body)
-        ii = re.search(r'"intelligenceIndex":([0-9.]+)', body)
+        # The record's own index is the first one in its body, and may be null
+        # for a model AA has not run yet: a null is a miss, never a cue to take
+        # a later index from a nested object. The lookahead rejects a number
+        # the 6000-character cap cut short.
+        ii = re.search(r'"intelligenceIndex":(null|[0-9.]+)(?=[,}])', body)
         # AA dropped the estimate flag from its pages by 2026-12-07 (the index
         # is now followed by "progressIndex"); a record without it is measured.
         flag = re.search(r'"intelligenceIndexIsEstimated":(true|false)', body)
-        if rel and ii:
+        if rel and ii and ii.group(1) != "null":
             d = est if flag and flag.group(1) == "true" else meas
             k = norm(rel.group(1))
             d[k] = max(d.get(k, 0.0), float(ii.group(1)))
@@ -1137,24 +1141,34 @@ def catalog_rows(data: list[dict] | None = None) -> list[dict]:
 # muse-wonder.
 AA_ONLY: set[str] = set()
 
+# The fewest distinct models, scored by both indices, that index_scores() will
+# fit the AA-to-ECI line on. Below it, AA is left out rather than extrapolated.
+MIN_CALIBRATION = 5
+
 
 def index_scores(candidates: list[str] | None = None) -> tuple[dict[str, float], list[str]]:
     """Capability score per normalised model name, plus attribution lines.
 
-    Epoch alone when Artificial Analysis is unreachable. With both, AA is
-    mapped into Epoch units by a least-squares line fitted on the models both
-    indices score, then averaged with Epoch where a model has both, so every
-    score stays on the raw ECI scale.
+    Epoch first: a model Epoch has scored keeps its raw ECI. Artificial
+    Analysis fills only the models Epoch has not reached yet, mapped into
+    Epoch units by a least-squares line (ECI on AA) fitted on the candidates
+    both indices score. Every score is therefore on the raw ECI scale, which
+    is also the scale of the CI tie-break in pick_seat().
 
-    Why a fitted line and not min-max normalising each index over the
-    candidates (the rule until 2026-12-07): a model with one index got that
-    index alone and a model with both got the mean, so whichever index ran
-    lower mid-table penalised every model it covered. On 2026-12-07 that made
-    Epoch-only Kimi K3 (158.4) outrank K3.1 Pro (160.9 on Epoch, plus AA), and
-    Epoch-only GLM 5.2 outrank both 5.3 and 5.4. A fit with an intercept has
-    zero-mean residuals over the common set, so deleting a model's AA score
-    leaves its score unchanged on average: having a second index neither helps
-    nor hurts by construction.
+    Why not average the two (the rule until 2026-12-07, after min-max
+    normalising each over the candidates): a model with one index got that
+    index alone and a model with both got the mean, so between two models
+    Epoch had both scored, the one AA also covered could lose despite the
+    higher Epoch score. On 2026-12-07 that made Epoch-only Kimi K3 (158.4)
+    outrank K3.1 Pro (160.9 on Epoch, plus AA), and Epoch-only GLM 5.2
+    outrank 5.3 and 5.4. Calibrating before averaging removes the bias only
+    on average over the common set, not within a family. Epoch-first meets
+    the pairwise constraint exactly: AA coverage never reorders two
+    Epoch-scored models.
+
+    An AA-only score is a prediction: on 2026-12-07 the fit's residuals over
+    29 common models had a standard deviation of about 1.3 ECI points, and
+    pick_seat() gives it no interval.
 
     `candidates` (OpenRouter tails) are the models looked up on AA's pages
     when there is no API key.
@@ -1170,24 +1184,23 @@ def index_scores(candidates: list[str] | None = None) -> tuple[dict[str, float],
     # ~130 depending on which pages a run happened to fetch, and a fit over
     # "whatever came back" would move every seat's score with no model having
     # changed.
-    keys = {norm(t) for t in candidates or []}
+    # A two- or three-point fit extrapolates wildly (two models at AA 49 and
+    # 50 put an AA-only 65 at ECI 230), so calibration needs a real sample.
+    # With a candidate list the fit uses those models only, never a fallback to
+    # whatever else the pages carried: otherwise fetching one unrelated page
+    # could switch calibration on and seat an AA-only model.
+    keys = {norm(t) for t in candidates} if candidates else set(eci)
     common = [k for k in eci if k in aa and k in keys]
-    if len({aa[k] for k in common}) < 2:
-        common = [k for k in eci if k in aa]
-    if len({aa[k] for k in common}) < 2:
-        print("note: too few models scored by both indices to calibrate"
-              " Artificial Analysis - using Epoch only.", file=sys.stderr)
+    if len(common) < MIN_CALIBRATION or len({aa[k] for k in common}) < 2:
+        print(f"note: fewer than {MIN_CALIBRATION} models scored by both indices"
+              " to calibrate Artificial Analysis - using Epoch only.", file=sys.stderr)
         return eci, credits
     credits.append("artificialanalysis.ai intelligence index")
     slope, icept = statistics.linear_regression([aa[k] for k in common],
                                                 [eci[k] for k in common])
-    on_eci = {k: icept + slope * v for k, v in aa.items()}
-    AA_ONLY.update(set(on_eci) - set(eci))
-    out = {}
-    for name in set(eci) | set(on_eci):
-        parts = [d[name] for d in (eci, on_eci) if name in d]
-        out[name] = sum(parts) / len(parts)
-    return out, credits
+    fill = {k: icept + slope * v for k, v in aa.items() if k not in eci}
+    AA_ONLY.update(fill)
+    return {**eci, **fill}, credits
 
 
 def pick_seat(family: str, rows: list[dict], scores: dict[str, float],
@@ -1232,8 +1245,8 @@ def pick_seat(family: str, rows: list[dict], scores: dict[str, float],
     # (2026-10-12), and Artificial Analysis ranked the newer one higher. The
     # older model keeps the seat only when its whole interval is above.
     # Intervals are in raw ECI units, so both ends must come from them, never
-    # from `score` (which, once the AA index is in the mix, blends in AA's
-    # calibrated value and has no interval of its own).
+    # from `score` (which, for an AA-only model, is a calibrated prediction
+    # with no interval of its own).
     cis = ECI_CI if cis is None else cis
     lo = cis.get(norm(best["tail"]), (float("inf"),))[0]
     tied = [(r, s) for r, s in have
@@ -1385,8 +1398,9 @@ def cmd_council_roster(args, cfg) -> None:
           f" ({'unknown age' if age is None else f'{age}d ago'}, review every {due}d)\n")
     print(f"{'alias':<8} {'slug':<32} {'score':>6}  basis")
     for s in current:
-        # Read `basis`, never the magnitude: a normalised score can legitimately
-        # be 0.0, so "score == 0 means unscored" would hide a real measurement.
+        # Read `basis`, never the magnitude: "score == 0 means unscored" was
+        # unsafe while scores were min-max normalised (0.0 was a real value),
+        # and the basis says it directly on any scale.
         sc = "-" if s.get("basis") in ("newest-in-line", "pinned") else f"{s.get('score', 0):.2f}"
         print(f"{s['alias']:<8} {s['slug']:<32} {sc:>6}  {s.get('basis', '?')}")
     report_picker_gaps(current)
