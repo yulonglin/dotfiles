@@ -35,6 +35,8 @@ The claim-or-question test is section-scoped: inside a results or findings secti
 
 Setup, methods, problem-statement, related-work and appendix sections take the opposite treatment: plain descriptive names like "Detection Methods", "Reporting Conventions" or "Problem Setting" are correct as they stand, because there is no finding to state there, and forcing a claim onto a heading with nothing behind it is exactly what manufactures the metaphorical, aphoristic headings this section already bans.
 
+**Never fuse a label and a claim into one heading** (Yulong, 2026-12-07). "Setup: one subject model, four readout families, three datasets", "Limitations: the evidence is narrow in model, headroom and labels" and "Controls: each asks whether the signal comes from this rollout's activations" are a plain name with a summary bolted on; the summary is the section's first sentence, and the heading is "Setup", "Limitations", "Controls". A results subheading drops the label and keeps the claim. The same goes for bold run-in paragraph labels: "**Datasets.** We use X, Y and Z" is the standard ML-paper form, but the sentence after the label carries content, never a promise about the document's own conduct ("**Datasets and settings.** Each result names its setting; numbers from different settings are never compared") — see performative rigour in `writing.md`.
+
 State each research question in one sentence, and list them all at the top of the page.
 
 ## Say what you mean by the words you use
