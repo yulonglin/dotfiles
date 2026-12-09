@@ -45,7 +45,7 @@ import markdown
 HL = {"🔴": "#ffcdd2", "🟡": "#fff59d", "🟢": "#c8e6c9", "🔵": "#bbdefb", "🟣": "#e1bee7"}
 CALLOUT_LABEL = {"NOTE": "Note", "TIP": "Tip", "IMPORTANT": "Important", "WARNING": "Warning", "CAUTION": "Caution"}
 MODEL_MARK = re.compile(r"^\*\*(Updated\b|Claude\b|GPT\b|Gemini\b)")
-TAG = r"(?<![\w&/(])#[A-Za-z][\w/-]*#?"
+TAG = r"(?<![\w&/])(?<!\]\()#[A-Za-z][\w/-]*#?"  # not a Markdown link target "](#methods)"
 
 
 def run(cmd: list[str], **kw) -> subprocess.CompletedProcess:
@@ -334,7 +334,7 @@ def to_html(md: str, note_id: str, out: Path) -> str:
 
 
 def leftovers(text: str) -> list[str]:
-    checks = {"tag": TAG, "wikilink": r"\[\[", "vault pointer": r"\(vault: `", "local path": r"/Users/|~/", "FIXME": r"FIXME", "callout": r"\[!\w+\]"}
+    checks = {"tag": r"(?<![\w&/])(?<!\]\()#[A-Za-z]", "wikilink": r"\[\[", "vault pointer": r"\(vault: `", "local path": r"/Users/|~/", "FIXME": r"FIXME", "callout": r"\[!\w+\]"}
     return [f"{k}: {m.group(0)!r} near {text[max(0, m.start() - 40):m.end() + 20]!r}" for k, p in checks.items() for m in re.finditer(p, text)]
 
 
