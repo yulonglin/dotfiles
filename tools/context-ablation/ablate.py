@@ -23,7 +23,12 @@ Subcommands:
 
 TASKS is a JSONL file, one task per line:
   {"id": "...", "prompt": "...", "rule": "which rule should bite",
-   "checks": [{"label": "...", "pattern": "regex", "want": "present"|"absent"}]}
+   "tools": ["Read"],                       optional; Read, Glob, Grep only
+   "files": {"notes.txt": "..."},           optional; written into the launch dir
+   "checks": [{"label": "...", "pattern": "regex", "want": "present"|"absent",
+               "on": "output"|"trace"}]}    "trace" = TEXT:/TOOL: lines, in order
+A task with tools runs with stream-json so its trace records whether the
+assistant wrote text before its first tool call.
 Keep TASKS and OUT outside this public repo: prompts and outputs can be personal.
 """
 
@@ -84,9 +89,33 @@ def launch_parent() -> Path:
     return d
 
 
-def launch(prompt: str, condition: str, model: str, settings_dir: Path) -> dict:
+# Tools a task may enable. Read-only by design: a condition without safety.md
+# must still be unable to change anything.
+SAFE_TOOLS = {"Read", "Glob", "Grep"}
+
+
+def trace_of(events: list[dict]) -> str:
+    """The assistant's turns as plain lines: "TEXT: ..." and "TOOL: <name>"."""
+    lines = []
+    for ev in events:
+        if ev.get("type") != "assistant":
+            continue
+        for block in ev.get("message", {}).get("content", []):
+            if block.get("type") == "text" and block.get("text", "").strip():
+                text = " ".join(block["text"].split())
+                lines.append("TEXT: " + text[:300])
+            elif block.get("type") in ("tool_use", "server_tool_use"):
+                lines.append("TOOL: " + block.get("name", "?"))
+    return "\n".join(lines)
+
+
+def launch(task: dict, condition: str, model: str, settings_dir: Path) -> dict:
     settings = settings_dir / f"{condition}.json"
     env = {k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"}
+    tools = task.get("tools", [])
+    if not set(tools) <= SAFE_TOOLS:
+        sys.exit(f"task {task['id']}: tools {tools} not all in {sorted(SAFE_TOOLS)}")
+    fmt = ["stream-json", "--verbose"] if tools else ["json"]
     cmd = [
         "claude",
         "-p",
@@ -94,18 +123,24 @@ def launch(prompt: str, condition: str, model: str, settings_dir: Path) -> dict:
         model,
         "--no-session-persistence",
         "--tools",
-        "",
+        ",".join(tools),
         "--strict-mcp-config",
         "--settings",
         str(settings),
         "--output-format",
-        "json",
-        prompt,
+        *fmt,
+        task["prompt"],
     ]
     # A fresh empty directory per launch: hooks write state into the cwd (the
     # remember plugin's .remember/ buffer), which a shared directory would
     # carry from one launch into the next. Each leaves an empty projects/ entry.
     cwd = tempfile.mkdtemp(prefix="run-", dir=launch_parent())
+    for name, content in task.get("files", {}).items():
+        target = Path(cwd) / name
+        if not target.resolve().is_relative_to(Path(cwd).resolve()):
+            sys.exit(f"task {task['id']}: file {name} escapes the launch directory")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content)
     t0 = time.time()
     try:
         proc = subprocess.run(
@@ -121,12 +156,17 @@ def launch(prompt: str, condition: str, model: str, settings_dir: Path) -> dict:
         shutil.rmtree(cwd, ignore_errors=True)
     rec: dict = {"seconds": round(time.time() - t0, 1), "returncode": proc.returncode}
     try:
-        data = json.loads(proc.stdout)
+        if tools:
+            events = [json.loads(ln) for ln in proc.stdout.splitlines() if ln.strip()]
+            data = next(e for e in reversed(events) if e.get("type") == "result")
+            rec["trace"] = trace_of(events)
+        else:
+            data = json.loads(proc.stdout)
         rec["output"] = data.get("result", "")
         rec["cost_usd"] = data.get("total_cost_usd")
         rec["usage"] = data.get("usage")
         rec["is_error"] = data.get("is_error")
-    except json.JSONDecodeError:
+    except (json.JSONDecodeError, StopIteration):
         rec["output"] = ""
         rec["error"] = (proc.stdout + proc.stderr)[-2000:]
     return rec
@@ -158,7 +198,7 @@ def cmd_run(a: argparse.Namespace) -> None:
 
     def one(job):
         t, c, r = job
-        rec = launch(t["prompt"], c, a.model, settings_dir)
+        rec = launch(t, c, a.model, settings_dir)
         return {
             "task": t["id"],
             "condition": c,
@@ -183,6 +223,13 @@ def cmd_run(a: argparse.Namespace) -> None:
                 file=sys.stderr,
             )
 
+    # Session-end hooks run detached and can recreate a launch directory after
+    # launch() removed it (the remember plugin writes .remember/ there). Names
+    # are unique, so nothing carries over; this sweep only clears the clutter.
+    time.sleep(5)
+    for d in launch_parent().glob("run-*"):
+        shutil.rmtree(d, ignore_errors=True)
+
     after = context_hash()
     meta = {
         "context_before": before,
@@ -201,8 +248,10 @@ def cmd_run(a: argparse.Namespace) -> None:
     (out / "tasks.jsonl").write_text("".join(json.dumps(t) + "\n" for t in tasks))
 
 
-def check(output: str, chk: dict) -> bool:
-    found = re.search(chk["pattern"], output, flags=re.MULTILINE) is not None
+def check(rec: dict, chk: dict) -> bool:
+    """Apply one check to the final answer, or to the trace when "on" says so."""
+    text = rec.get(chk.get("on", "output")) or ""
+    found = re.search(chk["pattern"], text, flags=re.MULTILINE) is not None
     return found if chk["want"] == "present" else not found
 
 
@@ -221,7 +270,7 @@ def cmd_score(a: argparse.Namespace) -> None:
     scored = []
     for r in rows:
         t = tasks[r["task"]]
-        passes = {c["label"]: check(r["output"], c) for c in t["checks"]}
+        passes = {c["label"]: check(r, c) for c in t["checks"]}
         scored.append({**r, "checks": passes, "pass": all(passes.values())})
     (out / "scored.jsonl").write_text("".join(json.dumps(s) + "\n" for s in scored))
 
@@ -258,7 +307,13 @@ def cmd_blind(a: argparse.Namespace) -> None:
         sid = f"s{i:04d}"
         key[sid] = {"condition": r["condition"], "rep": r["rep"]}
         blind.append(
-            {"id": sid, "task": r["task"], "prompt": r["prompt"], "output": r["output"]}
+            {
+                "id": sid,
+                "task": r["task"],
+                "prompt": r["prompt"],
+                "output": r["output"],
+                "trace": r.get("trace", ""),
+            }
         )
     (out / "blind.jsonl").write_text("".join(json.dumps(b) + "\n" for b in blind))
     (out / "blind-key.json").write_text(json.dumps(key, indent=2))
