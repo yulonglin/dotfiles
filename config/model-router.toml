@@ -331,13 +331,27 @@ slug = "deepseek/deepseek-v4.1-flash"
 # OpenRouter /models reports 262144 for this slug (verify-providers, 2026-11-29).
 context-window = 262144
 
+# `glm` moved here from glm-5.3 on 2026-12-07, when `council refresh` seated
+# glm-5.4 (aa-only: Epoch has not scored it; Artificial Analysis puts it at 41.7
+# against 5.3's 31.6). $1.40/$4.40 per M, up from $0.07/$1.40. The window is
+# 5.3's verified host limit, carried over unverified: the catalogue says 1048576
+# for 5.4, as it did for 5.3, whose host failed that figure.
+[[models]]
+id = "glm-5.4"
+aliases = ["glm"]
+name = "GLM 5.4"
+provider = "openrouter"
+slug = "z-ai/glm-5.4"
+context-window = 262124
+
 [[models]]
 id = "glm-5.3"
-aliases = ["glm"]
 name = "GLM 5.3"
 provider = "openrouter"
 slug = "z-ai/glm-5.3"
 context-window = 262124
+picker = false            # `glm` is now 5.4; the route stays for anything naming glm-5.3
+agent = false
 
 # ---- More models: deprioritised, still in /model, below everything above ----
 # `modelPicker` has no section headers (code.claude.com/docs/en/settings-reference
