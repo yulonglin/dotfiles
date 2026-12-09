@@ -42,6 +42,11 @@ TS_FIELDS = ["bold", "italic", "underline", "strikethrough", "smallCaps", "basel
 PS_FIELDS = ["alignment", "spaceAbove", "spaceBelow", "indentStart", "indentFirstLine", "lineSpacing"]
 
 
+def u16(ch: str) -> int:
+    """Length of one character in the Docs API's UTF-16 index units."""
+    return 2 if ord(ch) > 0xFFFF else 1
+
+
 class NeedRebuild(Exception):
     """The difference cannot be patched in place."""
 
@@ -142,9 +147,11 @@ def flatten(content: list[dict], img_key: dict[str, str]) -> list:
             for x in pg["elements"]:
                 ts = x.get("textRun", {}).get("textStyle", {})
                 if "textRun" in x:
-                    for k, ch in enumerate(x["textRun"]["content"]):
-                        p.chars.append(ch); p.keys.append(style_key(ts)); p.idx.append(x["startIndex"] + k)
+                    off = 0  # indices are UTF-16 code units: an emoji takes two
+                    for ch in x["textRun"]["content"]:
+                        p.chars.append(ch); p.keys.append(style_key(ts)); p.idx.append(x["startIndex"] + off)
                         p.styles.append(ts); p.objs.append(None)
+                        off += u16(ch)
                 elif "inlineObjectElement" in x:
                     oid = x["inlineObjectElement"]["inlineObjectId"]
                     p.chars.append(OBJ); p.keys.append("img:" + img_key.get(oid, oid)); p.idx.append(x["startIndex"])
@@ -349,7 +356,7 @@ def edit_requests(at: int, ldel: list[tuple], nins: list[tuple], links: Links, s
     """Delete ldel, then insert nins at `at` with explicit styles and links."""
     reqs: list[dict] = []
     if ldel:
-        reqs.append({"deleteContentRange": {"range": {"startIndex": ldel[0][2], "endIndex": ldel[-1][2] + 1}}})
+        reqs.append({"deleteContentRange": {"range": {"startIndex": ldel[0][2], "endIndex": ldel[-1][2] + u16(ldel[-1][0])}}})
     pieces: list[tuple[str, object]] = []
     for ch, _k, _i, _ts, oid in nins:
         if ch == OBJ:
@@ -374,9 +381,10 @@ def edit_requests(at: int, ldel: list[tuple], nins: list[tuple], links: Links, s
         while j + 1 < len(nins) and nins[j + 1][1] == nins[k][1] and nins[j + 1][0] != OBJ and nins[k][0] != OBJ \
                 and links.tid(nins[j + 1][3].get("link") or {}) == links.tid(nins[k][3].get("link") or {}):
             j += 1
+        width = sum(u16(c[0]) for c in nins[k:j + 1])
         if nins[k][0] != OBJ:
-            reqs.append(text_style_req(pos, pos + j - k + 1, nins[k][3], links.live_link(nins[k][3].get("link") or {})))
-        pos += j - k + 1
+            reqs.append(text_style_req(pos, pos + width, nins[k][3], links.live_link(nins[k][3].get("link") or {})))
+        pos += width
         k = j + 1
     return reqs
 
@@ -482,7 +490,7 @@ def fix_requests(live: dict, scratch: dict, links: Links, img_live: dict, img_ne
             while j + 1 < len(a.chars) and a.chars[j + 1] != OBJ and b.keys[j + 1] == b.keys[k] \
                     and links.tid(b.styles[j + 1].get("link") or {}) == links.tid(sl):
                 j += 1
-            tail.append((a.idx[k], text_style_req(a.idx[k], a.idx[j] + 1, b.styles[k], links.live_link(sl))))
+            tail.append((a.idx[k], text_style_req(a.idx[k], a.idx[j] + u16(a.chars[j]), b.styles[k], links.live_link(sl))))
             k = j + 1
     # paragraph style
     for a, b in zip(lp, np_):
@@ -534,7 +542,7 @@ def fix_requests(live: dict, scratch: dict, links: Links, img_live: dict, img_ne
             off[k] = acc
             kind = list_kind(scratch, np_[k].bullet)
             acc += kind[1] if kind else 0
-        for first, last, ordered in runs:
+        for first, last, ordered in reversed(runs):  # back to front: each removes its own tabs
             r.append({"createParagraphBullets": {
                 "range": {"startIndex": lp[first].start + off[first], "endIndex": lp[last].end + off[last] + (list_kind(scratch, np_[last].bullet) or (0, 0))[1]},
                 "bulletPreset": "NUMBERED_DECIMAL_ALPHA_ROMAN" if ordered else "BULLET_DISC_CIRCLE_SQUARE"}})

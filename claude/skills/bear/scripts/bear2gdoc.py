@@ -415,11 +415,19 @@ def upload(out: Path, doc_id: str | None, title: str) -> subprocess.CompletedPro
 
 
 def open_comments(doc_id: str) -> list[str]:
-    d = gws_json("drive", "comments", "list", "--params", json.dumps({
-        "fileId": doc_id, "pageSize": 100,
-        "fields": "comments(resolved,deleted,content,author/displayName,quotedFileContent/value)"}))
-    return [f"{c.get('author', {}).get('displayName', '?')} on {(c.get('quotedFileContent') or {}).get('value', '')[:40]!r}: "
-            f"{c.get('content', '')[:80]!r}" for c in d.get("comments", []) if not c.get("resolved") and not c.get("deleted")]
+    """Every open comment on the doc, all pages: a missed one would be detached by a full rebuild."""
+    found, token = [], None
+    while True:
+        params = {"fileId": doc_id, "pageSize": 100,
+                  "fields": "nextPageToken,comments(resolved,deleted,content,author/displayName,quotedFileContent/value)"}
+        if token:
+            params["pageToken"] = token
+        d = gws_json("drive", "comments", "list", "--params", json.dumps(params))
+        found += [f"{c.get('author', {}).get('displayName', '?')} on {(c.get('quotedFileContent') or {}).get('value', '')[:40]!r}: "
+                  f"{c.get('content', '')[:80]!r}" for c in d.get("comments", []) if not c.get("resolved") and not c.get("deleted")]
+        token = d.get("nextPageToken")
+        if not token:
+            return found
 
 
 def source_hashes(page: str) -> list[str]:
