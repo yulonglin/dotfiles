@@ -12,9 +12,10 @@ it in place (gdoc_patch.py) so the comments stay anchored; with none it replaces
 
 What the share copy does to the note (see the bear skill, "Export to Google Docs"):
   - drops tag lines, inline tags to end of line (#FIXME, #QUESTION, #projects/...) and FIXME comments
-  - drops comments: list items that quote another line ("- > ..."), callouts and list items written
-    as an update or by a model ("**Updated ...", "**Claude ..."), and a list item whose first
-    child is such a model answer
+  - drops comments: list items that quote another line ("- > ..."); block quotes, callouts and list
+    items written by a model, as an update or as a proposal ("**Updated ...", "**Update ...",
+    "**Proposed ...", "**Claude ...", "**Answer (Claude Opus ...):**"); and a list item whose
+    first child is such a model answer
   - drops struck-through (cancelled) list items and sections matching --drop-section
   - wikilinks: a trailing pointer ("... text. [[note|Scoping]]") is removed; inline ones keep their
     alias text, unlinked, because collaborators cannot open Bear notes
@@ -61,7 +62,11 @@ CALLOUT_LABEL = {"NOTE": "Note", "TIP": "Tip", "IMPORTANT": "Important", "WARNIN
 CALLOUT_COLOR = {"NOTE": ("#e8f0fe", "#1a73e8"), "TIP": ("#e6f4ea", "#188038"), "IMPORTANT": ("#f3e8fd", "#8430ce"),
                  "WARNING": ("#fef7e0", "#b06000"), "CAUTION": ("#fce8e6", "#c5221f")}
 QUOTE_FG, QUOTE_BAR = "#5f6368", "#bdc1c6"  # a block quote: grey text, on which box_pass() keys its bar
-MODEL_MARK = re.compile(r"^\*\*(Updated\b|Claude\b|GPT\b|Gemini\b)")
+# A model's comment leads with a bold label (bear skill, "Mark what Claude added"): an update or a
+# proposal, a model's name, or a bracket that credits one ("**Answer (Claude Opus 5.5, 7 Dec):**").
+# A bold lead that merely names a model it studies ("**GPT-5.5 monitor:**") is kept.
+MODEL_MARK = re.compile(r"^\*\*(?:(?:Updated?|Proposed|Claude|GPT|Gemini)\b"
+                        r"|[^*]{0,80}?\([^)]*\b(?:Claude|GPT|Gemini|Grok|Kimi|Muse)\b)")
 TAG = r"(?<![\w&/])(?<!\]\()#[A-Za-z][\w/-]*#?"  # not a Markdown link target "](#methods)"
 
 

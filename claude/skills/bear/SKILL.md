@@ -279,13 +279,13 @@ It runs `bearcli`, so run it outside the sandbox; `gws` needs `www.googleapis.co
 | `![](fig.png)` attachment | Embedded image, 620 px wide (Drive's HTML import keeps `data:` URI images) |
 | `==text==` / `==🔴text==` | Yellow highlight / that colour's highlight, dot removed |
 | `**bold**`, `*italic*`, `~underline~`, `~~strike~~` | The same text style (a `~` not hugging its text, as in "~5 MB", stays literal) |
-| `> [!WARNING] text` callout | A shaded box with a left bar and a coloured bold **Warning:** label: Note blue, Tip green, Important purple, Warning amber, Caution red; bullets inside stay in the box. An `**Updated …**` callout is dropped |
+| `> [!WARNING] text` callout | A shaded box with a left bar and a coloured bold **Warning:** label: Note blue, Tip green, Important purple, Warning amber, Caution red; bullets inside stay in the box. A model's callout is dropped (see model comments below) |
 | `> quote` | Indented grey text with a grey left bar |
 | `[[note\|alias]]` | The alias as plain text; a trailing pointer (after a full stop, a `·`, or ending a table cell) or a `Details: [[note]]` sentence is dropped |
 | `` (vault: `file.md`) `` pointer | Dropped, with a `·` before it and a `Details: (vault: …)` sentence |
-| `> **Claude …:**` blockquote reply | Dropped with its continuation lines |
+| Model comments: a callout, block quote or list item whose bold lead is `**Updated …`, `**Update …`, `**Proposed …`, `**Claude …`, `**GPT …`, `**Gemini …`, or credits a model in brackets (`**Answer (Claude Opus 5.5, 7 Dec):**`) | Dropped with continuation lines and children, and so is a list item whose first child is one. A lead that only names a studied model (`**GPT-5.5 monitor:**`) is kept |
 | `#tag` lines, inline `#FIXME …`, `#QUESTION …` | Dropped, with the rest of the line |
-| Struck `- ~~item~~`, `- > quote` replies, items by a model (`**Claude …`, `**Updated …`) and the question they answer | Dropped with their children |
+| Struck `- ~~item~~` and `- > quote` replies | Dropped with their children |
 | `(… Yulong to decide)` asides, `` `/Users/…` `` paths | Dropped |
 | Headings matching `--drop-section` (default `logistics` or `(for <name>)`) | Dropped with their subsections |
 | `\$` | `$` |
@@ -364,7 +364,8 @@ Use them sparingly, for the one line a reader must not miss, not as a substitute
   > - detail
   ```
 
-- Put a correction of something the note said before in a `WARNING` callout, giving the old claim and the new one.
+- Put a correction of something the note said before in a `WARNING` callout, giving the old claim and the new one, led by the same **Updated** label.
+- **Lead every comment, proposal or answer Claude writes into a note with a bold label**: `**Updated <date>, <time> (<exact model>):**`, `**Proposed (<date>):**`, or `**Answer (<exact model>, <date>):**`. `bear2gdoc.py` finds model comments only by that label, so unlabelled model text reaches the collaborators' Google Doc (Yulong, 2026-12-09: "model comments shouldn't be included").
 - For a single changed phrase inside a line, a `==🟢…==` highlight is enough.
 - At the next round of edits, fold the previous update callout back into the plain text, so only the latest round stands out.
 - Artifact pages use the same alert syntax, plus their own `[!NEW]` and `[!CORRECTED]` (`artifact-writing`).
