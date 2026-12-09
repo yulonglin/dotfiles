@@ -102,9 +102,11 @@ Note `git pull`/`merge`/`stash` still need `dangerouslyDisableSandbox: true` des
 
 ## Running Claude sessions on hn from the Mac
 
+Start the Mac session in the project's own repo, not in dotfiles or `~/scratch`, so the project's CLAUDE.md loads and `/resume` groups it with that project. Projects on hn live under `/home/yulong/code/<repo>`; there is no `~/projects/*/code` there. Always give remote paths absolute: a `~` typed on the Mac expands to `/Users/yulong` before `ssh` or `rex` sends it.
+
 Start a background session on hn with `ssh hn 'cd <dir> && claude --bg -n <name> "<prompt>"'`, and continue a stopped one with `claude --bg --resume <full-session-uuid> "<message>"` run from the session's own worktree. From the Mac, `ssh` needs `dangerouslyDisableSandbox: true`, because the sandbox denies reads of `~/.ssh/id_*`. `claude agents` refuses piped output ("requires an interactive terminal"), so list sessions with `claude agents --json | jq` and read one with `claude logs <id>`. These sessions log in through claude.ai and draw on the Claude Code plan's usage limit; several tracks at once can hit it and pause together (6 Dec 2026).
 
-Rex reaches hn's Rex server as `hn-rex` (`rex -S hn-rex ls`). It adds reading another pane's screen (`rex capture`) and typing into it (`rex send`), which suits interactive sessions in Rex panes. For `claude --bg` work, `ssh` is simpler. The old `hn` host entry on port 7297 was dead and was removed on 6 Dec 2026; if a stored host refuses connections, run `rex hosts check` before concluding Rex is down.
+Rex reaches hn's Rex server as `hn-rex` (`rex -S hn-rex ls`). It adds reading another pane's screen (`rex capture`) and typing into it (`rex send`), which suits interactive sessions in Rex panes. For `claude --bg` work, `ssh` is simpler. `rex:*` is in `sandbox.excludedCommands` since 8 Dec 2026 (`a3845dc3`), because the sandbox blocks Rex's local server socket; that makes `rex run`/`rex send` an unsandboxed path that still goes through the permission gate. To open an interactive Claude in the existing `hn` Rex session instead of a new one: `rex -S hn-rex run -s hn -c /home/yulong/code/<repo> --interactive -- claude` (`--interactive` because `claude` on hn comes from zsh config; add `--split=right` to sit beside the current pane). The old `hn` host entry on port 7297 was dead and was removed on 6 Dec 2026; if a stored host refuses connections, run `rex hosts check` before concluding Rex is down.
 
 ## Sessions sharing one task list
 
