@@ -309,6 +309,11 @@
             "type": "command",
             "command": "$HOME/.claude/hooks/simplify_mark_dirty.sh",
             "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "bash $HOME/.claude/hooks/hook_feature.sh run nudges.cli-colour -- python3 $HOME/.claude/hooks/nudge_cli_colour.py",
+            "timeout": 5
           }
         ]
       },

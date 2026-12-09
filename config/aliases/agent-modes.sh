@@ -67,23 +67,32 @@ _CLAUDE_MODES_FILE=${${(%):-%x}:A}
 # (their trailing comments), claude-* shell aliases, and the header comment of
 # each custom_bins/claude-* command.
 claude-aliases() {
-    local b='' d='' r=''
-    if [[ -t 1 && -z ${NO_COLOR:-} ]]; then b=$'\e[1m' d=$'\e[2m' r=$'\e[0m'; fi
-    local line name desc f
+    # Section headers bold magenta, names bold cyan, folders blue, notes dim.
+    # Emoji mark the headers only, so the name columns stay aligned.
+    local h='' n='' p='' d='' r=''
+    if [[ -t 1 && -z ${NO_COLOR:-} ]]; then
+        h=$'\e[1;35m' n=$'\e[1;36m' p=$'\e[34m' d=$'\e[2m' r=$'\e[0m'
+    fi
+    local line name desc dir f
 
-    print "${b}Agent views by work mode${r} ${d}(open the session list for one kind of work)${r}"
+    print "🗂️  ${h}Agent views by work mode${r}  ${d}open the session list for one kind of work${r}"
     while IFS= read -r line; do
         name=${line%%\(*}
         desc=${line##*\#[[:space:]]}
-        printf '  %s%-18s%s %s\n' "$b" "$name" "$r" "$desc"
+        dir=
+        if [[ $desc == *' ('*')' ]]; then
+            dir=${${desc##* \(}%\)}
+            desc=${desc% \(*}
+        fi
+        printf '  %s%-18s%s %s  %s%s%s\n' "$n" "$name" "$r" "$desc" "$p" "$dir" "$r"
     done < <(grep -E '^claude-[a-z-]+\(\).*# ' "$_CLAUDE_MODES_FILE")
 
-    print "\n${b}Shell aliases${r}"
+    print "\n⌨️  ${h}Shell aliases${r}"
     for name in ${(ok)aliases[(I)claude-*]}; do
-        printf '  %s%-18s%s %s%s%s\n' "$b" "$name" "$r" "$d" "${aliases[$name]}" "$r"
+        printf '  %s%-18s%s %s%s%s\n' "$n" "$name" "$r" "$d" "${aliases[$name]}" "$r"
     done
 
-    print "\n${b}Commands${r} ${d}(custom_bins; run one with --help for detail)${r}"
+    print "\n🛠️  ${h}Commands${r}  ${d}custom_bins; run one with --help for detail${r}"
     for f in "$DOT_DIR"/custom_bins/claude-*(N); do
         name=${f:t}
         [[ $name == *-(darwin|linux)-* ]] && continue
@@ -92,6 +101,6 @@ claude-aliases() {
         desc=${desc#"${desc%%[![:space:]]*}"}
         desc=${desc#$name — }
         desc=${desc%.}
-        printf '  %s%-24s%s %s\n' "$b" "$name" "$r" "$desc"
+        printf '  %s%-24s%s %s\n' "$n" "$name" "$r" "$desc"
     done
 }
