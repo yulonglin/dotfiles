@@ -9,7 +9,9 @@
 # API key (delegation.md).
 #
 # It skips the day when an earlier sweep is still open (working, waiting or
-# blocked), so unanswered sweeps never stack up.
+# blocked) and its timeline moved in the last two days, so unanswered sweeps
+# never stack up. An open sweep silent for longer is treated as crashed and
+# does not block the day; the new sweep nudges or closes it like any session.
 #
 #   session-sweep-daily            start today's sweep (or skip, saying why)
 #   session-sweep-daily --dry-run  say what it would do, start nothing
@@ -19,6 +21,7 @@ set -euo pipefail
 SWEEP_NAME="session-sweep-daily"
 DOT_DIR="${0:A:h:h}"
 OPEN_STATES=(working waiting blocked)
+STALE_HOURS=48
 
 # launchd starts with a bare PATH; the sweep itself needs claude, gh, git and rg.
 path=("$HOME/.local/bin" /opt/homebrew/bin /usr/local/bin "$DOT_DIR/custom_bins" $path)
@@ -41,12 +44,18 @@ fi
 
 # Any earlier sweep still open? Match on the name this script gives its jobs.
 open_ids=$(claude agents --json --all | python3 -c '
-import json, sys
-name, states = sys.argv[1], set(sys.argv[2:])
+import json, sys, time
+from pathlib import Path
+name, stale_h, states = sys.argv[1], float(sys.argv[2]), set(sys.argv[3:])
+jobs = Path.home() / ".claude" / "jobs"
 for s in json.load(sys.stdin):
-    if s.get("name") == name and s.get("state") in states:
+    if s.get("name") != name or s.get("state") not in states:
+        continue
+    tl = jobs / s["id"] / "timeline.jsonl"
+    age_h = (time.time() - tl.stat().st_mtime) / 3600 if tl.exists() else 0
+    if age_h < stale_h:
         print(s["id"], s["state"])
-' "$SWEEP_NAME" $OPEN_STATES)
+' "$SWEEP_NAME" "$STALE_HOURS" $OPEN_STATES)
 
 if [[ -n "$open_ids" ]]; then
   stamp "skipped: an earlier sweep is still open (${open_ids//$'\n'/, }); answer or close it first"
@@ -55,7 +64,8 @@ fi
 
 prompt="/session-sweep Scheduled daily run, started by launchd (com.user.session-sweep). \
 Run every step. Put every decision in one AskUserQuestion bundle. \
-Leave this session and any other session named $SWEEP_NAME alone. \
+Leave this session alone. Earlier $SWEEP_NAME sessions are ordinary sessions: \
+close finished ones, and treat one still waiting on an answer like any blocked session. \
 Never pass --discard-unpushed or --force-remove-worktree."
 
 if $dry_run; then

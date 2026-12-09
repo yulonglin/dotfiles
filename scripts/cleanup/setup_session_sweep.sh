@@ -1,5 +1,5 @@
 #!/bin/bash
-# Install the daily session sweep (macOS launchd; cron on Linux).
+# Install the daily session sweep (macOS only; servers have no agent view to sweep).
 #
 # Bash, not zsh: it sources scripts/scheduler/scheduler.sh, a bash library.
 #
@@ -17,6 +17,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DOT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 BIN="$DOT_DIR/custom_bins/session-sweep-daily"
 JOB_ID="session-sweep"
+
+[[ "$(uname -s)" == "Darwin" ]] || exit 0
 
 # shellcheck disable=SC1091  # sourced library, checked on its own
 source "$DOT_DIR/scripts/scheduler/scheduler.sh"
