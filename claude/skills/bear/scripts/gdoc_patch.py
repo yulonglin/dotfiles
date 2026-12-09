@@ -40,6 +40,15 @@ OBJ, RULE, OTHER = "￼", "￻", "￺"
 TS_FIELDS = ["bold", "italic", "underline", "strikethrough", "smallCaps", "baselineOffset",
              "fontSize", "weightedFontFamily", "foregroundColor", "backgroundColor"]
 PS_FIELDS = ["alignment", "spaceAbove", "spaceBelow", "indentStart", "indentFirstLine", "lineSpacing"]
+INDENT_FIELDS = {"indentStart", "indentFirstLine"}  # a list item's indent comes from its bullet
+
+
+def wanted_pstyle(b: "Para") -> dict:
+    """The paragraph style fields a patched paragraph must match: spacing for every paragraph,
+    indents only off lists."""
+    want = {"namedStyleType": b.pstyle.get("namedStyleType", "NORMAL_TEXT")}
+    want.update({f: b.pstyle[f] for f in PS_FIELDS if f in b.pstyle and not (b.bullet and f in INDENT_FIELDS)})
+    return want
 
 
 def u16(ch: str) -> int:
@@ -494,9 +503,7 @@ def fix_requests(live: dict, scratch: dict, links: Links, img_live: dict, img_ne
             k = j + 1
     # paragraph style
     for a, b in zip(lp, np_):
-        want = {"namedStyleType": b.pstyle.get("namedStyleType", "NORMAL_TEXT")}
-        if not b.bullet:
-            want.update({f: b.pstyle[f] for f in PS_FIELDS if f in b.pstyle})
+        want = wanted_pstyle(b)
         have = {f: a.pstyle.get(f) for f in want}
         if have != want:
             ptail.append((a.start, {"updateParagraphStyle": {"range": {"startIndex": a.start, "endIndex": a.end},
@@ -581,8 +588,11 @@ def verify(live: dict, scratch: dict, links: Links, img_live: dict, img_new: dic
                 break
         if list_kind(live, a.bullet) != list_kind(scratch, b.bullet):
             probs.append(f"para {n} bullet {list_kind(live, a.bullet)} vs {list_kind(scratch, b.bullet)}: {a.text[:50]!r}")
-        if a.pstyle.get("namedStyleType") != b.pstyle.get("namedStyleType"):
-            probs.append(f"para {n} style {a.pstyle.get('namedStyleType')} vs {b.pstyle.get('namedStyleType')}")
+        want = wanted_pstyle(b)
+        have = {f: a.pstyle.get(f) for f in want}
+        if have != want:
+            diff = {f: (have[f], want[f]) for f in want if have[f] != want[f]}
+            probs.append(f"para {n} paragraph style {diff}: {a.text[:40]!r}")
     return probs
 
 
