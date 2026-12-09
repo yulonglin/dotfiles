@@ -20,7 +20,12 @@ _claude_mode_view() {
         print -u2 "claude-mode: $dir does not exist"
         return 1
     fi
-    (cd "$dir" && claude agents --cwd "$dir" "$@")
+    # `exec` replaces the subshell with claude, so the pane's foreground
+    # process is claude itself rather than a forked zsh. Rex (and anything
+    # else that reads the foreground process) then shows it as Claude Code,
+    # not as a plain shell. Without it zsh keeps the subshell alive as the
+    # process-group leader.
+    (cd "$dir" && exec claude agents --cwd "$dir" "$@")
 }
 
 # claude-tools is taken (custom_bins/claude-tools), hence claude-tooling.
