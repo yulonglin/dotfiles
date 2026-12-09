@@ -13,7 +13,7 @@ Activity checklists that say what good looks like, plus the domain subskills und
 
 `results-analysis/` holds domain subskills — what the generic standard cannot say about a specific research area: `monitoring.md` (usable verbatim as an analysis prompt), `jlens.md`, `sandbagging.md`.
 
-`claude/rules/research-core.md` is the always-loaded companion, and it owns the red lines rather than the craft: the reviewer test, no circular reasoning, separation of concerns, and report what happened. The checklists carry everything else, so a standard you cannot find in that file is delegated here, not missing.
+The `research-integrity` skill (`~/.claude/skills/research-integrity/SKILL.md`; the rule `claude/rules/research-core.md` now only points to it) is the companion, and it owns the red lines rather than the craft: the reviewer test, no circular reasoning, separation of concerns, and report what happened. The checklists carry everything else, so a standard you cannot find in that skill is delegated here, not missing.
 
 They are checklists, not essays: a reader or a model can say yes or no to an item. What an item is checked *against* differs by file, and the difference matters — an un-checkable item mixed in with checkable ones gets rubber-stamped along with them.
 
