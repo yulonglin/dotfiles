@@ -467,8 +467,9 @@ def link_retargets(old_page: str, new_page: str) -> list[str]:
             out.setdefault(re.sub(r"<[^>]+>", "", label).strip(), []).append(href)
         return out
     old, new = by_label(old_page), by_label(new_page)
-    return [f"{label!r}: #{o} -> #{n}" for label in new.keys() & old.keys() if len(new[label]) == len(old[label])
-            for o, n in zip(old[label], new[label]) if o != n]
+    # compare each label's targets as a multiset: reordering paragraphs that share a label is not a retarget
+    return [f"{label!r}: {sorted(old[label])} -> {sorted(new[label])}" for label in new.keys() & old.keys()
+            if len(new[label]) == len(old[label]) and sorted(new[label]) != sorted(old[label])]
 
 
 def patch_in_place(a, page: str, title: str, sources: list[str], comments: list[str], left: list[str]) -> int:
