@@ -165,9 +165,12 @@ def mounted() -> bool:
 
 def ensure_dirs() -> None:
     sudo(["mkdir", "-p", str(ROOT), str(MNT), str(RUN)])
-    sudo(["chown", "root:wheel", str(ROOT), str(VAR), str(MNT)])
+    sudo(["chown", "root:wheel", str(ROOT), str(VAR)])
     sudo(["chmod", "755", str(ROOT), str(VAR)])
-    sudo(["chmod", "700", str(MNT)])
+    if not mounted():
+        # Only the bare mount point: once mounted, MNT is the volume root, owned by _signalcli.
+        sudo(["chown", "root:wheel", str(MNT)])
+        sudo(["chmod", "700", str(MNT)])
     sudo(["chown", f"{SVC}:{SVC}", str(RUN)])
     sudo(["chmod", "750", str(RUN)])
 
@@ -187,15 +190,16 @@ def create_image(pw: str) -> None:
 def attach(pw: str) -> None:
     if mounted():
         ok(f"vault already mounted at {MNT}")
-        return
-    sudo(["hdiutil", "attach", "-stdinpass", "-nobrowse", "-owners", "on", "-mountpoint", str(MNT), str(IMAGE)], input=pw)
-    # Spotlight would otherwise index decrypted message files.
-    sudo(["mdutil", "-i", "off", str(MNT)], check=False)
+    else:
+        sudo(["hdiutil", "attach", "-stdinpass", "-nobrowse", "-owners", "on", "-mountpoint", str(MNT), str(IMAGE)], input=pw)
+        # Spotlight would otherwise index decrypted message files.
+        sudo(["mdutil", "-i", "off", str(MNT)], check=False)
+    # Idempotent: a re-run of setup must leave the volume root with _signalcli.
     sudo(["chown", f"{SVC}:{SVC}", str(MNT)])
     sudo(["chmod", "700", str(MNT)])
     for d in (DATA, SVC_HOME):
         sudo(["install", "-d", "-o", SVC, "-g", SVC, "-m", "700", str(d)])
-    ok(f"vault mounted at {MNT}")
+    ok(f"vault mounted at {MNT}, owned by {SVC}")
 
 
 def detach() -> None:
@@ -238,10 +242,13 @@ def write_plist(account: str) -> None:
         "ThrottleInterval": 10,
         "ProcessType": "Background",
     }
-    tmp = Path(os.environ.get("TMPDIR", "/tmp")) / f"{LABEL}.plist"
-    tmp.write_bytes(plistlib.dumps(plist))
-    sudo(["install", "-o", "root", "-g", "wheel", "-m", "644", str(tmp), str(PLIST)])
-    tmp.unlink()
+    import tempfile
+
+    fd, name = tempfile.mkstemp(suffix=".plist")
+    with os.fdopen(fd, "wb") as f:
+        f.write(plistlib.dumps(plist))
+    sudo(["install", "-o", "root", "-g", "wheel", "-m", "644", name, str(PLIST)])
+    os.unlink(name)
     ok(f"wrote launchd job {PLIST} (not in LaunchDaemons: it starts only on unlock)")
 
 

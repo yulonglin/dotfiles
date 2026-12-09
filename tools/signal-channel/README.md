@@ -1,6 +1,6 @@
 # Signal channel for Claude Code
 
-Text Claude from the phone in Signal's **Note to Self**, let **paired contacts** reach the same session, and give Claude tools to read Signal history and send messages, with every send to a third party behind a permission prompt. It is a port of the official iMessage channel plugin onto a `signal-cli` daemon, linked as a device on the owner's main Signal account.
+Text Claude from the phone in Signal's **Note to Self**, let **paired contacts** reach the same session, and give Claude tools to read Signal history and send messages; a send to anyone but Note to Self or the contact who wrote goes through `send_message`, which should always ask. It is a port of the official iMessage channel plugin onto a `signal-cli` daemon, linked as a device on the owner's main Signal account.
 
 ```mermaid
 flowchart LR
@@ -24,13 +24,20 @@ flowchart LR
 
 ## Where the keys are
 
-Signal's identity and session keys never leave the encrypted vault, and no process running as the owner can read them.
+Signal's identity and session keys stay in the encrypted vault, and the owner's account cannot read the vault's files.
 
 - **The daemon runs as a separate hidden user** `_signalcli`. The owner's account, and every Claude session, reach it only through a Unix socket that the `_signalcli` group may open.
 - **Its state lives in an AES-256 APFS sparse bundle** at `/Library/Application Support/signal-channel/vault.sparsebundle`, mounted at `/private/var/signal-channel/vault` with Spotlight off.
 - **The passphrase lives only in Bitwarden Secrets Manager** as `SIGNAL_VAULT_PASSPHRASE`. After every reboot the owner runs `signal-channel unlock`; until then Signal is offline for Claude, and the vault is ciphertext on disk.
 - **The launchd job is not in `/Library/LaunchDaemons`**, so it never starts at boot against a locked vault; `unlock` bootstraps it.
-- **The Signal Desktop key is unwrapped in memory.** Desktop's database key is wrapped with Electron safeStorage; the server unwraps it with the "Signal Safe Storage" Keychain item on first use (macOS asks once) and passes it to `sqlcipher` on stdin, never in argv or on disk.
+- **The Signal Desktop key is unwrapped in memory.** Desktop's database key is wrapped with Electron safeStorage; the server unwraps it with the "Signal Safe Storage" Keychain item on first use and passes it to `sqlcipher` on stdin, never in argv or on disk. When macOS asks, click **Allow**, not Always Allow: Always Allow adds `/usr/bin/security` to the item's access list, after which any process running as the owner can read the key without a prompt.
+
+**What this does not protect against.** It keeps the keys off readable disk: away from backups, disk copies, and agents or scripts that read files. It does not stop code that already runs as the owner:
+
+- **The socket is the full signal-cli API.** Any process running as the owner (a Bash command in any Claude session, say) can connect to it, send to anyone, and read every incoming envelope, including the sync copies of the owner's outgoing DMs. The gates in this README apply to the MCP server's tools, not to the socket.
+- **signal-cli runs from the Homebrew prefix**, which the owner can write. Code that replaces `signal-cli` or its Java runtime would run as `_signalcli` at the next unlock and could read the vault.
+
+Closing both would need a root-owned copy of signal-cli and a method-filtering proxy in front of the socket; neither is built.
 
 Two things are plaintext by design, both in the owner's `~/.claude/channels/signal/` (mode 700):
 
@@ -52,7 +59,7 @@ Two things are plaintext by design, both in the owner's `~/.claude/channels/sign
 
 Permission prompts are relayed to Note to Self, and only a Note to Self reply of `yes abcde` or `no abcde` answers them, so a paired contact cannot approve anything.
 
-**History follows the last sender.** After a paired contact's message, every history tool, Desktop included, reads only that contact's chat, and `list_contacts` is closed. Reads open again when the owner writes in Note to Self, or after 30 minutes (`src/history.ts`).
+**Reads and writes follow the last sender.** After a paired contact's message, every history tool, Desktop included, reads only that contact's chat, `list_contacts` is closed, and `reply` and `react` reach only that contact. Everything opens again when the owner writes in Note to Self, or after 30 minutes (`src/history.ts`). `reply` attaches files only in Note to Self; a file for a contact goes through `send_message`, so the owner sees and approves it. A contact's display name reaches Claude as `contact:<name>`, cleaned of control characters, so a contact cannot pose as the owner.
 
 ## Setup
 

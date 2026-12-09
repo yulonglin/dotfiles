@@ -101,7 +101,7 @@ function trackSent(ts: unknown): void {
 
 function contactLabel(uuid: string): string {
   const c = readAccess(ACCESS_FILE).allowFrom.find(x => x.uuid === uuid)
-  return c?.name || c?.number || uuid
+  return cleanName(c?.name || c?.number || uuid)
 }
 
 function chatLabel(chatId: string): string {
@@ -111,6 +111,27 @@ function chatLabel(chatId: string): string {
 /** Chats Claude may reply in without the open send tool: Note to Self and paired contacts. */
 function isReplyable(chatId: string): boolean {
   return chatId === 'self' || isAllowed(readAccess(ACCESS_FILE), chatId)
+}
+
+/**
+ * reply/react targets. While a paired contact's message is the latest input,
+ * only that contact's chat may be written to, so an injected instruction
+ * cannot reach another contact or the owner's Note to Self.
+ */
+function assertWritable(chatId: string): void {
+  if (!isReplyable(chatId)) {
+    throw new Error(`chat ${chatId} is neither Note to Self nor a paired contact; use send_message, which asks the owner`)
+  }
+  const c = history.confinedTo()
+  if (c != null && chatId !== c) {
+    throw new Error(`while paired contact ${c} has the floor, replies go only to that chat; use send_message, which asks the owner`)
+  }
+}
+
+/** A contact-controlled display name, made safe for a tag attribute or a history row. */
+function cleanName(s: string | null | undefined): string {
+  const t = (s ?? '').replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ').replace(/["<>]/g, '').trim().slice(0, 64)
+  return t || 'unknown'
 }
 
 function assertSendable(f: string): void {
@@ -178,7 +199,7 @@ const mcp = new Server(
     instructions: [
       'The sender reads Signal, not this session. Anything they should see must go through the reply tool; transcript output never reaches their phone.',
       '',
-      'Messages arrive as <channel source="signal" chat_id="..." message_ts="..." user="..." kind="...">. kind="note_to_self" is the owner writing to themself; kind="direct" is a paired contact. Reply with the reply tool and pass chat_id back. If the tag has image_path attributes, Read each file; attachment_ids lists other attachments, fetched with get_attachment.',
+      'Messages arrive as <channel source="signal" chat_id="..." message_ts="..." user="..." kind="...">. kind="note_to_self" is the owner writing to themself; kind="direct" is a paired contact (user="contact:..."). Reply with the reply tool and pass chat_id back; reply attaches files only in Note to Self. While the latest input came from a contact, reply and react reach only that contact. If the tag has image_path attributes, Read each file; attachment_ids lists other attachments, fetched with get_attachment.',
       '',
       'Messages Claude sends go out from the owner\'s personal Signal account and are signed "— sent by Claude". send_message reaches anyone and always needs the owner\'s approval; do not use it unless the owner asked for that message.',
       '',
@@ -200,6 +221,8 @@ mcp.setNotificationHandler(
     }),
   }),
   async ({ params }) => {
+    // Only the active session receives Note to Self, so only it can collect an answer.
+    if (!isActive()) return
     const { request_id, tool_name, description, input_preview } = params
     const preview = tool_name === 'Bash' || tool_name.startsWith('mcp__signal__') ? `${input_preview.slice(0, 1500)}\n\n` : '\n'
     const text =
@@ -325,8 +348,10 @@ mcp.setRequestHandler(CallToolRequestSchema, async req => {
         const chatId = String(args.chat_id ?? '')
         const body = String(args.text ?? '')
         const files = Array.isArray(args.files) ? args.files.map(String) : []
-        if (!isReplyable(chatId)) {
-          throw new Error(`chat ${chatId} is neither Note to Self nor a paired contact; use send_message, which asks the owner`)
+        assertWritable(chatId)
+        if (files.length && chatId !== 'self') {
+          // reply is meant to run without a prompt; a file to a contact could be any file the owner can read.
+          throw new Error('reply attaches files only in Note to Self; send files to a contact with send_message, which asks the owner')
         }
         const ts = await send(targetFor(chatId), withSignature(body), files)
         history.add(chatId, { ts, who: 'Claude', text: body, attachments: files.length })
@@ -334,7 +359,7 @@ mcp.setRequestHandler(CallToolRequestSchema, async req => {
       }
       case 'react': {
         const chatId = String(args.chat_id ?? '')
-        if (!isReplyable(chatId)) throw new Error(`chat ${chatId} is neither Note to Self nor a paired contact`)
+        assertWritable(chatId)
         const params: Record<string, unknown> = {
           ...targetFor(chatId),
           emoji: String(args.emoji ?? ''),
@@ -449,7 +474,8 @@ async function deliver(m: Inbound): Promise<void> {
   const meta: Record<string, string> = {
     chat_id: m.chatId,
     message_ts: String(m.timestamp),
-    user: m.kind === 'note_to_self' ? 'owner' : (m.senderName || m.senderNumber || m.senderUuid || 'unknown'),
+    // Prefixed so a contact who names themself "owner" cannot pose as the owner.
+    user: m.kind === 'note_to_self' ? 'owner' : `contact:${cleanName(m.senderName || m.senderNumber || m.senderUuid)}`,
     kind: m.kind,
     ts: new Date(m.timestamp || Date.now()).toISOString(),
   }
