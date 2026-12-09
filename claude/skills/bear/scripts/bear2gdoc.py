@@ -136,7 +136,8 @@ def share_filter(text: str, drop_section: str | None, log: dict, owner: str) -> 
         if m:
             j = i + 1
             body = [m.group(2)] if m.group(2) else []
-            while j < len(lines) and lines[j].lstrip().startswith(">"):
+            # a callout straight under another, with no blank line, starts a new callout
+            while j < len(lines) and lines[j].lstrip().startswith(">") and not re.match(r"\s*>\s*\[!\w+\]", lines[j]):
                 body.append(re.sub(r"^\s*>\s?", "", lines[j]))
                 j += 1
             first = next((b for b in body if b.strip()), "")
