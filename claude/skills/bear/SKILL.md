@@ -267,7 +267,9 @@ It runs `bearcli`, so run it outside the sandbox; `gws` needs `www.googleapis.co
 |---|---|
 | `![](fig.png)` attachment | Embedded image, 620 px wide (Drive's HTML import keeps `data:` URI images) |
 | `==text==` / `==🔴text==` | Yellow highlight / that colour's highlight, dot removed |
-| `> [!WARNING] text` callout | A plain paragraph led by **Warning:** (Docs has no callout block); an `**Updated …**` callout is dropped |
+| `**bold**`, `*italic*`, `~underline~`, `~~strike~~` | The same text style (a `~` not hugging its text, as in "~5 MB", stays literal) |
+| `> [!WARNING] text` callout | A shaded box with a left bar and a coloured bold **Warning:** label: Note blue, Tip green, Important purple, Warning amber, Caution red; bullets inside stay in the box. An `**Updated …**` callout is dropped |
+| `> quote` | Indented grey text with a grey left bar |
 | `[[note\|alias]]` | The alias as plain text; a trailing pointer (after a full stop, a `·`, or ending a table cell) or a `Details: [[note]]` sentence is dropped |
 | `` (vault: `file.md`) `` pointer | Dropped, with a `·` before it and a `Details: (vault: …)` sentence |
 | `> **Claude …:**` blockquote reply | Dropped with its continuation lines |
@@ -280,6 +282,8 @@ It runs `bearcli`, so run it outside the sandbox; `gws` needs `www.googleapis.co
 | Author placeholders ("source needed") | The sentence or parenthetical is dropped |
 | Tables | Borders, cell padding, and a shaded bold header row |
 | Paragraphs, bullets, headings | 10 pt after paragraphs, 4 pt after bullets, space around headings (Drive's import keeps only inline margins) |
+
+**Drive's HTML import keeps text styles but drops paragraph shading, borders and `<blockquote>` (probed 9 Dec 2026).** So a callout is sent as tinted, indented text, and after every create, rebuild or patch `box_pass()` finds each paragraph by that tint (a quote by its grey) and sets the box and bar through the Docs API. A box whose paragraph is no longer a callout is cleared on the next run. If that pass fails, the export still succeeds with tinted text and prints a warning.
 
 A figure taller than a page (about 650 pt at full width) overflows in Docs; split it into panels at the source rather than shrinking it.
 

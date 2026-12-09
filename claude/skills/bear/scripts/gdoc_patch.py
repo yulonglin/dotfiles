@@ -48,7 +48,19 @@ def wanted_pstyle(b: "Para") -> dict:
     indents only off lists."""
     want = {"namedStyleType": b.pstyle.get("namedStyleType", "NORMAL_TEXT")}
     want.update({f: b.pstyle[f] for f in PS_FIELDS if f in b.pstyle and not (b.bullet and f in INDENT_FIELDS)})
+    if not b.bullet:  # an import omits a zero indent, but a live paragraph may still carry an old one
+        want.update({f: ZERO_PT for f in INDENT_FIELDS if not want.get(f, {}).get("magnitude")})
     return want
+
+
+ZERO_PT = {"magnitude": 0, "unit": "PT"}
+
+
+def same_pstyle(f: str, have, want) -> bool:
+    """A zero indent reads back as absent, {"unit": "PT"} or magnitude 0; all mean the same."""
+    if f in INDENT_FIELDS:
+        return ((have or {}).get("magnitude") or 0) == ((want or {}).get("magnitude") or 0)
+    return have == want
 
 
 def u16(ch: str) -> int:
@@ -477,8 +489,20 @@ def fix_requests(live: dict, scratch: dict, links: Links, img_live: dict, img_ne
     links.learn_live(li)
     tail: list[tuple[int, dict]] = []  # (index, request), text styles
     ptail: list[tuple[int, dict]] = []  # paragraph styles, applied first: namedStyleType resets text styles
+    # paragraph style: send only the fields that differ, since sending namedStyleType resets every text
+    # style in the paragraph, and a run whose style was already right would otherwise lose it (seen
+    # 9 Dec 2026: an indent fix wiped a highlight). Where namedStyleType does change, restyle every run.
+    restyle: set[int] = set()
+    for n, (a, b) in enumerate(zip(lp, np_)):
+        want = wanted_pstyle(b)
+        diff = {f: v for f, v in want.items() if not same_pstyle(f, a.pstyle.get(f), v)}
+        if diff:
+            ptail.append((a.start, {"updateParagraphStyle": {"range": {"startIndex": a.start, "endIndex": a.end},
+                                                            "paragraphStyle": diff, "fields": ",".join(diff)}}))
+            if "namedStyleType" in diff:
+                restyle.add(n)
     # text styles and links, per char run
-    for a, b in zip(lp, np_):
+    for n, (a, b) in enumerate(zip(lp, np_)):
         k = 0
         while k < len(a.chars):
             if a.chars[k] == OBJ:
@@ -491,7 +515,7 @@ def fix_requests(live: dict, scratch: dict, links: Links, img_live: dict, img_ne
                 while end < len(b.chars) and links.same(a.styles[end].get("link") or {}, b.styles[end].get("link") or {}) == "lost":
                     end += 1
                 WARNINGS.append(f"in-doc link left as plain text: {b.text[k:end]!r} in {b.text[:50]!r}")
-            bad = a.keys[k] != b.keys[k] or verdict is False
+            bad = a.keys[k] != b.keys[k] or verdict is False or n in restyle
             if not bad:
                 k += 1
                 continue
@@ -501,13 +525,6 @@ def fix_requests(live: dict, scratch: dict, links: Links, img_live: dict, img_ne
                 j += 1
             tail.append((a.idx[k], text_style_req(a.idx[k], a.idx[j] + u16(a.chars[j]), b.styles[k], links.live_link(sl))))
             k = j + 1
-    # paragraph style
-    for a, b in zip(lp, np_):
-        want = wanted_pstyle(b)
-        have = {f: a.pstyle.get(f) for f in want}
-        if have != want:
-            ptail.append((a.start, {"updateParagraphStyle": {"range": {"startIndex": a.start, "endIndex": a.end},
-                                                            "paragraphStyle": want, "fields": ",".join(want)}}))
     reqs = [r for _, r in sorted(ptail, key=lambda t: -t[0])] + [r for _, r in sorted(tail, key=lambda t: -t[0])]
     # bullets: rebuild each maximal run of list paragraphs that holds a mismatch
     bullet_reqs: list[tuple[int, list[dict]]] = []
@@ -590,8 +607,8 @@ def verify(live: dict, scratch: dict, links: Links, img_live: dict, img_new: dic
             probs.append(f"para {n} bullet {list_kind(live, a.bullet)} vs {list_kind(scratch, b.bullet)}: {a.text[:50]!r}")
         want = wanted_pstyle(b)
         have = {f: a.pstyle.get(f) for f in want}
-        if have != want:
-            diff = {f: (have[f], want[f]) for f in want if have[f] != want[f]}
+        diff = {f: (have[f], want[f]) for f in want if not same_pstyle(f, have[f], want[f])}
+        if diff:
             probs.append(f"para {n} paragraph style {diff}: {a.text[:40]!r}")
     return probs
 

@@ -20,8 +20,11 @@ What the share copy does to the note (see the bear skill, "Export to Google Docs
     alias text, unlinked, because collaborators cannot open Bear notes
   - drops asides addressed to the owner ("(proposed, Yulong to decide)")
   - drops code spans holding local paths (/Users/..., ~/...)
-  - ==text== becomes a yellow highlight; ==🔴text== (🟡 🟢 🔵 🟣) that colour, dot removed
-  - other callouts become a plain paragraph led by a bold label ("Note:")
+  - ==text== becomes a yellow highlight; ==🔴text== (🟡 🟢 🔵 🟣) that colour, dot removed;
+    **bold**, *italic*, ~underline~ and ~~strike~~ carry over
+  - other callouts become a shaded box per type (Note blue, Tip green, Important purple, Warning
+    amber, Caution red) with a left bar and a coloured bold label ("Note:"); box_pass() adds the box
+  - a plain "> quote" becomes indented grey text with a grey left bar
   - images are embedded from the note's attachments (Drive's HTML import keeps data-URI images)
 
 Usage:
@@ -48,6 +51,12 @@ import markdown
 
 HL = {"🔴": "#ffcdd2", "🟡": "#fff59d", "🟢": "#c8e6c9", "🔵": "#bbdefb", "🟣": "#e1bee7"}
 CALLOUT_LABEL = {"NOTE": "Note", "TIP": "Tip", "IMPORTANT": "Important", "WARNING": "Warning", "CAUTION": "Caution"}
+# (tint, accent) per callout type. Drive's HTML import drops paragraph shading and borders but keeps a
+# text background, so a callout arrives as tinted, indented text; box_pass() then finds each paragraph
+# by its tint and gives it a shaded box with a left bar. Tints must stay distinct from HL.
+CALLOUT_COLOR = {"NOTE": ("#e8f0fe", "#1a73e8"), "TIP": ("#e6f4ea", "#188038"), "IMPORTANT": ("#f3e8fd", "#8430ce"),
+                 "WARNING": ("#fef7e0", "#b06000"), "CAUTION": ("#fce8e6", "#c5221f")}
+QUOTE_FG, QUOTE_BAR = "#5f6368", "#bdc1c6"  # a block quote: grey text, on which box_pass() keys its bar
 MODEL_MARK = re.compile(r"^\*\*(Updated\b|Claude\b|GPT\b|Gemini\b)")
 TAG = r"(?<![\w&/])(?<!\]\()#[A-Za-z][\w/-]*#?"  # not a Markdown link target "](#methods)"
 
@@ -148,11 +157,14 @@ def share_filter(text: str, drop_section: str | None, log: dict, owner: str) -> 
                 indents = sorted({len(x) - len(x.lstrip()) for x in block if re.match(r"\s*(?:\d+[.)]|[-*+])\s", x)})
                 block = [("  " * indents.index(len(x) - len(x.lstrip())) + x.lstrip())
                          if re.match(r"\s*(?:\d+[.)]|[-*+])\s", x) else x for x in block]
+                kind = m.group(1).upper() if m.group(1).upper() in CALLOUT_COLOR else "NOTE"
+                lead = f"**{label}:**"  # to_html colours it; a "#hex" here would be stripped as a tag
                 if block:
-                    block[0] = f"**{label}:** " + block[0]
+                    block[0] = f"{lead} " + block[0]
                 else:
-                    block = [f"**{label}:**"]
-                out.extend(block)
+                    block = [lead]
+                # markers on paragraphs of their own; to_html turns them into a tinted wrapper
+                out.extend(["", f"⟦callout:{kind}⟧", "", *block, "", "⟦/callout⟧", ""])
                 log["callouts_flattened"] += 1
             i = j
             continue
@@ -301,6 +313,10 @@ def to_html(md: str, note_id: str, out: Path) -> str:
     parts = re.split(r"(```.*?```|`[^`\n]*`)", md, flags=re.S)  # odd parts are code
     md = "".join(x if k % 2 else re.sub(r"==(.+?)==", hl, x) for k, x in enumerate(parts))
     md = re.sub(r"(?<!~)~~(.+?)~~(?!~)", r"<s>\1</s>", md)
+    # Bear underline, ~text~: outside code, and only hugging its text, so "~5 MB to ~10" stays as typed
+    parts = re.split(r"(```.*?```|`[^`\n]*`)", md, flags=re.S)
+    md = "".join(x if k % 2 else re.sub(r"(?<![~\w/])~(?=[^\s~])([^~\n]*?[^\s~])~(?![~\w])", r"<u>\1</u>", x)
+                 for k, x in enumerate(parts))
     # Bear nests lists by 2 spaces; python-markdown needs 4
     md = "\n".join(re.sub(r"^( +)", lambda m: " " * (2 * len(m.group(1))), ln) if is_item(ln) or ln.startswith("  ") else ln for ln in md.splitlines())
     # Bear allows a table straight under a text line; python-markdown needs a blank line first
@@ -323,6 +339,17 @@ def to_html(md: str, note_id: str, out: Path) -> str:
 
     md = re.sub(r"!\[[^\]]*\]\(([^)]+)\)(<!--.*?-->)?", img, md)
     body = markdown.markdown(md, extensions=["tables", "sane_lists", "fenced_code"])
+    # callouts: tint and indent each paragraph and list item between the markers (the import turns the
+    # background into a text background); a wrapping <div> would import as an extra empty paragraph
+    def callout(m: re.Match) -> str:
+        tint, accent = CALLOUT_COLOR[m.group(1)]
+        inner = re.sub(r"<p>", f'<p style="background-color:{tint};padding-left:12pt;margin:0 0 10pt 0">', m.group(2))
+        inner = re.sub(r"<li>", f'<li style="background-color:{tint};margin:0 0 4pt 0">', inner)
+        return re.sub(r"<strong>", f'<strong style="color:{accent}">', inner, count=1)
+
+    body = re.sub(r"<p>⟦callout:(\w+)⟧</p>\s*(.*?)\s*<p>⟦/callout⟧</p>", callout, body, flags=re.S)
+    # block quotes: the import keeps only inline styling of a <blockquote>, so indent and grey it here
+    body = body.replace("<blockquote>", f'<blockquote style="margin:0;padding-left:12pt;color:{QUOTE_FG}">')
     # Drive's import keeps only inline margins, so space paragraphs, list items and headings here
     spacing = {"p": "margin:0 0 10pt 0", "li": "margin:0 0 4pt 0", "h1": "margin:18pt 0 8pt 0",
                "h2": "margin:18pt 0 8pt 0", "h3": "margin:14pt 0 6pt 0", "h4": "margin:12pt 0 6pt 0"}
@@ -379,6 +406,7 @@ def main() -> int:
         res = upload(a.out, None, title)
         if res.returncode == 0:
             new_id = json.loads(res.stdout[res.stdout.find("{"):])["id"]
+            box_pass(new_id)
             write_manifest(new_id, sources)
             (a.out / f"uploaded-{new_id}.html").write_text(page)  # what the doc now holds, for link_retargets
         return 2 if res.returncode else (1 if left else 0)
@@ -390,6 +418,7 @@ def main() -> int:
                 print("  " + c, file=sys.stderr)
         res = upload(a.out, a.doc_id, title)
         if res.returncode == 0:
+            box_pass(a.doc_id)
             write_manifest(a.doc_id, sources)
             (a.out / f"uploaded-{a.doc_id}.html").write_text(page)
         return 2 if res.returncode else (1 if left else 0)
@@ -451,6 +480,50 @@ def read_manifest(doc_id: str) -> list[str] | None:
 def write_manifest(doc_id: str, sources: list[str]) -> None:
     props = {"b2g_img_n": str(len(sources)), **{f"b2g_img_{i}": h for i, h in enumerate(sources)}}
     gws_json("drive", "files", "update", "--params", json.dumps({"fileId": doc_id, "fields": "id"}), body={"appProperties": props})
+
+
+def box_pass(doc_id: str) -> None:
+    """Give callouts a shaded box and quotes a left bar, which Drive's HTML import cannot carry.
+    Each paragraph is recognised by the tint or grey that the import did keep, so the pass is
+    idempotent: it runs after every create, rebuild and patch, and clears a box whose paragraph is
+    no longer a callout or quote (patch inserts inherit their neighbour's paragraph style).
+    A failure only warns: the doc is still correct, just flatter."""
+    def rgb(h: str) -> dict:
+        return {"color": {"rgbColor": {k: int(h[i:i + 2], 16) / 255 for k, i in (("red", 1), ("green", 3), ("blue", 5))}}}
+
+    def hexof(c: dict | None) -> str:
+        v = ((c or {}).get("color") or {}).get("rgbColor")
+        return "#%02x%02x%02x" % tuple(round(v.get(k, 0) * 255) for k in ("red", "green", "blue")) if v is not None else ""
+
+    def bar(color: str, width: float) -> dict:
+        return {"color": rgb(color), "width": {"magnitude": width, "unit": "PT"}, "padding": {"magnitude": 8, "unit": "PT"}, "dashStyle": "SOLID"}
+
+    tints = {t: (t, a) for t, a in CALLOUT_COLOR.values()}
+    try:
+        doc = gws_json("docs", "documents", "get", "--params", json.dumps({"documentId": doc_id}))
+        reqs = []
+        for e in doc["body"]["content"]:
+            p = e.get("paragraph")
+            if not p:
+                continue
+            runs = [x["textRun"].get("textStyle", {}) for x in p["elements"] if "textRun" in x and x["textRun"]["content"].strip()]
+            tint = next((hexof(r.get("backgroundColor")) for r in runs if hexof(r.get("backgroundColor")) in tints), None)
+            if tint:
+                want = {"shading": {"backgroundColor": rgb(tint)}, "borderLeft": bar(tints[tint][1], 3)}
+            elif any(hexof(r.get("foregroundColor")) == QUOTE_FG for r in runs):
+                want = {"borderLeft": bar(QUOTE_BAR, 2.25)}
+            else:
+                want = {}
+            ps = p["paragraphStyle"]
+            has = {k: ps[k] for k in ("shading", "borderLeft")
+                   if hexof(ps.get(k, {}).get("backgroundColor" if k == "shading" else "color")) or (ps.get(k, {}).get("width") or {}).get("magnitude")}
+            if want or has:
+                reqs.append({"updateParagraphStyle": {"range": {"startIndex": e["startIndex"], "endIndex": e["endIndex"]},
+                                                      "paragraphStyle": want, "fields": "shading,borderLeft"}})
+        if reqs:
+            gws_json("docs", "documents", "batchUpdate", "--params", json.dumps({"documentId": doc_id}), body={"requests": reqs})
+    except (subprocess.CalledProcessError, KeyError, ValueError) as ex:
+        print(f"warning: callout/quote boxes not applied ({ex}); the doc keeps tinted text instead", file=sys.stderr)
 
 
 def trash(doc_id: str) -> None:
@@ -517,6 +590,7 @@ def patch_in_place(a, page: str, title: str, sources: list[str], comments: list[
         gp.WARNINGS.clear()
         rep = gp.patch(a.doc_id, scratch, hrefs, targets, manifest, sources)
         print(json.dumps({"patched": rep, "open_comments_kept": len(comments)}, indent=1, ensure_ascii=False))
+        box_pass(a.doc_id)
         if rep["problems"]:
             return 1
         write_manifest(a.doc_id, sources)
