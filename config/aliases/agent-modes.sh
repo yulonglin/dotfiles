@@ -20,12 +20,19 @@ _claude_mode_view() {
         print -u2 "claude-mode: $dir does not exist"
         return 1
     fi
-    # `exec` replaces the subshell with claude, so the pane's foreground
-    # process is claude itself rather than a forked zsh. Rex (and anything
-    # else that reads the foreground process) then shows it as Claude Code,
-    # not as a plain shell. Without it zsh keeps the subshell alive as the
-    # process-group leader.
-    (cd "$dir" && exec claude agents --cwd "$dir" "$@")
+    # No ( ... ) subshell: a forked zsh became the pane's foreground process,
+    # so Rex showed the tab as a plain shell instead of Claude Code. Running in
+    # the current shell lets the claude() wrapper (config/aliases/claude.sh)
+    # launch the binary directly as the foreground job. `exec claude` in the
+    # subshell was tried first (#455) and dropped: exec skips that wrapper and
+    # with it the ANTHROPIC_API_KEY strip. cd back afterwards, since the
+    # subshell no longer contains it.
+    local prev=$PWD rc
+    builtin cd "$dir" || return
+    claude agents --cwd "$dir" "$@"
+    rc=$?
+    builtin cd "$prev"
+    return $rc
 }
 
 # claude-tools is taken (custom_bins/claude-tools), hence claude-tooling.
