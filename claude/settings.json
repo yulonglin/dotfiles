@@ -959,6 +959,7 @@
       "gemini",
       "tmux:*",
       "tmux-cli",
+      "rex:*",
       "trash",
       "pueue:*",
       "systemctl:*",
