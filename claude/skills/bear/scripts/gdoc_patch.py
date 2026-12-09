@@ -1,0 +1,615 @@
+"""Patch a Google Doc in place so it matches a freshly imported copy, keeping comment anchors.
+
+bear2gdoc imports the new HTML as a scratch doc (Drive does the HTML conversion), then this module
+changes only the spans of the live doc that differ from the scratch doc. A full re-upload would
+replace the whole body and detach every comment; a patch leaves untouched text, and the comments
+anchored to it, where they are.
+
+How a patch is built:
+  1. Both docs are flattened into containers (the body, and each table cell) of characters, each
+     character keyed by its text style (link targets compared separately). Images are one character
+     keyed by a content hash; a table is one item keyed by its shape and contents.
+  2. Per container, paragraphs are aligned with difflib; each changed run of paragraphs becomes one
+     region, trimmed to its common prefix and suffix, so only the changed middle is deleted and
+     re-inserted (with explicit text styles and links). Regions are applied from the end backwards.
+  3. A second pass, on the re-fetched doc (now aligned one to one), fixes paragraph styles, bullets
+     and nesting, stray text styles and link targets.
+  4. verify() compares the result with the scratch doc; any remaining difference is reported.
+
+Anything it cannot patch (a table added, removed or reshaped; an insertion between two tables)
+raises NeedRebuild, and the caller decides whether a full rebuild is allowed.
+
+Stdlib only; talks to the Docs API through `gws`.
+"""
+
+from __future__ import annotations
+
+import difflib
+import hashlib
+import json
+import os
+import sys
+import re
+import subprocess
+import time
+import urllib.error
+import urllib.request
+from dataclasses import dataclass, field
+
+OBJ, RULE, OTHER = "￼", "￻", "￺"
+TS_FIELDS = ["bold", "italic", "underline", "strikethrough", "smallCaps", "baselineOffset",
+             "fontSize", "weightedFontFamily", "foregroundColor", "backgroundColor"]
+PS_FIELDS = ["alignment", "spaceAbove", "spaceBelow", "indentStart", "indentFirstLine", "lineSpacing"]
+
+
+def u16(ch: str) -> int:
+    """Length of one character in the Docs API's UTF-16 index units."""
+    return 2 if ord(ch) > 0xFFFF else 1
+
+
+class NeedRebuild(Exception):
+    """The difference cannot be patched in place."""
+
+
+def gws(*args: str, body: dict | None = None) -> dict:
+    cmd = ["gws", *args] + (["--json", json.dumps(body)] if body is not None else [])
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    if r.returncode:
+        raise RuntimeError(f"gws {' '.join(args[:3])} failed: {r.stderr[-600:] or r.stdout[-600:]}")
+    out = r.stdout[r.stdout.find("{"):] if "{" in r.stdout else "{}"
+    return json.loads(out)
+
+
+def get_doc(doc_id: str) -> dict:
+    return gws("docs", "documents", "get", "--params", json.dumps({"documentId": doc_id}))
+
+
+WARNINGS: list[str] = []
+
+
+def batch(doc_id: str, requests: list[dict], revision: str | None = None) -> None:
+    """One atomic batchUpdate. The API cannot list bookmarks, so a link to a bookmark that no longer
+    exists (its paragraph was deleted) is found only when the batch is refused: that link is dropped,
+    a warning recorded, and the batch retried."""
+    if not requests:
+        return
+    for _ in range(100):
+        body: dict = {"requests": requests}
+        if revision:
+            body["writeControl"] = {"requiredRevisionId": revision}
+        try:
+            gws("docs", "documents", "batchUpdate", "--params", json.dumps({"documentId": doc_id}), body=body)
+            return
+        except RuntimeError as e:
+            m = re.search(r"requests\[(\d+)\]\.updateTextStyle: Cannot link to an invalid bookmark", str(e))
+            if not m:
+                raise
+            req = requests[int(m.group(1))]["updateTextStyle"]
+            req["textStyle"].pop("link", None)
+            WARNINGS.append(f"link at index {req['range']['startIndex']} left unlinked: its bookmark target is gone")
+    raise RuntimeError("too many invalid bookmark links")
+
+
+# ---------------------------------------------------------------- flattening
+
+@dataclass
+class Para:
+    start: int
+    end: int
+    chars: list[str] = field(default_factory=list)
+    keys: list[str] = field(default_factory=list)
+    idx: list[int] = field(default_factory=list)      # doc index of each char
+    styles: list[dict] = field(default_factory=list)  # raw textStyle of each char
+    objs: list[str | None] = field(default_factory=list)  # inline object id per char
+    pstyle: dict = field(default_factory=dict)
+    bullet: dict | None = None
+    heading_id: str | None = None
+
+    @property
+    def text(self) -> str:
+        return "".join(self.chars)
+
+    def key(self) -> tuple:
+        return (self.text, tuple(self.keys))
+
+
+@dataclass
+class Table:
+    start: int
+    shape: tuple
+    cells: list[list[list[Para]]]
+
+    def key(self) -> tuple:
+        return ("table", self.shape, tuple(p.key() for row in self.cells for c in row for p in c))
+
+
+def style_key(ts: dict) -> str:
+    d = {k: ts[k] for k in TS_FIELDS if ts.get(k) not in (None, False, {}, "")}
+    # Docs' own defaults, which the API stores as absent when written explicitly
+    if d.get("baselineOffset") == "NONE":
+        del d["baselineOffset"]
+    wff = d.get("weightedFontFamily") or {}
+    if wff.get("fontFamily") == "Arial" and wff.get("weight", 400) == 400:
+        del d["weightedFontFamily"]
+    link = ts.get("link") or {}
+    if "url" in link:
+        d["link"] = link["url"]
+    return json.dumps(d, sort_keys=True)
+
+
+def flatten(content: list[dict], img_key: dict[str, str]) -> list:
+    items: list = []
+    for e in content:
+        if "paragraph" in e:
+            pg = e["paragraph"]
+            p = Para(e["startIndex"], e["endIndex"], pstyle=pg.get("paragraphStyle", {}),
+                     bullet=pg.get("bullet"), heading_id=pg.get("paragraphStyle", {}).get("headingId"))
+            for x in pg["elements"]:
+                ts = x.get("textRun", {}).get("textStyle", {})
+                if "textRun" in x:
+                    off = 0  # indices are UTF-16 code units: an emoji takes two
+                    for ch in x["textRun"]["content"]:
+                        p.chars.append(ch); p.keys.append(style_key(ts)); p.idx.append(x["startIndex"] + off)
+                        p.styles.append(ts); p.objs.append(None)
+                        off += u16(ch)
+                elif "inlineObjectElement" in x:
+                    oid = x["inlineObjectElement"]["inlineObjectId"]
+                    p.chars.append(OBJ); p.keys.append("img:" + img_key.get(oid, oid)); p.idx.append(x["startIndex"])
+                    p.styles.append({}); p.objs.append(oid)
+                else:
+                    kind = next((k for k in x if k not in ("startIndex", "endIndex")), "other")
+                    for k in range(x["endIndex"] - x["startIndex"]):
+                        p.chars.append(RULE if kind == "horizontalRule" else OTHER); p.keys.append(kind)
+                        p.idx.append(x["startIndex"] + k); p.styles.append({}); p.objs.append(None)
+            items.append(p)
+        elif "table" in e:
+            t = e["table"]
+            cells = [[flatten(c["content"], img_key) for c in r["tableCells"]] for r in t["tableRows"]]
+            if any(not isinstance(x, Para) for row in cells for c in row for x in c):
+                raise NeedRebuild("nested table")
+            items.append(Table(e["startIndex"], (t["rows"], t["columns"]), cells))
+        # sectionBreak / tableOfContents: not editable content
+    return items
+
+
+def image_keys(doc: dict, manifest: list[str] | None) -> dict[str, str]:
+    """Identity per inline object: the manifest's source hash by position when it fits, else a hash
+    of the bytes Google serves (identical for identical uploads)."""
+    order = []
+
+    def walk(content):
+        for e in content:
+            for x in e.get("paragraph", {}).get("elements", []):
+                if "inlineObjectElement" in x:
+                    order.append(x["inlineObjectElement"]["inlineObjectId"])
+            for r in e.get("table", {}).get("tableRows", []):
+                for c in r["tableCells"]:
+                    walk(c["content"])
+
+    walk(doc["body"]["content"])
+    if manifest is not None and len(manifest) == len(order):
+        return dict(zip(order, manifest))
+    keys = {}
+    for oid in order:
+        uri = doc["inlineObjects"][oid]["inlineObjectProperties"]["embeddedObject"]["imageProperties"]["contentUri"]
+        keys[oid] = "b" + hashlib.sha1(fetch(uri)).hexdigest()[:15]
+    return keys
+
+
+def fetch(uri: str, tries: int = 5) -> bytes:
+    for k in range(tries):
+        try:
+            return urllib.request.urlopen(uri, timeout=60).read()
+        except (OSError, urllib.error.URLError):  # HTTPError is a URLError; 5xx from the image host is transient
+            if k == tries - 1:
+                raise
+            time.sleep(2 * (k + 1))
+    raise AssertionError
+
+
+# ---------------------------------------------------------------- links
+
+class Links:
+    """Resolve in-doc link targets. Scratch links map to the HTML hrefs by order; a live bookmark
+    is known only where it was seen on an unchanged run beside a scratch link."""
+
+    def __init__(self, scratch_items: list, hrefs: list[str], targets: dict[str, str]):
+        self.targets = targets            # href -> heading text (headings only)
+        self.scratch: dict[str, str] = {}  # scratch bookmark/heading id -> href
+        runs = []
+        prev = None
+        for p in iter_paras(scratch_items):
+            for ts in p.styles:
+                link = ts.get("link") or {}
+                tid = link.get("bookmarkId") or link.get("headingId") or (link.get("bookmark") or {}).get("id") or (link.get("heading") or {}).get("id")
+                if tid and tid != prev:
+                    runs.append(tid)
+                prev = tid
+        self.ok = len(runs) == len(hrefs)
+        if self.ok:
+            for tid, h in zip(runs, hrefs):
+                self.scratch.setdefault(tid, h)
+        self.live_bm: dict[str, str] = {}   # href -> live bookmark id
+        self.live_heading: dict[str, str] = {}  # heading text -> live headingId
+
+    def learn_live(self, live_items: list) -> None:
+        for p in iter_paras(live_items):
+            if p.heading_id:
+                self.live_heading.setdefault(p.text.strip().lower(), p.heading_id)
+
+    def pair(self, live_style: dict, scratch_style: dict) -> None:
+        ll, sl = live_style.get("link") or {}, scratch_style.get("link") or {}
+        href = self.href(sl)
+        if href and ll.get("bookmarkId"):
+            self.live_bm.setdefault(href, ll["bookmarkId"])
+
+    @staticmethod
+    def tid(link: dict) -> str | None:
+        return link.get("bookmarkId") or link.get("headingId") or (link.get("bookmark") or {}).get("id") or (link.get("heading") or {}).get("id")
+
+    def href(self, link: dict) -> str | None:
+        t = self.tid(link)
+        return self.scratch.get(t) if t else None
+
+    def live_link(self, scratch_link: dict) -> dict | None:
+        """The link to write in the live doc for a scratch link, or None to leave the text unlinked."""
+        if not scratch_link:
+            return None
+        if "url" in scratch_link:
+            return {"url": scratch_link["url"]}
+        text = self.targets.get(self.href(scratch_link) or "")
+        if text and text.lower() in self.live_heading:
+            return {"headingId": self.live_heading[text.lower()]}
+        # Drive's HTML import makes bookmarks the API will not link to (measured 2026-12-09:
+        # "Cannot link to an invalid bookmark ID" even on a fresh import's own bookmark ids)
+        return None
+
+    def same(self, live_link: dict, scratch_link: dict) -> bool | str | None:
+        """True/False when the targets can be compared, None when the live target is unknown,
+        "lost" when the new version has an in-doc link the live text lacks (it cannot be written)."""
+        if scratch_link and not live_link and "url" not in scratch_link:
+            return "lost"
+        if bool(live_link) != bool(scratch_link):
+            return False
+        if not live_link:
+            return True
+        if "url" in live_link or "url" in scratch_link:
+            return live_link.get("url") == scratch_link.get("url")
+        href = self.href(scratch_link)
+        if not href:
+            return None
+        if live_link.get("headingId"):
+            text = self.targets.get(href)
+            return None if text is None else self.live_heading.get(text.lower()) == live_link["headingId"]
+        if live_link.get("bookmarkId"):
+            known = self.live_bm.get(href)
+            return None if known is None else known == live_link["bookmarkId"]
+        return None
+
+
+def iter_paras(items: list):
+    for it in items:
+        if isinstance(it, Para):
+            yield it
+        else:
+            for row in it.cells:
+                for c in row:
+                    yield from c
+
+
+# ---------------------------------------------------------------- pass 1: text
+
+def text_style_req(start: int, end: int, ts: dict, link: dict | None) -> dict:
+    style = {k: ts[k] for k in TS_FIELDS if k in ts}
+    fields = list(TS_FIELDS) + ["link"]
+    if link:
+        style["link"] = link
+    return {"updateTextStyle": {"range": {"startIndex": start, "endIndex": end},
+                                "textStyle": style, "fields": ",".join(fields)}}
+
+
+def container_regions(live: list[Para], new: list[Para], at_end: bool) -> list[tuple]:
+    """(live paras, new paras) runs that differ, each widened by one equal neighbour when it is a
+    pure insertion or deletion, so the patch lands inside an existing paragraph."""
+    sm = difflib.SequenceMatcher(a=[p.key() for p in live], b=[p.key() for p in new], autojunk=False)
+    out = []
+    for tag, i1, i2, j1, j2 in sm.get_opcodes():
+        if tag == "equal":
+            continue
+        if i1 == i2 or j1 == j2:
+            if i1 > 0 and j1 > 0:
+                i1, j1 = i1 - 1, j1 - 1
+            elif i2 < len(live) and j2 < len(new):
+                i2, j2 = i2 + 1, j2 + 1
+            else:
+                raise NeedRebuild("insertion with no neighbouring paragraph")
+        out.append((live[i1:i2], new[j1:j2], at_end and i2 == len(live)))
+    # widening can make neighbours overlap; merge them
+    merged: list[tuple] = []
+    for lv, nw, end in out:
+        if merged and lv and merged[-1][0] and lv[0].start < merged[-1][0][-1].end:
+            plv, pnw, _ = merged[-1]
+            lv2 = plv + [p for p in lv if p.start >= plv[-1].end]
+            nw2 = pnw + [p for p in nw if all(p is not q for q in pnw)]
+            merged[-1] = (lv2, nw2, end)
+        else:
+            merged.append((lv, nw, end))
+    return merged
+
+
+def tokens(chars: list[tuple]) -> list[tuple[int, int, tuple]]:
+    """Word-level tokens over a char list: (start, end, identity). A figure is its own token,
+    identified by its hash, so a changed figure differs while an unchanged one matches."""
+    out, k = [], 0
+    while k < len(chars):
+        j = k + 1
+        if chars[k][0].isalnum() or chars[k][0] == "_":
+            while j < len(chars) and (chars[j][0].isalnum() or chars[j][0] == "_"):
+                j += 1
+        ident = tuple(c[0] if c[0] != OBJ else c[1] for c in chars[k:j])
+        out.append((k, j, ident))
+        k = j
+    return out
+
+
+def edit_requests(at: int, ldel: list[tuple], nins: list[tuple], links: Links, scratch: dict) -> list[dict]:
+    """Delete ldel, then insert nins at `at` with explicit styles and links."""
+    reqs: list[dict] = []
+    if ldel:
+        reqs.append({"deleteContentRange": {"range": {"startIndex": ldel[0][2], "endIndex": ldel[-1][2] + u16(ldel[-1][0])}}})
+    pieces: list[tuple[str, object]] = []
+    for ch, _k, _i, _ts, oid in nins:
+        if ch == OBJ:
+            pieces.append(("img", oid))
+        elif ch in (RULE, OTHER):
+            raise NeedRebuild("cannot insert a horizontal rule or special element")
+        elif pieces and pieces[-1][0] == "text":
+            pieces[-1] = ("text", pieces[-1][1] + ch)
+        else:
+            pieces.append(("text", ch))
+    for kind, val in reversed(pieces):  # back to front at the same index
+        if kind == "text":
+            reqs.append({"insertText": {"location": {"index": at}, "text": val}})
+        else:
+            emb = scratch["inlineObjects"][val]["inlineObjectProperties"]["embeddedObject"]
+            reqs.append({"insertInlineImage": {"location": {"index": at},
+                                               "uri": emb["imageProperties"]["contentUri"],
+                                               "objectSize": emb["size"]}})
+    pos, k = at, 0
+    while k < len(nins):  # one style request per run of inserted text
+        j = k
+        while j + 1 < len(nins) and nins[j + 1][1] == nins[k][1] and nins[j + 1][0] != OBJ and nins[k][0] != OBJ \
+                and links.tid(nins[j + 1][3].get("link") or {}) == links.tid(nins[k][3].get("link") or {}):
+            j += 1
+        width = sum(u16(c[0]) for c in nins[k:j + 1])
+        if nins[k][0] != OBJ:
+            reqs.append(text_style_req(pos, pos + width, nins[k][3], links.live_link(nins[k][3].get("link") or {})))
+        pos += width
+        k = j + 1
+    return reqs
+
+
+def region_requests(lv: list[Para], nw: list[Para], links: Links, scratch: dict) -> list[tuple[int, list[dict]]]:
+    """Edits that turn the live paragraphs lv into nw, as (index, requests) per changed run of words.
+    Only changed words are rewritten: text between two edits, and comments on it, stay put. Text is
+    compared without styles; a style-only difference is left to the style pass."""
+    lc = [c for p in lv for c in zip(p.chars, p.keys, p.idx, p.styles, p.objs)]
+    nc = [c for p in nw for c in zip(p.chars, p.keys, p.idx, p.styles, p.objs)]
+    lt, nt = tokens(lc), tokens(nc)
+    # the final newline of the region stays matched, so every edit lands inside a paragraph
+    if not lt or not nt or lt[-1][2] != ("\n",) or nt[-1][2] != ("\n",):
+        raise NeedRebuild("region does not end in a newline")
+    sm = difflib.SequenceMatcher(a=[t[2] for t in lt[:-1]], b=[t[2] for t in nt[:-1]], autojunk=False)
+    out: list[tuple[int, list[dict]]] = []
+    for tag, i1, i2, j1, j2 in sm.get_opcodes():
+        if tag == "equal":
+            for (a1, a2, _), (b1, b2, _) in zip(lt[i1:i2], nt[j1:j2]):
+                for a, b in zip(lc[a1:a2], nc[b1:b2]):
+                    links.pair(a[3], b[3])
+            continue
+        a1, a2 = (lt[i1][0], lt[i2 - 1][1]) if i2 > i1 else (lt[i1][0], lt[i1][0])
+        b1, b2 = (nt[j1][0], nt[j2 - 1][1]) if j2 > j1 else (0, 0)
+        ldel, nins = lc[a1:a2], nc[b1:b2]
+        at = lc[a1][2]
+        if os.environ.get("B2G_DEBUG"):  # B2G_DEBUG=1 traces each edit
+            print(f"edit at {at}: delete {''.join(c[0] for c in ldel)[:100]!r} insert {''.join(c[0] for c in nins)[:100]!r}", file=sys.stderr)
+        out.append((at, edit_requests(at, ldel, nins, links, scratch)))
+    return out
+
+
+def plan_text(live_items: list, new_items: list, links: Links, scratch: dict) -> list[tuple[int, list[dict]]]:
+    plans: list[tuple[int, list[dict]]] = []
+
+    def container(lv: list[Para], nw: list[Para]):
+        for rl, rn, _ in container_regions(lv, nw, True):
+            plans.extend(region_requests(rl, rn, links, scratch))
+        # pair links on fully equal paragraphs too
+        sm = difflib.SequenceMatcher(a=[p.key() for p in lv], b=[p.key() for p in nw], autojunk=False)
+        for tag, i1, i2, j1, j2 in sm.get_opcodes():
+            if tag == "equal":
+                for a, b in zip(lv[i1:i2], nw[j1:j2]):
+                    for x, y in zip(a.styles, b.styles):
+                        links.pair(x, y)
+
+    # body: split at tables, which must line up one to one
+    lt = [i for i, x in enumerate(live_items) if isinstance(x, Table)]
+    nt = [i for i, x in enumerate(new_items) if isinstance(x, Table)]
+    if len(lt) != len(nt):
+        raise NeedRebuild(f"table count changed ({len(lt)} -> {len(nt)})")
+    lb, nb = [-1] + lt + [len(live_items)], [-1] + nt + [len(new_items)]
+    for s in range(len(lb) - 1):
+        container(live_items[lb[s] + 1:lb[s + 1]], new_items[nb[s] + 1:nb[s + 1]])
+        if s < len(lt):
+            a, b = live_items[lt[s]], new_items[nt[s]]
+            if a.shape != b.shape:
+                raise NeedRebuild(f"table {s + 1} changed shape {a.shape} -> {b.shape}")
+            for ra, rb in zip(a.cells, b.cells):
+                for ca, cb in zip(ra, rb):
+                    container(ca, cb)
+    return plans
+
+
+# ---------------------------------------------------------------- pass 2: paragraphs, styles, links
+
+def list_kind(doc: dict, bullet: dict | None) -> tuple | None:
+    if not bullet:
+        return None
+    level = bullet.get("nestingLevel", 0)
+    lvl = doc["lists"][bullet["listId"]]["listProperties"]["nestingLevels"][level]
+    ordered = lvl.get("glyphType") not in (None, "GLYPH_TYPE_UNSPECIFIED", "NONE")
+    return (ordered, level)
+
+
+def fix_requests(live: dict, scratch: dict, links: Links, img_live: dict, img_new: dict) -> list[dict]:
+    li, ni = flatten(live["body"]["content"], img_live), flatten(scratch["body"]["content"], img_new)
+    lp, np_ = list(iter_paras(li)), list(iter_paras(ni))
+    if [p.text for p in lp] != [p.text for p in np_]:
+        raise NeedRebuild("text still differs after the text pass")
+    links.learn_live(li)
+    tail: list[tuple[int, dict]] = []  # (index, request), text styles
+    ptail: list[tuple[int, dict]] = []  # paragraph styles, applied first: namedStyleType resets text styles
+    # text styles and links, per char run
+    for a, b in zip(lp, np_):
+        k = 0
+        while k < len(a.chars):
+            if a.chars[k] == OBJ:
+                k += 1
+                continue
+            sl, ll = b.styles[k].get("link") or {}, a.styles[k].get("link") or {}
+            verdict = links.same(ll, sl)
+            if verdict == "lost" and (k == 0 or links.same(a.styles[k - 1].get("link") or {}, b.styles[k - 1].get("link") or {}) != "lost"):
+                end = k
+                while end < len(b.chars) and links.same(a.styles[end].get("link") or {}, b.styles[end].get("link") or {}) == "lost":
+                    end += 1
+                WARNINGS.append(f"in-doc link left as plain text: {b.text[k:end]!r} in {b.text[:50]!r}")
+            bad = a.keys[k] != b.keys[k] or verdict is False
+            if not bad:
+                k += 1
+                continue
+            j = k
+            while j + 1 < len(a.chars) and a.chars[j + 1] != OBJ and b.keys[j + 1] == b.keys[k] \
+                    and links.tid(b.styles[j + 1].get("link") or {}) == links.tid(sl):
+                j += 1
+            tail.append((a.idx[k], text_style_req(a.idx[k], a.idx[j] + u16(a.chars[j]), b.styles[k], links.live_link(sl))))
+            k = j + 1
+    # paragraph style
+    for a, b in zip(lp, np_):
+        want = {"namedStyleType": b.pstyle.get("namedStyleType", "NORMAL_TEXT")}
+        if not b.bullet:
+            want.update({f: b.pstyle[f] for f in PS_FIELDS if f in b.pstyle})
+        have = {f: a.pstyle.get(f) for f in want}
+        if have != want:
+            ptail.append((a.start, {"updateParagraphStyle": {"range": {"startIndex": a.start, "endIndex": a.end},
+                                                            "paragraphStyle": want, "fields": ",".join(want)}}))
+    reqs = [r for _, r in sorted(ptail, key=lambda t: -t[0])] + [r for _, r in sorted(tail, key=lambda t: -t[0])]
+    # bullets: rebuild each maximal run of list paragraphs that holds a mismatch
+    bullet_reqs: list[tuple[int, list[dict]]] = []
+    i = 0
+    while i < len(lp):
+        if list_kind(live, lp[i].bullet) == list_kind(scratch, np_[i].bullet):
+            i += 1
+            continue
+        j = i
+        while j + 1 < len(lp) and (np_[j + 1].bullet or lp[j + 1].bullet) \
+                and same_container(lp[j], lp[j + 1]):
+            j += 1
+        # a new list's first item cannot be nested, so start the run at the list paragraphs before it
+        while i > 0 and (np_[i - 1].bullet or lp[i - 1].bullet) and same_container(lp[i - 1], lp[i]):
+            i -= 1
+        r: list[dict] = [{"deleteParagraphBullets": {"range": {"startIndex": lp[i].start, "endIndex": lp[j].end}}},
+                         # deleting bullets keeps their indent, which createParagraphBullets would add a level for
+                         {"updateParagraphStyle": {"range": {"startIndex": lp[i].start, "endIndex": lp[j].end},
+                                                   "paragraphStyle": {"indentStart": {"magnitude": 0, "unit": "PT"},
+                                                                      "indentFirstLine": {"magnitude": 0, "unit": "PT"}},
+                                                   "fields": "indentStart,indentFirstLine"}}]
+        # tabs give nesting; createParagraphBullets turns leading tabs into levels and removes them
+        shift = 0
+        runs: list[tuple[int, int, bool]] = []  # (first, last, ordered) runs of scratch-bulleted paras
+        for k in range(i, j + 1):
+            kind = list_kind(scratch, np_[k].bullet)
+            if kind:
+                if kind[1]:
+                    r.append({"insertText": {"location": {"index": lp[k].start + shift}, "text": "\t" * kind[1]}})
+                if runs and runs[-1][1] == k - 1 and runs[-1][2] == kind[0]:
+                    runs[-1] = (runs[-1][0], k, kind[0])
+                else:
+                    runs.append((k, k, kind[0]))
+                shift += kind[1]
+        # positions after the tab inserts
+        off = {}
+        acc = 0
+        for k in range(i, j + 1):
+            off[k] = acc
+            kind = list_kind(scratch, np_[k].bullet)
+            acc += kind[1] if kind else 0
+        for first, last, ordered in reversed(runs):  # back to front: each removes its own tabs
+            r.append({"createParagraphBullets": {
+                "range": {"startIndex": lp[first].start + off[first], "endIndex": lp[last].end + off[last] + (list_kind(scratch, np_[last].bullet) or (0, 0))[1]},
+                "bulletPreset": "NUMBERED_DECIMAL_ALPHA_ROMAN" if ordered else "BULLET_DISC_CIRCLE_SQUARE"}})
+        bullet_reqs.append((lp[i].start, r))
+        i = j + 1
+    return reqs, [x for _, x in sorted(bullet_reqs, key=lambda t: -t[0])]
+
+
+def same_container(a: Para, b: Para) -> bool:
+    return a.end == b.start
+
+
+# ---------------------------------------------------------------- verify and entry point
+
+def verify(live: dict, scratch: dict, links: Links, img_live: dict, img_new: dict, fresh: set[str]) -> list[str]:
+    li, ni = flatten(live["body"]["content"], img_live), flatten(scratch["body"]["content"], img_new)
+    shapes = ([x.shape for x in li if isinstance(x, Table)], [x.shape for x in ni if isinstance(x, Table)])
+    probs = [] if shapes[0] == shapes[1] else [f"table shapes {shapes[0]} vs {shapes[1]}"]
+    lp, np_ = list(iter_paras(li)), list(iter_paras(ni))
+    if len(lp) != len(np_):
+        probs.append(f"paragraph count {len(lp)} vs {len(np_)}")
+    links.learn_live(li)
+    for n, (a, b) in enumerate(zip(lp, np_)):
+        if a.text != b.text:
+            probs.append(f"para {n} text: {a.text[:60]!r} vs {b.text[:60]!r}")
+            continue
+        for k, (ka, kb) in enumerate(zip(a.keys, b.keys)):
+            if a.chars[k] == OBJ:
+                if a.objs[k] not in fresh and ka != kb:
+                    probs.append(f"para {n} image differs")
+            elif ka != kb:
+                probs.append(f"para {n} char {k} style: {ka} vs {kb} in {a.text[:50]!r}")
+                break
+            elif links.same(a.styles[k].get("link") or {}, b.styles[k].get("link") or {}) is False:  # "lost" is a warning
+                probs.append(f"para {n} link target differs at {a.text[max(0, k - 10):k + 20]!r}")
+                break
+        if list_kind(live, a.bullet) != list_kind(scratch, b.bullet):
+            probs.append(f"para {n} bullet {list_kind(live, a.bullet)} vs {list_kind(scratch, b.bullet)}: {a.text[:50]!r}")
+        if a.pstyle.get("namedStyleType") != b.pstyle.get("namedStyleType"):
+            probs.append(f"para {n} style {a.pstyle.get('namedStyleType')} vs {b.pstyle.get('namedStyleType')}")
+    return probs
+
+
+def patch(doc_id: str, scratch_id: str, hrefs: list[str], targets: dict[str, str],
+          manifest: list[str] | None, source_hashes: list[str] | None) -> dict:
+    """Make doc_id match scratch_id. Returns a report; raises NeedRebuild before writing anything
+    when the difference cannot be patched."""
+    live, scratch = get_doc(doc_id), get_doc(scratch_id)
+    use_manifest = manifest is not None and source_hashes is not None
+    img_live = image_keys(live, manifest if use_manifest else None)
+    img_new = image_keys(scratch, source_hashes if use_manifest else None)
+    li, ni = flatten(live["body"]["content"], img_live), flatten(scratch["body"]["content"], img_new)
+    links = Links(ni, hrefs, targets)
+    links.learn_live(li)
+    plans = plan_text(li, ni, links, scratch)
+    before_objs = set(live.get("inlineObjects", {}))
+    text_reqs = [r for _, rs in sorted(plans, key=lambda t: -t[0]) for r in rs]
+    batch(doc_id, text_reqs, live["revisionId"])
+    live = get_doc(doc_id)
+    fresh = set(live.get("inlineObjects", {})) - before_objs
+    img_live = {**{o: img_live[o] for o in img_live if o in live.get("inlineObjects", {})}, **{o: "fresh" for o in fresh}}
+    style_reqs, bullet_runs = fix_requests(live, scratch, links, img_live, img_new)
+    batch(doc_id, style_reqs, live["revisionId"])
+    for r in bullet_runs:  # each run re-fetched: tab inserts shift what follows
+        batch(doc_id, r)
+    live = get_doc(doc_id)
+    probs = verify(live, scratch, links, {**img_live}, img_new, fresh)
+    return {"regions": sum(1 for _, rs in plans if rs), "text_requests": len(text_reqs),
+            "style_requests": len(style_reqs), "bullet_runs": len(bullet_runs),
+            "links_mapped": links.ok, "warnings": list(WARNINGS), "problems": probs}

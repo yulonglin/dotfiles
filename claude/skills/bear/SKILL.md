@@ -236,9 +236,9 @@ Pass `includeContent: true` on either to also pull each note's raw Markdown body
 | Links | `@wikilinks`, `@backlinks` |
 | Bear Pro | `@ocr` |
 
-## Export to Google Docs: rebuild a share copy with `scripts/bear2gdoc.py`
+## Export to Google Docs: a share copy with `scripts/bear2gdoc.py`
 
-The Bear note stays the one home; the Google Doc is a collaborator-facing copy rebuilt from it on every run and never edited back (`rules/safety.md`, one copy of each document). What may go into that copy is in `checklists/writing.md` ("A copy shared with collaborators carries only what they can use"); this section is the mechanics.
+The Bear note stays the one home; the Google Doc is a collaborator-facing copy built from it on every run and never edited back (`rules/safety.md`, one copy of each document). What may go into that copy is in `checklists/writing.md` ("A copy shared with collaborators carries only what they can use"); this section is the mechanics.
 
 ```
 # 1. Dry run: writes note-snapshot.md, share-copy.md and share-copy.html to --out, uploads nothing
@@ -247,11 +247,19 @@ claude/skills/bear/scripts/bear2gdoc.py NOTE_ID --out ~/scratch/<slug>-gdoc --dr
 # 2. Read the JSON it prints ("stripped" counts, "leftovers"), and diff note-snapshot.md against share-copy.md
 
 # 3. First upload creates the doc; later uploads pass --doc-id so the link stays the same
-claude/skills/bear/scripts/bear2gdoc.py NOTE_ID --out ~/scratch/<slug>-gdoc [--doc-id DOC_ID]
+claude/skills/bear/scripts/bear2gdoc.py NOTE_ID --out ~/scratch/<slug>-gdoc [--doc-id DOC_ID] --strict
 
 # 4. Sharing, once: anyone with the link can comment
 gws drive permissions create --params '{"fileId":"DOC_ID"}' --json '{"type":"anyone","role":"commenter","allowFileDiscovery":false}'
 ```
+
+**An update with `--doc-id` keeps collaborators' comments anchored.** Replacing the whole body detaches every comment, since Google anchors each to a spot in the old body (seen 8 Dec 2026: Wen Xing's two comments came loose although the text they quoted was still there). So with open comments the exporter patches the doc in place instead (`scripts/gdoc_patch.py`):
+
+- It imports the new HTML as a scratch doc, aligns it with the live doc paragraph by paragraph, and rewrites only the changed span of each changed paragraph; text outside those spans, and the comments on it, stay put. A comment on text that did change still detaches.
+- It rehearses on a throwaway copy of the live doc first and touches the live doc only when the copy then matches the fresh import exactly. Scratch and rehearsal docs go to the trash.
+- With no open comments it does the plain full rebuild, which keeps every in-doc link. `--patch` forces patching; `--rebuild` forces the full rebuild and lists the comments it will detach.
+- What it cannot patch (a table added, removed or reshaped, or an insertion between two tables) stops with exit 3 and lists the open comments: answer them or move them into the note, then rerun with `--rebuild`.
+- **A new in-doc link in a patched span stays plain text** and is listed under `warnings`: the Docs API refuses links to the bookmarks Drive's import makes, and imported headings carry no heading ID (measured 9 Dec 2026). Existing links in untouched text keep working. Figures are compared by a hash of the source image kept in the doc's hidden Drive properties (`b2g_img_*`), because Google re-encodes an inserted image.
 
 It runs `bearcli`, so run it outside the sandbox; `gws` needs `www.googleapis.com`. How each piece of Bear markup lands (checked on 8 Dec 2026 against a live doc: 16 images, 5 tables, 188 bullets, highlights kept):
 
