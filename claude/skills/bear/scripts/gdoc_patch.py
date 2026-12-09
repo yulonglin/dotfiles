@@ -330,36 +330,28 @@ def container_regions(live: list[Para], new: list[Para], at_end: bool) -> list[t
     return merged
 
 
-def region_requests(lv: list[Para], nw: list[Para], links: Links, scratch: dict) -> tuple[int, list[dict]]:
-    lc = [c for p in lv for c in zip(p.chars, p.keys, p.idx, p.styles, p.objs)]
-    nc = [c for p in nw for c in zip(p.chars, p.keys, p.idx, p.styles, p.objs)]
-    n = min(len(lc), len(nc)) - 1  # keep at least the final newline matched on both sides
-    pre = 0
-    while pre < n and lc[pre][:2] == nc[pre][:2]:
-        pre += 1
-    suf = 0
-    while suf < n - pre and lc[-1 - suf][:2] == nc[-1 - suf][:2]:
-        suf += 1
-    if suf == 0:  # the last char of a region is always a paragraph's newline: keep it
-        suf = 1
-    for a, b in zip(lc[:pre], nc[:pre]):
-        links.pair(a[3], b[3])
-    for a, b in zip(lc[len(lc) - suf:], nc[len(nc) - suf:]):
-        links.pair(a[3], b[3])
-    ldel = lc[pre:len(lc) - suf]
-    nins = nc[pre:len(nc) - suf]
-    if os.environ.get("B2G_DEBUG") and (ldel or nins):  # B2G_DEBUG=1 traces each region
-        print(f"region at {lc[pre][2]}: delete {''.join(c[0] for c in ldel)[:120]!r} "
-              f"insert {''.join(c[0] for c in nins)[:120]!r}", file=sys.stderr)
-    if not ldel and not nins:
-        return (lv[0].start, [])
-    at = lc[pre][2]
+def tokens(chars: list[tuple]) -> list[tuple[int, int, tuple]]:
+    """Word-level tokens over a char list: (start, end, identity). A figure is its own token,
+    identified by its hash, so a changed figure differs while an unchanged one matches."""
+    out, k = [], 0
+    while k < len(chars):
+        j = k + 1
+        if chars[k][0].isalnum() or chars[k][0] == "_":
+            while j < len(chars) and (chars[j][0].isalnum() or chars[j][0] == "_"):
+                j += 1
+        ident = tuple(c[0] if c[0] != OBJ else c[1] for c in chars[k:j])
+        out.append((k, j, ident))
+        k = j
+    return out
+
+
+def edit_requests(at: int, ldel: list[tuple], nins: list[tuple], links: Links, scratch: dict) -> list[dict]:
+    """Delete ldel, then insert nins at `at` with explicit styles and links."""
     reqs: list[dict] = []
     if ldel:
         reqs.append({"deleteContentRange": {"range": {"startIndex": ldel[0][2], "endIndex": ldel[-1][2] + 1}}})
-    # insert pieces back to front at the same index; images via insertInlineImage
     pieces: list[tuple[str, object]] = []
-    for ch, _k, _i, ts, oid in nins:
+    for ch, _k, _i, _ts, oid in nins:
         if ch == OBJ:
             pieces.append(("img", oid))
         elif ch in (RULE, OTHER):
@@ -368,7 +360,7 @@ def region_requests(lv: list[Para], nw: list[Para], links: Links, scratch: dict)
             pieces[-1] = ("text", pieces[-1][1] + ch)
         else:
             pieces.append(("text", ch))
-    for kind, val in reversed(pieces):
+    for kind, val in reversed(pieces):  # back to front at the same index
         if kind == "text":
             reqs.append({"insertText": {"location": {"index": at}, "text": val}})
         else:
@@ -376,9 +368,8 @@ def region_requests(lv: list[Para], nw: list[Para], links: Links, scratch: dict)
             reqs.append({"insertInlineImage": {"location": {"index": at},
                                                "uri": emb["imageProperties"]["contentUri"],
                                                "objectSize": emb["size"]}})
-    # explicit styles on the inserted text, one request per style run
     pos, k = at, 0
-    while k < len(nins):
+    while k < len(nins):  # one style request per run of inserted text
         j = k
         while j + 1 < len(nins) and nins[j + 1][1] == nins[k][1] and nins[j + 1][0] != OBJ and nins[k][0] != OBJ \
                 and links.tid(nins[j + 1][3].get("link") or {}) == links.tid(nins[k][3].get("link") or {}):
@@ -387,7 +378,35 @@ def region_requests(lv: list[Para], nw: list[Para], links: Links, scratch: dict)
             reqs.append(text_style_req(pos, pos + j - k + 1, nins[k][3], links.live_link(nins[k][3].get("link") or {})))
         pos += j - k + 1
         k = j + 1
-    return (at, reqs)
+    return reqs
+
+
+def region_requests(lv: list[Para], nw: list[Para], links: Links, scratch: dict) -> list[tuple[int, list[dict]]]:
+    """Edits that turn the live paragraphs lv into nw, as (index, requests) per changed run of words.
+    Only changed words are rewritten: text between two edits, and comments on it, stay put. Text is
+    compared without styles; a style-only difference is left to the style pass."""
+    lc = [c for p in lv for c in zip(p.chars, p.keys, p.idx, p.styles, p.objs)]
+    nc = [c for p in nw for c in zip(p.chars, p.keys, p.idx, p.styles, p.objs)]
+    lt, nt = tokens(lc), tokens(nc)
+    # the final newline of the region stays matched, so every edit lands inside a paragraph
+    if not lt or not nt or lt[-1][2] != ("\n",) or nt[-1][2] != ("\n",):
+        raise NeedRebuild("region does not end in a newline")
+    sm = difflib.SequenceMatcher(a=[t[2] for t in lt[:-1]], b=[t[2] for t in nt[:-1]], autojunk=False)
+    out: list[tuple[int, list[dict]]] = []
+    for tag, i1, i2, j1, j2 in sm.get_opcodes():
+        if tag == "equal":
+            for (a1, a2, _), (b1, b2, _) in zip(lt[i1:i2], nt[j1:j2]):
+                for a, b in zip(lc[a1:a2], nc[b1:b2]):
+                    links.pair(a[3], b[3])
+            continue
+        a1, a2 = (lt[i1][0], lt[i2 - 1][1]) if i2 > i1 else (lt[i1][0], lt[i1][0])
+        b1, b2 = (nt[j1][0], nt[j2 - 1][1]) if j2 > j1 else (0, 0)
+        ldel, nins = lc[a1:a2], nc[b1:b2]
+        at = lc[a1][2]
+        if os.environ.get("B2G_DEBUG"):  # B2G_DEBUG=1 traces each edit
+            print(f"edit at {at}: delete {''.join(c[0] for c in ldel)[:100]!r} insert {''.join(c[0] for c in nins)[:100]!r}", file=sys.stderr)
+        out.append((at, edit_requests(at, ldel, nins, links, scratch)))
+    return out
 
 
 def plan_text(live_items: list, new_items: list, links: Links, scratch: dict) -> list[tuple[int, list[dict]]]:
@@ -395,7 +414,7 @@ def plan_text(live_items: list, new_items: list, links: Links, scratch: dict) ->
 
     def container(lv: list[Para], nw: list[Para]):
         for rl, rn, _ in container_regions(lv, nw, True):
-            plans.append(region_requests(rl, rn, links, scratch))
+            plans.extend(region_requests(rl, rn, links, scratch))
         # pair links on fully equal paragraphs too
         sm = difflib.SequenceMatcher(a=[p.key() for p in lv], b=[p.key() for p in nw], autojunk=False)
         for tag, i1, i2, j1, j2 in sm.get_opcodes():
