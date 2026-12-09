@@ -42,10 +42,8 @@ if datetime.now(timezone.utc) - checked > timedelta(hours=2):
 lines = report.get("recommendation_lines") or []
 if not lines:
     raise SystemExit(0)
-msg = "Claude usage: " + " | ".join(lines)
-print(json.dumps({
-    "systemMessage": msg,
-    "hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": msg},
-}))
+# systemMessage only: shown to Yulong, never added to model context, because
+# the lines carry org names that come from outside this repo.
+print(json.dumps({"systemMessage": "Claude usage: " + " | ".join(lines)}))
 PY
 exit 0

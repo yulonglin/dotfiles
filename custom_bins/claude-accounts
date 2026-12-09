@@ -45,6 +45,7 @@ import hashlib
 import json
 import os
 import platform
+import shlex
 import shutil
 import subprocess
 import sys
@@ -200,21 +201,16 @@ def write_live_blob(blob: dict) -> None:
     data = json.dumps(blob, separators=(",", ":"))
     if IS_MAC:
         # -U updates the existing item in place, keeping its access-control list.
-        r = subprocess.run(
-            [
-                "security",
-                "add-generic-password",
-                "-U",
-                "-a",
-                keychain_account(),
-                "-s",
-                KEYCHAIN_SERVICE,
-                "-w",
-                data,
-            ],
-            capture_output=True,
-            text=True,
+        # The command goes to `security -i` on stdin with the secret as hex, so the
+        # token never appears in argv (visible to `ps`); hex also needs no quoting.
+        # Round-trip checked on a probe item, 2026-12-09.
+        cmd = (
+            f"add-generic-password -U -a {shlex.quote(keychain_account())} "
+            f"-s {shlex.quote(KEYCHAIN_SERVICE)} -X {data.encode().hex()}\n"
         )
+        r = subprocess.run(["security", "-i"], input=cmd, capture_output=True, text=True)
+        if r.returncode == 0 and "returned" in r.stderr:
+            r = subprocess.CompletedProcess(r.args, 1, r.stdout, r.stderr)
         if r.returncode != 0:
             die(f"could not write the Keychain login: {r.stderr.strip()}")
         return
@@ -470,23 +466,23 @@ def collect_local() -> dict:
     return out
 
 
+def ssh_cmd(host: str, *remote_args: str) -> list[str]:
+    """ssh argv that runs this file (piped on stdin) on HOST with REMOTE_ARGS.
+
+    ssh joins the remote words into one shell string, so each is quoted; a host
+    starting with '-' would be read as an ssh option, so it is refused.
+    """
+    if not host or host.startswith("-"):
+        die(f"bad host name {host!r}", 2)
+    remote = " ".join(shlex.quote(a) for a in ("python3", "-", *remote_args))
+    return ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", "--", host, remote]
+
+
 def collect_remote(host: str) -> dict:
     """Run this same file on HOST through ssh and return its collect_local()."""
     try:
         r = subprocess.run(
-            [
-                "ssh",
-                "-o",
-                "BatchMode=yes",
-                "-o",
-                "ConnectTimeout=8",
-                host,
-                "python3",
-                "-",
-                "status",
-                "--local",
-                "--json",
-            ],
+            ssh_cmd(host, "status", "--local", "--json"),
             stdin=open(__file__, "rb"),
             capture_output=True,
             timeout=60,
@@ -859,21 +855,7 @@ def cmd_use(args) -> int:
         if host in ("local", machine_name()):
             rc |= use_local(args.org)
         else:
-            r = subprocess.run(
-                [
-                    "ssh",
-                    "-o",
-                    "BatchMode=yes",
-                    "-o",
-                    "ConnectTimeout=8",
-                    host,
-                    "python3",
-                    "-",
-                    "use",
-                    args.org,
-                ],
-                stdin=open(__file__, "rb"),
-            )
+            r = subprocess.run(ssh_cmd(host, "use", args.org), stdin=open(__file__, "rb"))
             rc |= r.returncode
     return rc
 
