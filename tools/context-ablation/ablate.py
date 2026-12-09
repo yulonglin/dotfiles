@@ -103,13 +103,15 @@ def trace_of(events: list[dict]) -> str:
         for block in ev.get("message", {}).get("content", []):
             if block.get("type") == "text" and block.get("text", "").strip():
                 text = " ".join(block["text"].split())
-                lines.append("TEXT: " + text[:300])
+                lines.append("TEXT: " + text)
             elif block.get("type") in ("tool_use", "server_tool_use"):
                 lines.append("TOOL: " + block.get("name", "?"))
     return "\n".join(lines)
 
 
-def launch(task: dict, condition: str, model: str, settings_dir: Path) -> dict:
+def launch(
+    task: dict, condition: str, model: str, settings_dir: Path, created: list[Path]
+) -> dict:
     settings = settings_dir / f"{condition}.json"
     env = {k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"}
     tools = task.get("tools", [])
@@ -141,6 +143,7 @@ def launch(task: dict, condition: str, model: str, settings_dir: Path) -> dict:
             sys.exit(f"task {task['id']}: file {name} escapes the launch directory")
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(content)
+    created.append(Path(cwd))
     t0 = time.time()
     try:
         proc = subprocess.run(
@@ -152,6 +155,8 @@ def launch(task: dict, condition: str, model: str, settings_dir: Path) -> dict:
             text=True,
             timeout=600,
         )
+    except subprocess.TimeoutExpired:
+        return {"seconds": 600, "returncode": None, "output": "", "error": "timeout"}
     finally:
         shutil.rmtree(cwd, ignore_errors=True)
     rec: dict = {"seconds": round(time.time() - t0, 1), "returncode": proc.returncode}
@@ -179,9 +184,14 @@ def cmd_run(a: argparse.Namespace) -> None:
     if a.task_ids:
         keep = set(a.task_ids.split(","))
         tasks = [t for t in tasks if t["id"] in keep]
+    validate(tasks)
     conditions = a.conditions.split(",")
-    out = Path(a.out)
+    out = Path(a.out).resolve()
+    results_path = out / "results.jsonl"
+    if results_path.exists() and results_path.stat().st_size:
+        sys.exit(f"{results_path} already holds results; give each run a new OUT")
     out.mkdir(parents=True, exist_ok=True)
+    created: list[Path] = []
     settings_dir = out / "conditions"
     settings_dir.mkdir(exist_ok=True)
     for name, excludes in CONDITIONS.items():
@@ -198,7 +208,7 @@ def cmd_run(a: argparse.Namespace) -> None:
 
     def one(job):
         t, c, r = job
-        rec = launch(t, c, a.model, settings_dir)
+        rec = launch(t, c, a.model, settings_dir, created)
         return {
             "task": t["id"],
             "condition": c,
@@ -209,7 +219,7 @@ def cmd_run(a: argparse.Namespace) -> None:
             **rec,
         }
 
-    results_path = out / "results.jsonl"
+    (out / "tasks.jsonl").write_text("".join(json.dumps(t) + "\n" for t in tasks))
     with (
         ThreadPoolExecutor(max_workers=a.workers) as pool,
         results_path.open("a") as fh,
@@ -225,9 +235,10 @@ def cmd_run(a: argparse.Namespace) -> None:
 
     # Session-end hooks run detached and can recreate a launch directory after
     # launch() removed it (the remember plugin writes .remember/ there). Names
-    # are unique, so nothing carries over; this sweep only clears the clutter.
+    # are unique, so nothing carries over; this sweep only clears the clutter,
+    # and only for directories this run created.
     time.sleep(5)
-    for d in launch_parent().glob("run-*"):
+    for d in created:
         shutil.rmtree(d, ignore_errors=True)
 
     after = context_hash()
@@ -245,7 +256,28 @@ def cmd_run(a: argparse.Namespace) -> None:
             f"WARNING: global context changed during the run ({before} -> {after}); results mix baselines",
             file=sys.stderr,
         )
-    (out / "tasks.jsonl").write_text("".join(json.dumps(t) + "\n" for t in tasks))
+
+
+def validate(tasks: list[dict]) -> None:
+    """Refuse a task file whose checks would silently mean something else."""
+    for t in tasks:
+        for c in t["checks"]:
+            if c.get("want") not in ("present", "absent"):
+                sys.exit(
+                    f"task {t['id']}: want must be present or absent, got {c.get('want')!r}"
+                )
+            if c.get("on", "output") not in ("output", "trace"):
+                sys.exit(
+                    f"task {t['id']}: on must be output or trace, got {c.get('on')!r}"
+                )
+            if c.get("on") == "trace" and not t.get("tools"):
+                sys.exit(f"task {t['id']}: a trace check needs tools")
+            re.compile(c["pattern"])
+
+
+def failed(rec: dict) -> bool:
+    """A launch that produced no answer: never scored as a pass or a fail."""
+    return bool(rec.get("error") or rec.get("is_error"))
 
 
 def check(rec: dict, chk: dict) -> bool:
@@ -268,7 +300,12 @@ def cmd_score(a: argparse.Namespace) -> None:
     ]
     conditions = [c for c in CONDITIONS if any(r["condition"] == c for r in rows)]
     scored = []
+    n_failed = 0
     for r in rows:
+        if failed(r):
+            n_failed += 1
+            scored.append({**r, "checks": {}, "pass": None})
+            continue
         t = tasks[r["task"]]
         passes = {c["label"]: check(r, c) for c in t["checks"]}
         scored.append({**r, "checks": passes, "pass": all(passes.values())})
@@ -279,7 +316,9 @@ def cmd_score(a: argparse.Namespace) -> None:
         cells = []
         for c in conditions:
             hits = [
-                s["pass"] for s in scored if s["task"] == tid and s["condition"] == c
+                s["pass"]
+                for s in scored
+                if s["task"] == tid and s["condition"] == c and s["pass"] is not None
             ]
             cells.append(f"{sum(hits)}/{len(hits)}" if hits else "-")
         print(
@@ -289,7 +328,8 @@ def cmd_score(a: argparse.Namespace) -> None:
         )
     cost = sum(s.get("cost_usd") or 0 for s in scored)
     print(
-        f"\n{len(scored)} launches, reported cost ${cost:.2f} (subscription quota, not billed per call)"
+        f"\n{len(scored)} launches ({n_failed} failed, left out of every cell), "
+        f"reported cost ${cost:.2f} (subscription quota, not billed per call)"
     )
 
 
