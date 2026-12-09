@@ -81,7 +81,8 @@ def die(s: str, code: int = 1) -> None:
 
 
 def run(cmd: list[str], *, input: str | None = None, check: bool = True, capture: bool = True) -> subprocess.CompletedProcess:
-    res = subprocess.run(cmd, input=input, text=True, capture_output=capture)
+    # cwd "/": commands run as _signalcli cannot read the owner's working directory.
+    res = subprocess.run(cmd, input=input, text=True, capture_output=capture, cwd="/")
     if check and res.returncode != 0:
         detail = (res.stderr or res.stdout or "").strip() if capture else ""
         die(f"{' '.join(cmd[:4])}… failed ({res.returncode}): {detail[:400]}")
@@ -107,8 +108,9 @@ def passphrase(create: bool = False) -> str:
     value = res.stdout.strip()
     if res.returncode == 0 and value:
         return value
-    if not create:
-        die(f"{BWS_KEY} not found in BWS ({(res.stderr or '').strip()[:200]}); run `signal-channel setup` first")
+    if not create or IMAGE.exists():
+        # Never mint a new passphrase once a vault exists: that would orphan it.
+        die(f"cannot read {BWS_KEY} from BWS ({(res.stderr or '').strip()[:200]}); check `secrets doctor`")
     value = pysecrets.token_urlsafe(32)
     run(["secrets", "set", BWS_KEY, "--note", "Passphrase of the encrypted Signal vault (signal-channel)"], input=value + "\n")
     check = run(["secrets", "get", BWS_KEY], check=False).stdout.strip()
@@ -287,7 +289,7 @@ def link() -> str:
     qrencode = need("qrencode", "brew install qrencode")
     name = f"Claude Code on {socket.gethostname().split('.')[0]}"
     print("\nOn the phone: Signal > Settings > Linked devices > Link new device, then scan:\n")
-    proc = subprocess.Popen(as_svc(["link", "-n", name]), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    proc = subprocess.Popen(as_svc(["link", "-n", name]), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, cwd="/")
     number = ""
     assert proc.stdout
     for line in proc.stdout:
