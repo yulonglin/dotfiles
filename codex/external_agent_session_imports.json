@@ -2260,51 +2260,6 @@
       "title": "mentor-doc-writing"
     },
     {
-      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-credit-ledger/412d6662-2c8f-4757-861c-e26bc290f940.jsonl",
-      "content_sha256": "d4b777fdf6884ef2af95b000d7d295ceb1943cccc49a904bebdb8470468095e8",
-      "imported_thread_id": "01a24c38-2f53-7112-a0f9-854ddeb5991e",
-      "imported_at": 1796727276,
-      "source_modified_at": 1796726217112000000,
-      "connector_names": [],
-      "title": "api key credit tracking"
-    },
-    {
-      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/08675a43-c50d-492f-9b1a-bf3881280e45.jsonl",
-      "content_sha256": "1d47f155f130fe1b352d708a22ecd5174ac2e3ac4e350f02ac4889d58a6eef8b",
-      "imported_thread_id": "01a2554a-8cb8-76d1-a479-46e56817dc61",
-      "imported_at": 1796727279,
-      "source_modified_at": 1796727163843000000,
-      "connector_names": [],
-      "title": "dotfiles/Flaky Tools Error Correlation"
-    },
-    {
-      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-mentor-share-rules/072072f6-6d0e-4334-8e29-371cd613458c.jsonl",
-      "content_sha256": "8d832a5652e5721517e081627a0c839397c34b88886b74f39ed07397d141650f",
-      "imported_thread_id": "01a2554a-8cf0-7501-a833-d1350aa0cc42",
-      "imported_at": 1796727279,
-      "source_modified_at": 1796724769373000000,
-      "connector_names": [],
-      "title": "mentor-share-rules/Fix FIXMEs, upload, draft Slack"
-    },
-    {
-      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-sampling-stop-rule/3def209b-848d-4b59-9f62-9878fdb370c9.jsonl",
-      "content_sha256": "727fdd142d50bdff40dbba4790065483859a988ec6353a9cd32f0fce331eb83f",
-      "imported_thread_id": "01a2554a-8d0e-7c12-9905-1ae3380e10b2",
-      "imported_at": 1796727279,
-      "source_modified_at": 1796724744848000000,
-      "connector_names": [],
-      "title": "sampling-stop-rule/Seed Selection and Stopping Rules"
-    },
-    {
-      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-no-compliance-notes/09708569-df1f-40cf-bafc-aa7c161ce522.jsonl",
-      "content_sha256": "5286bfd301bc028810ce4f561c3e05356f8a0ef1f096400fcb057ce8a2c7f09f",
-      "imported_thread_id": "01a2554a-8d0a-75e2-951b-dec9e3ea706a",
-      "imported_at": 1796727279,
-      "source_modified_at": 1796726216845000000,
-      "connector_names": [],
-      "title": "dotfiles/Bear Notes Session"
-    },
-    {
       "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-heading-style/2dd0dc61-3703-4dd3-bdf7-b4df0f3d379d.jsonl",
       "content_sha256": "759969855b65aa4d7d5ca2c991e664a2bbdbb410a8e0012b738b2f8c13c04719",
       "imported_thread_id": "01a2554a-8d29-77d3-adca-f5438c7f3c8e",
@@ -2312,15 +2267,6 @@
       "source_modified_at": 1796724744847000000,
       "connector_names": [],
       "title": "heading-style/Readout Families & Dataset Ablation"
-    },
-    {
-      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-novel-lens-tokens/19883c25-b971-48ef-93af-a83022ac3ec1.jsonl",
-      "content_sha256": "5440b2f03d929f9eadafa9ed4e9c1778a6d50d10ca044bcdf8a064dc960c1da2",
-      "imported_thread_id": "01a2554a-8cf8-7a13-85c4-34cf6f790192",
-      "imported_at": 1796727279,
-      "source_modified_at": 1796727163875000000,
-      "connector_names": [],
-      "title": "novel-lens-tokens/Invisible Token Oracle Council"
     },
     {
       "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/8e67063a-c75a-41fe-9325-0ec366f55163.jsonl",
@@ -2332,15 +2278,6 @@
       "title": "dotfiles/Auto Mode Safety Check Deadline---Regarding your questions:1"
     },
     {
-      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/e4c70513-2812-4465-bfc5-e19fe7d11835.jsonl",
-      "content_sha256": "b75baf5c35c2c12a1e5f2be262690073df74d70ee50419d2c11559efc73816e3",
-      "imported_thread_id": "01a2554a-8d70-7911-acd8-0b1b3d82582e",
-      "imported_at": 1796727279,
-      "source_modified_at": 1796724744834000000,
-      "connector_names": [],
-      "title": "dotfiles/Monitorability Fraction Invalid Analysis"
-    },
-    {
       "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-council-refresh-2026-12-07/e999ba97-9622-45af-a50a-b42eae5fb06d.jsonl",
       "content_sha256": "e3438c1d0bed147490f8ecbcb1a8ccf2be2319fb16d9ccf6ce306b31b0c12fad",
       "imported_thread_id": "01a2554a-8d8b-7ae2-9e37-4eb9658f65d8",
@@ -2348,6 +2285,78 @@
       "source_modified_at": 1796704349832865988,
       "connector_names": [],
       "title": "llm council roster"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-mentor-share-rules/072072f6-6d0e-4334-8e29-371cd613458c.jsonl",
+      "content_sha256": "8d832a5652e5721517e081627a0c839397c34b88886b74f39ed07397d141650f",
+      "imported_thread_id": "01a2554a-8cf0-7501-a833-d1350aa0cc42",
+      "imported_at": 1796773403,
+      "source_modified_at": 1796769479878000000,
+      "connector_names": [],
+      "title": "mentor-share-rules/Fix FIXMEs, upload, draft Slack"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-sampling-stop-rule/3def209b-848d-4b59-9f62-9878fdb370c9.jsonl",
+      "content_sha256": "727fdd142d50bdff40dbba4790065483859a988ec6353a9cd32f0fce331eb83f",
+      "imported_thread_id": "01a2554a-8d0e-7c12-9905-1ae3380e10b2",
+      "imported_at": 1796773403,
+      "source_modified_at": 1796768546137000000,
+      "connector_names": [],
+      "title": "sampling-stop-rule/Seed Selection and Stopping Rules"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/e4c70513-2812-4465-bfc5-e19fe7d11835.jsonl",
+      "content_sha256": "b75baf5c35c2c12a1e5f2be262690073df74d70ee50419d2c11559efc73816e3",
+      "imported_thread_id": "01a2554a-8d70-7911-acd8-0b1b3d82582e",
+      "imported_at": 1796773403,
+      "source_modified_at": 1796768546135000000,
+      "connector_names": [],
+      "title": "dotfiles/Monitorability Fraction Invalid Analysis"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-novel-lens-tokens/19883c25-b971-48ef-93af-a83022ac3ec1.jsonl",
+      "content_sha256": "5440b2f03d929f9eadafa9ed4e9c1778a6d50d10ca044bcdf8a064dc960c1da2",
+      "imported_thread_id": "01a2554a-8cf8-7a13-85c4-34cf6f790192",
+      "imported_at": 1796773403,
+      "source_modified_at": 1796767562092000000,
+      "connector_names": [],
+      "title": "novel-lens-tokens/Invisible Token Oracle Council"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/08675a43-c50d-492f-9b1a-bf3881280e45.jsonl",
+      "content_sha256": "1d47f155f130fe1b352d708a22ecd5174ac2e3ac4e350f02ac4889d58a6eef8b",
+      "imported_thread_id": "01a2554a-8cb8-76d1-a479-46e56817dc61",
+      "imported_at": 1796773403,
+      "source_modified_at": 1796767562090000000,
+      "connector_names": [],
+      "title": "dotfiles/Flaky Tools Error Correlation"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-credit-ledger/412d6662-2c8f-4757-861c-e26bc290f940.jsonl",
+      "content_sha256": "d4b777fdf6884ef2af95b000d7d295ceb1943cccc49a904bebdb8470468095e8",
+      "imported_thread_id": "01a24c38-2f53-7112-a0f9-854ddeb5991e",
+      "imported_at": 1796773403,
+      "source_modified_at": 1796766517486000000,
+      "connector_names": [],
+      "title": "api key credit tracking"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-no-compliance-notes/09708569-df1f-40cf-bafc-aa7c161ce522.jsonl",
+      "content_sha256": "5286bfd301bc028810ce4f561c3e05356f8a0ef1f096400fcb057ce8a2c7f09f",
+      "imported_thread_id": "01a2554a-8d0a-75e2-951b-dec9e3ea706a",
+      "imported_at": 1796773403,
+      "source_modified_at": 1796766516828000000,
+      "connector_names": [],
+      "title": "dotfiles/Bear Notes Session"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-bear-vault-links/29973e6b-0f49-4da0-8f8c-47e5a2f86f56.jsonl",
+      "content_sha256": "0535126650b3716bc49eb9a05f2a1de010262952c52478345080e46f026fca6a",
+      "imported_thread_id": "01a2580a-6590-7891-af36-e5d981bcb322",
+      "imported_at": 1796773406,
+      "source_modified_at": 1796769556838934890,
+      "connector_names": [],
+      "title": "bear-note-fixmes-gdoc-sync"
     }
   ],
   "detected_connector_records": []
