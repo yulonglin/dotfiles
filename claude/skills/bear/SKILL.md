@@ -261,6 +261,8 @@ It runs `bearcli`, so run it outside the sandbox; `gws` needs `www.googleapis.co
 | `==text==` / `==🔴text==` | Yellow highlight / that colour's highlight, dot removed |
 | `> [!WARNING] text` callout | A plain paragraph led by **Warning:** (Docs has no callout block); an `**Updated …**` callout is dropped |
 | `[[note\|alias]]` | The alias as plain text; a trailing pointer (after a full stop, a `·`, or ending a table cell) or a `Details: [[note]]` sentence is dropped |
+| `` (vault: `file.md`) `` pointer | Dropped, with a `·` before it and a `Details: (vault: …)` sentence |
+| `> **Claude …:**` blockquote reply | Dropped with its continuation lines |
 | `#tag` lines, inline `#FIXME …`, `#QUESTION …` | Dropped, with the rest of the line |
 | Struck `- ~~item~~`, `- > quote` replies, items by a model (`**Claude …`, `**Updated …`) and the question they answer | Dropped with their children |
 | `(… Yulong to decide)` asides, `` `/Users/…` `` paths | Dropped |
@@ -354,5 +356,9 @@ Two consequences for editing:
 - `[[Note Title]]` is a `find` anchor like any other string, so `edit_note` can retarget links in bulk (`{ find: "[[Old Title]]", replace: "[[New Title]]", all: true }`).
 
 As with `==` and `~text~`, `[[...]]` does not link in files that render as plain GitHub Markdown.
+
+**A wikilink in Bear reaches only Bear notes.** Pointing at a vault file with `[[file-name]]` links to nothing, and clicking it creates an empty Bear note with that title (seven such stubs on 8 Dec 2026). Write `` (vault: `file-name.md`) `` instead, with the basename or the shortest unique path suffix (`rules/vault-deliverables.md`). Before converting a note's links, look each target up in Bear by title: a match of under ~50 bytes is a stub from an earlier click, not a real note.
+
+**Point at another part of the same note with a heading link, `[[/Heading text|label]]`**, not with bare "section 4.3" or "Appendix C.1" text (Yulong, 2026-12-08). Typing `[[` then `/` in Bear lists the note's headings, and that is the same syntax ([Bear FAQ](https://bear.app/faq/how-to-link-notes-together/)). The heading text must match exactly, `#` markers left out, so take it from `read_note_outline`. Inside a table cell the alias pipe is `\|`. A heading that contains `/` (such as `A.4 Controls/Baselines`) cannot be the target, because Bear may read the slash as a note/heading split; leave that reference as text, or rename the heading. `bear2gdoc.py` turns heading links into in-doc links in the Google Doc. Whether a click scrolls to a heading inside a list or a callout was not tested here; forum reports say it does not.
 
 **A folded (collapsed) section is its heading line with `<!-- {"fold":true} -->` appended**, for example `#### Raw notes<!-- {"fold":true} -->`. Writing that line with `edit_note` gives a collapsed section (verified 2026-10-12). A folded heading hides everything up to the next heading of the same or higher level, so put content you want hidden at the END of its parent section. The comment is part of the heading's address — `### Bio\n#### Raw notes<!-- {"fold":true} -->` — so take addresses from `read_note_outline` rather than typing them.

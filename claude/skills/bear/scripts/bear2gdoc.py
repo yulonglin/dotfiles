@@ -120,6 +120,14 @@ def share_filter(text: str, drop_section: str | None, log: dict, owner: str) -> 
                 log["callouts_flattened"] += 1
             i = j
             continue
+        # a plain blockquote reply by a model ("> **Claude Opus 5.5, 8 Dec, ...:** ...") goes with its continuation
+        if s.startswith(">") and MODEL_MARK.match(re.sub(r"^>\s?", "", s)):
+            j = i + 1
+            while j < len(lines) and lines[j].lstrip().startswith(">"):
+                j += 1
+            log["model_comments"] += 1
+            i = j
+            continue
         if is_item(ln):
             body = item_body(ln)
             nxt = lines[i + 1] if i + 1 < len(lines) else ""
@@ -143,6 +151,13 @@ def share_filter(text: str, drop_section: str | None, log: dict, owner: str) -> 
     text, n = re.subn(rf"\[\[(?:{title})?/([^\]|]+?)(?:\\?\|([^\]]+))?\]\]",
                       lambda m: f"⟦xref:{m.group(1).strip()}¦{(m.group(2) or m.group(1)).strip()}⟧", text, flags=re.I)
     log["heading_links"] += n
+    # vault-file pointers, "(vault: `file.md`)" (rules/vault-deliverables.md): private to the author
+    text, n = re.subn(r"\s*\b(?:Details|Source|Sources|See)\s*:\s*\(vault: `[^`]+`\)[^.\n]*\.?", "", text)
+    log["vault_pointers"] += n
+    text, n = re.subn(r"(?:\s*·)?\s*\(vault: `[^`]+`\)", "", text)
+    log["vault_pointers"] += n
+    text = re.sub(r"^\s*·\s*", "", text, flags=re.M)  # a "·" left leading a line by the removal
+    text = re.sub(r"([;,])\s*([.)])", r"\2", text)  # "goal; (vault: ...)." -> "goal."
     # wikilinks: pointer form after sentence end / separator, else alias text
     # "Details: [[note]], section X." -- the whole pointer sentence goes
     text, n = re.subn(r"\s*\b(?:Details|Source|Sources|See)\s*:\s*\[\[[^\]]+\]\][^.\n]*\.?", "", text)
@@ -274,7 +289,7 @@ def to_html(md: str, note_id: str, out: Path) -> str:
 
 
 def leftovers(text: str) -> list[str]:
-    checks = {"tag": TAG, "wikilink": r"\[\[", "local path": r"/Users/|~/", "FIXME": r"FIXME", "callout": r"\[!\w+\]"}
+    checks = {"tag": TAG, "wikilink": r"\[\[", "vault pointer": r"\(vault: `", "local path": r"/Users/|~/", "FIXME": r"FIXME", "callout": r"\[!\w+\]"}
     return [f"{k}: {m.group(0)!r} near {text[max(0, m.start() - 40):m.end() + 20]!r}" for k, p in checks.items() for m in re.finditer(p, text)]
 
 
@@ -296,7 +311,7 @@ def main() -> int:
         print(f"bearcli failed: {e}", file=sys.stderr)
         return 2
     (a.out / "note-snapshot.md").write_text(raw)
-    log = dict.fromkeys(["tag_lines", "inline_tags", "model_comments", "quote_comments", "struck_items", "callouts_flattened", "wikilink_pointers", "wikilinks_unlinked", "owner_asides", "local_paths", "placeholders", "heading_links"], 0)
+    log = dict.fromkeys(["tag_lines", "inline_tags", "model_comments", "quote_comments", "struck_items", "callouts_flattened", "wikilink_pointers", "vault_pointers", "wikilinks_unlinked", "owner_asides", "local_paths", "placeholders", "heading_links"], 0)
     shared = share_filter(raw, a.drop_section, log, a.owner)
     (a.out / "share-copy.md").write_text(shared)
     left = leftovers(shared)
