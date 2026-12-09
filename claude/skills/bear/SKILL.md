@@ -261,6 +261,17 @@ gws drive permissions create --params '{"fileId":"DOC_ID"}' --json '{"type":"any
 - What it cannot patch (a table added, removed or reshaped, an insertion between two tables, or an in-doc link whose label stayed but whose target changed since the last upload) stops with exit 3 and lists the open comments: answer them or move them into the note, then rerun with `--rebuild`.
 - **A new in-doc link in a patched span stays plain text** and is listed under `warnings`: the Docs API refuses links to the bookmarks Drive's import makes, and imported headings carry no heading ID (measured 9 Dec 2026). Existing links in untouched text keep working. Figures are compared by a hash of the source image kept in the doc's hidden Drive properties (`b2g_img_*`), because Google re-encodes an inserted image.
 
+**Keep the doc in sync on a timer with `bear2gdoc-sync`**, once the doc exists and a dry run shows no leftovers. A launchd agent rebuilds each registered note every 30 minutes until its expiry, then drops it; when no entry is left, the agent removes itself.
+
+```
+bear2gdoc-sync add NOTE_ID --doc-id DOC_ID --expires 7d   # or 12h, or a local date such as 2026-12-16
+bear2gdoc-sync list                                        # expiry, last run and its result
+bear2gdoc-sync run --force                                 # sync now
+bear2gdoc-sync remove NOTE_ID
+```
+
+Nobody reviews a scheduled rebuild, so each run passes `--strict` (leftover internal markup blocks the upload, and `list` shows `blocked`) and `--if-changed` (an unchanged share copy is not re-uploaded, so it adds no Drive revision). A doc with open comments is patched in place as above; when a change cannot be patched (exit 3), the run uploads nothing and `list` shows `blocked (exit 3)` until you answer the comments and run `bear2gdoc.py … --rebuild` once by hand. Note and doc IDs live in `~/.local/state/bear2gdoc-sync/`, not in this public repo; the log is `~/Library/Logs/bear2gdoc-sync.log`. Run `add` from the main checkout, outside the sandbox.
+
 It runs `bearcli`, so run it outside the sandbox; `gws` needs `www.googleapis.com`. How each piece of Bear markup lands (checked on 8 Dec 2026 against a live doc: 16 images, 5 tables, 188 bullets, highlights kept):
 
 | Bear | Google Doc |

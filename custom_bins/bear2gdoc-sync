@@ -1,0 +1,235 @@
+#!/usr/bin/env python3
+"""Keep a Bear note's Google Doc share copy up to date on a timer, until an expiry date.
+
+Each registered note is rebuilt with the bear skill's bear2gdoc.py every 30 minutes by a launchd
+agent. A run uploads only when the share copy changed (--if-changed) and refuses to upload when
+internal markup is left (--strict), since nobody reviews the diff. An entry past its expiry is
+dropped without touching the doc; when none are left, the agent removes itself.
+
+  bear2gdoc-sync add NOTE_ID --doc-id DOC_ID [--expires 7d|2026-12-16]
+  bear2gdoc-sync list
+  bear2gdoc-sync run [--force]        # what the agent runs; --force ignores the 30-min spacing
+  bear2gdoc-sync remove NOTE_ID
+
+Registry, per-note work dirs and the last-upload hashes live in ~/.local/state/bear2gdoc-sync/
+(note and doc IDs stay out of the public dotfiles repo). Log: ~/Library/Logs/bear2gdoc-sync.log.
+macOS only: needs bearcli, gws and uv, and runs outside the Claude Code sandbox.
+"""
+
+from __future__ import annotations
+
+import argparse
+import fcntl
+import json
+import os
+import re
+import subprocess
+import sys
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+LABEL = "com.user.bear2gdoc-sync"
+INTERVAL = 1800
+STATE = Path.home() / ".local/state/bear2gdoc-sync"
+REGISTRY = STATE / "syncs.json"
+LOG = Path.home() / "Library/Logs/bear2gdoc-sync.log"
+PLIST = Path.home() / f"Library/LaunchAgents/{LABEL}.plist"
+EXPORTER = Path.home() / ".claude/skills/bear/scripts/bear2gdoc.py"
+PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+
+COLOR = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
+
+
+def paint(text: str, code: str) -> str:
+    return f"\033[{code}m{text}\033[0m" if COLOR else text
+
+
+def now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def parse_expiry(text: str) -> datetime:
+    m = re.fullmatch(r"(\d+)([dh])", text)
+    if m:
+        n = int(m.group(1))
+        return now() + (timedelta(days=n) if m.group(2) == "d" else timedelta(hours=n))
+    dt = datetime.fromisoformat(text)
+    if dt.tzinfo is None:  # a bare date or time means local time
+        dt = dt.astimezone()
+    return dt.astimezone(timezone.utc)
+
+
+def local(iso: str | None) -> str:
+    return datetime.fromisoformat(iso).astimezone().strftime("%a %d %b %H:%M %Z") if iso else "never"
+
+
+class Registry:
+    """syncs.json under an exclusive lock, so the agent and a manual command never interleave."""
+
+    def __enter__(self) -> dict:
+        STATE.mkdir(parents=True, exist_ok=True)
+        self.lock = open(STATE / ".lock", "w")
+        fcntl.flock(self.lock, fcntl.LOCK_EX)
+        self.data = json.loads(REGISTRY.read_text()) if REGISTRY.exists() else {}
+        return self.data
+
+    def __exit__(self, *exc) -> None:
+        if exc[0] is None:
+            tmp = REGISTRY.with_suffix(".tmp")
+            tmp.write_text(json.dumps(self.data, indent=1) + "\n")
+            tmp.replace(REGISTRY)
+        self.lock.close()
+
+
+def launchctl(*args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["launchctl", *args], check=False, capture_output=True, text=True)
+
+
+def install_agent() -> None:
+    me = Path(__file__).resolve()
+    if "/.claude/worktrees/" in str(me):
+        sys.exit(f"refusing to install the agent from a worktree copy ({me}); run the main checkout's bear2gdoc-sync")
+    LOG.parent.mkdir(parents=True, exist_ok=True)
+    PLIST.parent.mkdir(parents=True, exist_ok=True)
+    PLIST.write_text(f"""<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key><string>{LABEL}</string>
+    <key>ProgramArguments</key>
+    <array><string>{me}</string><string>run</string></array>
+    <key>EnvironmentVariables</key>
+    <dict><key>PATH</key><string>{PATH}</string></dict>
+    <key>StartInterval</key><integer>{INTERVAL}</integer>
+    <key>RunAtLoad</key><true/>
+    <key>StandardOutPath</key><string>{LOG}</string>
+    <key>StandardErrorPath</key><string>{LOG}</string>
+</dict>
+</plist>
+""")
+    domain = f"gui/{os.getuid()}"
+    launchctl("bootout", f"{domain}/{LABEL}")
+    res = launchctl("bootstrap", domain, str(PLIST))
+    if res.returncode:
+        sys.exit(f"launchctl bootstrap failed: {res.stderr.strip()}")
+
+
+def uninstall_agent() -> None:
+    if PLIST.exists():
+        PLIST.unlink()
+    # last: when the agent itself runs this, bootout ends the process
+    launchctl("bootout", f"gui/{os.getuid()}/{LABEL}")
+
+
+def log(msg: str) -> None:
+    print(f"{now().isoformat(timespec='seconds')} {msg}", flush=True)
+
+
+def sync_one(note_id: str, e: dict) -> None:
+    out = STATE / note_id
+    cmd = [str(EXPORTER), note_id, "--out", str(out), "--doc-id", e["doc_id"], "--strict", "--if-changed"]
+    res = subprocess.run(cmd, check=False, capture_output=True, text=True, env={**os.environ, "PATH": PATH})
+    e["last_run"] = now().isoformat(timespec="seconds")
+    if res.returncode == 0:
+        e["status"] = "unchanged" if "upload skipped" in res.stderr else "uploaded"
+        if e["status"] == "uploaded":
+            e["last_upload"] = e["last_run"]
+    elif res.returncode == 1:
+        e["status"] = "blocked (exit 1): internal markup left, or a patch left differences; see the log"
+    elif res.returncode == 3:
+        e["status"] = "blocked (exit 3): cannot patch without detaching open comments; answer them, then bear2gdoc.py --rebuild"
+    else:
+        e["status"] = f"failed (exit {res.returncode})"
+    log(f"{note_id} -> {e['status']}")
+    if res.returncode:
+        print((res.stdout + res.stderr)[-1500:], flush=True)
+
+
+def cmd_run(force: bool) -> int:
+    with Registry() as reg:
+        for note_id in list(reg):
+            e = reg[note_id]
+            if now() >= datetime.fromisoformat(e["expires"]):
+                log(f"{note_id} expired at {e['expires']}; dropped, doc left as last uploaded")
+                del reg[note_id]
+                continue
+            last = e.get("last_run")
+            if not force and last and now() - datetime.fromisoformat(last) < timedelta(seconds=INTERVAL - 120):
+                continue
+            sync_one(note_id, e)
+        empty = not reg
+    if empty:
+        log("no active syncs; removing the launchd agent")
+        uninstall_agent()
+    return 0
+
+
+def cmd_add(a: argparse.Namespace) -> int:
+    with Registry() as reg:
+        reg[a.note_id] = {
+            "doc_id": a.doc_id,
+            "expires": parse_expiry(a.expires).isoformat(timespec="seconds"),
+            "added": now().isoformat(timespec="seconds"),
+        }
+        exp = reg[a.note_id]["expires"]
+    install_agent()  # RunAtLoad syncs straight away
+    print(f"{paint('syncing', '32')} {a.note_id} -> https://docs.google.com/document/d/{a.doc_id}/edit every {INTERVAL // 60} min until {local(exp)}")
+    print(paint(f"log: {LOG}", "2"))
+    return 0
+
+
+def cmd_remove(note_id: str) -> int:
+    with Registry() as reg:
+        if reg.pop(note_id, None) is None:
+            print(f"{paint('not registered', '33')}: {note_id}")
+            return 1
+        empty = not reg
+    print(f"{paint('removed', '32')} {note_id}")
+    if empty:
+        uninstall_agent()
+        print(paint("no syncs left; launchd agent removed", "2"))
+    return 0
+
+
+def cmd_list() -> int:
+    with Registry() as reg:
+        entries = dict(reg)
+    loaded = launchctl("print", f"gui/{os.getuid()}/{LABEL}").returncode == 0
+    print(f"agent {LABEL}: {paint('loaded', '32') if loaded else paint('not loaded', '33')}")
+    for note_id, e in entries.items():
+        st = e.get("status", "not run yet")
+        tone = "32" if st in ("uploaded", "unchanged") else "33" if st == "not run yet" else "31"
+        print(f"{paint(note_id, '1')}\n  doc      https://docs.google.com/document/d/{e['doc_id']}/edit\n"
+              f"  expires  {local(e['expires'])}\n  last run {local(e.get('last_run'))} ({paint(st, tone)})\n"
+              f"  uploaded {local(e.get('last_upload'))}")
+    if not entries:
+        print(paint("no syncs registered", "2"))
+    return 0
+
+
+def main() -> int:
+    if sys.platform != "darwin":
+        sys.exit("bear2gdoc-sync needs macOS (Bear, launchd)")
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__.split("\n\n", 1)[1])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("add", help="register a note and (re)load the agent")
+    p.add_argument("note_id")
+    p.add_argument("--doc-id", required=True, help="Google Doc to overwrite (create it first with bear2gdoc.py)")
+    p.add_argument("--expires", default="7d", help="Nd, Nh, or an ISO date/time in local time (default 7d)")
+    sub.add_parser("list", help="show registered syncs and their last result")
+    p = sub.add_parser("run", help="sync every due, unexpired note (the agent runs this)")
+    p.add_argument("--force", action="store_true", help="sync now even if the last run was under 30 min ago")
+    p = sub.add_parser("remove", help="stop syncing a note")
+    p.add_argument("note_id")
+    a = ap.parse_args()
+    if a.cmd == "add":
+        return cmd_add(a)
+    if a.cmd == "run":
+        return cmd_run(a.force)
+    if a.cmd == "remove":
+        return cmd_remove(a.note_id)
+    return cmd_list()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

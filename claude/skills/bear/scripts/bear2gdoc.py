@@ -25,7 +25,11 @@ What the share copy does to the note (see the bear skill, "Export to Google Docs
   - images are embedded from the note's attachments (Drive's HTML import keeps data-URI images)
 
 Usage:
-  bear2gdoc.py NOTE_ID --out DIR [--doc-id ID [--patch | --rebuild]] [--title T] [--drop-section REGEX] [--dry-run] [--strict]
+  bear2gdoc.py NOTE_ID --out DIR [--doc-id ID [--patch | --rebuild]] [--title T] [--drop-section REGEX] [--dry-run] [--strict] [--if-changed]
+
+--if-changed skips the upload when share-copy.html matches what the last successful upload or patch
+from this --out dir left in the doc (DIR/uploaded-DOC_ID.html), so a scheduled rebuild adds no Drive
+revision for an unchanged note. bear2gdoc-sync uses it.
 
 Needs `bearcli` (outside the Claude Code sandbox) and `gws` with Drive access.
 Exit codes: 0 ok, 1 leftover internal markup found (doc still written unless --strict) or a patch left
@@ -354,6 +358,7 @@ def main() -> int:
     ap.add_argument("--strict", action="store_true", help="refuse to upload if internal markup is left")
     ap.add_argument("--patch", action="store_true", help="with --doc-id: patch in place even with no open comments")
     ap.add_argument("--rebuild", action="store_true", help="with --doc-id: replace the whole body even if that detaches open comments")
+    ap.add_argument("--if-changed", action="store_true", help="skip the upload if share-copy.html matches the last upload from --out")
     a = ap.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
     try:
@@ -373,6 +378,10 @@ def main() -> int:
         return 1
     if a.dry_run:
         return 1 if left else 0
+    held = a.out / f"uploaded-{a.doc_id}.html"  # written after every successful upload or patch
+    if a.if_changed and a.doc_id and held.exists() and held.read_text() == page:
+        print("upload skipped: share copy unchanged since the last upload", file=sys.stderr)
+        return 0
     title = a.title or raw.splitlines()[0].lstrip("# ").strip()
     sources = source_hashes(page)
     if not a.doc_id:
