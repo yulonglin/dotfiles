@@ -53,7 +53,11 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
-from datetime import datetime, timedelta, timezone  # 3.9-safe: launchd runs /usr/bin/python3, which has no datetime.UTC
+from datetime import (
+    datetime,
+    timedelta,
+    timezone,
+)  # 3.9-safe: launchd runs /usr/bin/python3, which has no datetime.UTC
 from pathlib import Path
 
 USAGE_URL = "https://api.anthropic.com/api/oauth/usage"
@@ -197,24 +201,45 @@ def keychain_account() -> str:
     return os.environ.get("USER", "")
 
 
-def write_live_blob(blob: dict) -> None:
+# `security -i` reads one line of at most ~4,095 chars; past that it splits the
+# line and runs the rest as junk commands while still exiting 0 (measured
+# 2026-12-09). The live blob here is ~25 KB (mcpOAuth), ~50 K chars as hex.
+SECURITY_I_MAX_LINE = 4000
+
+
+def write_live_blob(blob: dict) -> bool:
+    """Write the live credential and read it back. True only if it round-trips."""
     data = json.dumps(blob, separators=(",", ":"))
     if IS_MAC:
         # -U updates the existing item in place, keeping its access-control list.
-        # The command goes to `security -i` on stdin with the secret as hex, so the
-        # token never appears in argv (visible to `ps`); hex also needs no quoting.
-        # Round-trip checked on a probe item, 2026-12-09.
-        cmd = (
-            f"add-generic-password -U -a {shlex.quote(keychain_account())} "
-            f"-s {shlex.quote(KEYCHAIN_SERVICE)} -X {data.encode().hex()}\n"
+        args = ["-U", "-a", keychain_account(), "-s", KEYCHAIN_SERVICE]
+        line = " ".join(
+            shlex.quote(a)
+            for a in ["add-generic-password", *args, "-X", data.encode().hex()]
         )
-        r = subprocess.run(["security", "-i"], input=cmd, capture_output=True, text=True)
-        if r.returncode == 0 and "returned" in r.stderr:
-            r = subprocess.CompletedProcess(r.args, 1, r.stdout, r.stderr)
+        if len(line) < SECURITY_I_MAX_LINE:
+            # Short enough for stdin: keeps the token out of argv, where `ps` sees it.
+            r = subprocess.run(
+                ["security", "-i"], input=line + "\n", capture_output=True, text=True
+            )
+        else:
+            # Too long for stdin. argv is what Claude Code 2.1.340 itself falls back
+            # to here ("the credentials exceed the security -i stdin limit; using argv").
+            r = subprocess.run(
+                ["security", "add-generic-password", *args, "-w", data],
+                capture_output=True,
+                text=True,
+            )
         if r.returncode != 0:
-            die(f"could not write the Keychain login: {r.stderr.strip()}")
-        return
-    atomic_write(Path.home() / ".claude/.credentials.json", data, mode=0o600)
+            # stderr can echo the hex secret, so it is not printed.
+            print(
+                paint(f"Keychain write failed (exit {r.returncode})", "31", sys.stderr),
+                file=sys.stderr,
+            )
+            return False
+    else:
+        atomic_write(Path.home() / ".claude/.credentials.json", data, mode=0o600)
+    return read_live_blob() == blob
 
 
 def read_oauth_account() -> dict | None:
@@ -453,6 +478,16 @@ def collect_local() -> dict:
     for rec in stored_logins():
         if rec["org_uuid"] == live_org:
             continue  # the live token already answers for this org
+        if rec.get("parked"):
+            # Parked by `use`: a session that has not restarted may still refresh it,
+            # so this poll never does. Read it while its access token lasts.
+            if (rec["claudeAiOauth"].get("expiresAt") or 0) / 1000 > time.time():
+                out["readings"].append(
+                    read_one(
+                        "stored", rec["claudeAiOauth"], rec.get("oauthAccount"), machine
+                    )
+                )
+            continue
         try:
             rec = fresh_stored_token(rec["org_uuid"])
         except (RuntimeError, OSError, KeyError, ValueError) as e:
@@ -502,7 +537,16 @@ def collect_remote(host: str) -> dict:
             "readings": [],
             "errors": [f"{host}: {err[0]}"],
         }
-    data = json.loads(r.stdout)
+    try:
+        data = json.loads(r.stdout)
+    except ValueError:
+        # Shell-startup noise or a cut-off reply must not kill the whole poll.
+        return {
+            "machine": host,
+            "unreachable": "unreadable reply",
+            "readings": [],
+            "errors": [f"{host}: unreadable reply"],
+        }
     data["machine"] = host  # the ssh alias is the name Yulong types
     for reading in data.get("readings", []):
         reading["machine"] = host
@@ -598,9 +642,12 @@ def assess_org(org: dict, now: datetime) -> dict:
                 room = False
     fetched = parse_iso(org.get("fetched_at"))
     stale = bool(fetched and now - fetched > STALE_AFTER)
-    return dict(
-        org, windows=wins, hot=hot_reasons, room=room and not hot_reasons, stale=stale
+    # Room only on evidence read this run: a carried or stale reading whose reset
+    # has passed looks like 0% forever, and no windows at all is no evidence.
+    room = (
+        room and not hot_reasons and bool(wins) and not org.get("carried") and not stale
     )
+    return dict(org, windows=wins, hot=hot_reasons, room=room, stale=stale)
 
 
 def recommend(view: dict) -> list[dict]:
@@ -643,7 +690,7 @@ def recommendation_text(recs: list[dict]) -> list[str]:
         why = "; ".join(r["why"])
         if r["to"]:
             lines.append(
-                f"{r['machine']}: {r['from']} is running hot ({why}) -> switch to {r['to']}: `claude-accounts use {r['to']} --everywhere`"
+                f"{r['machine']}: {r['from']} is running hot ({why}) -> switch to {r['to']}: `claude-accounts use {r['to']} --host {r['machine']}`"
             )
         else:
             lines.append(
@@ -852,64 +899,77 @@ def cmd_use(args) -> int:
         targets = ["local"]
     rc = 0
     for host in targets:
-        if host in ("local", machine_name()):
-            rc |= use_local(args.org)
-        else:
-            r = subprocess.run(ssh_cmd(host, "use", args.org), stdin=open(__file__, "rb"))
-            rc |= r.returncode
+        # One machine failing must not stop the others (die() raises SystemExit).
+        try:
+            if host in ("local", machine_name()):
+                rc |= use_local(args.org)
+            else:
+                r = subprocess.run(
+                    ssh_cmd(host, "use", args.org), stdin=open(__file__, "rb")
+                )
+                rc |= r.returncode
+        except SystemExit as e:
+            rc |= e.code if isinstance(e.code, int) else 1
     return rc
 
 
 def use_local(query: str) -> int:
     machine = machine_name()
-    logins = stored_logins()
     blob = read_live_blob() or {}
     live = blob.get("claudeAiOauth") or {}
     live_org = live.get("organizationUuid")
-    live_account = read_oauth_account()
-    if live_org and any(
-        query.lower() in s
-        for s in (
-            org_label((live_account or {}).get("organizationName"), live_org),
-            (live_account or {}).get("organizationName", "").lower(),
-        )
-    ):
-        print(
-            f"{machine}: already on {org_label((live_account or {}).get('organizationName'), live_org)}"
-        )
+    account_before = read_oauth_account()
+    live_account = matching_account(live, account_before)
+    live_name = (live_account or {}).get("organizationName")
+    target = find_org(query, stored_logins())
+    if live_org and target["org_uuid"] == live_org:
+        print(f"{machine}: already on {target['label']}")
         return 0
-    target = find_org(query, logins)
     try:
         target = fresh_stored_token(target["org_uuid"])
-    except (RuntimeError, OSError) as e:
+    except (RuntimeError, OSError, ValueError) as e:
         die(
             f"{machine}: stored login {target.get('label')} could not refresh ({e}); run `claude-accounts add` again"
         )
 
-    # Park the outgoing live login so this machine can switch back without a browser.
-    # If one is already stored for that org, keep it: the outgoing token may still be
-    # refreshed by a session that has not restarted, which would rotate it under us.
+    new_blob = dict(blob)
+    new_blob["claudeAiOauth"] = target["claudeAiOauth"]
+    if not write_live_blob(new_blob):
+        # Put back what was there; nothing else has been touched yet.
+        restored = bool(blob) and write_live_blob(blob)
+        die(
+            f"{machine}: the new login did not read back intact; {'restored the old one' if restored else 'COULD NOT restore the old one -- run `claude auth login`'}"
+        )
+    try:
+        write_oauth_account(target.get("oauthAccount"))
+    except (OSError, ValueError) as e:
+        restored = write_live_blob(blob)
+        die(
+            f"{machine}: could not update ~/.claude.json ({e}); {'switched back' if restored else 'COULD NOT switch back -- run `claude auth login`'}"
+        )
+
+    # Both writes verified. Claude Code owns the incoming token from here on, so the
+    # stored copy goes; a second holder would be a second refresher.
+    login_path(target["org_uuid"]).unlink()
+
+    # Park the outgoing login so this machine can switch back without a browser. It
+    # is marked parked: sessions still running hold it in memory and may refresh
+    # it, so the poll never refreshes it, and only a later `use` does (after those
+    # sessions have restarted). An existing stored login for that org wins.
     if live_org and not login_path(live_org).exists():
-        name = (live_account or {}).get("organizationName")
         save_login(
             {
                 "org_uuid": live_org,
-                "org_name": name,
-                "label": org_label(name, live_org),
+                "org_name": live_name,
+                "label": org_label(live_name, live_org),
                 "email": (live_account or {}).get("emailAddress"),
                 "added_at": iso(now_utc()),
                 "origin": "parked by use",
+                "parked": True,
                 "claudeAiOauth": live,
                 "oauthAccount": live_account,
             }
         )
-
-    new_blob = dict(blob)
-    new_blob["claudeAiOauth"] = target["claudeAiOauth"]
-    write_live_blob(new_blob)
-    write_oauth_account(target.get("oauthAccount"))
-    # Claude Code owns the token from here on; a stored copy would be a second refresher.
-    login_path(target["org_uuid"]).unlink()
     print(
         f"{machine}: now on {paint(target['label'], '1')} ({target.get('org_name')}). Restart running Claude Code sessions here."
     )
@@ -955,11 +1015,11 @@ def cmd_add(args) -> int:
             "1",
         )
     )
+    captured, cleanup_service = None, None
     try:
         r = subprocess.run(cmd, env=env)
         if r.returncode != 0:
             die("login did not complete")
-        captured, cleanup_service = None, None
         cred_file = tmp / ".credentials.json"
         if cred_file.exists():
             captured = json.loads(cred_file.read_text())
@@ -973,13 +1033,32 @@ def cmd_add(args) -> int:
                 if out.returncode == 0:
                     captured, cleanup_service = json.loads(out.stdout), svc
                     break
-        live_after = read_live_blob()
-        if captured is None and live_after != live_before and live_after:
-            # This Claude Code wrote the new login over the live one: take it and put the old one back.
+        live_after = read_live_blob() or {}
+
+        def org_of(b):
+            return ((b or {}).get("claudeAiOauth") or {}).get("organizationUuid")
+
+        if (
+            captured is None
+            and live_after
+            and org_of(live_after) != org_of(live_before)
+        ):
+            # This Claude Code wrote the new login over the live one: take it and put
+            # the old one back. Only on an org change: a running session's routine
+            # refresh also changes the blob, and restoring then would undo its rotation.
             captured = live_after
-            if live_before:
-                write_live_blob(live_before)
-        if read_oauth_account() != account_before and account_before is not None:
+            if live_before and not write_live_blob(live_before):
+                print(
+                    paint(
+                        "could not restore the previous live login; run `claude auth login`",
+                        "31",
+                    )
+                )
+        if (
+            account_before is not None
+            and org_of(live_after) != org_of(live_before)
+            and read_oauth_account() != account_before
+        ):
             write_oauth_account(account_before)
         if not captured or not captured.get("claudeAiOauth"):
             die(
@@ -1007,12 +1086,13 @@ def cmd_add(args) -> int:
             "oauthAccount": account,
         }
         save_login(rec)
+    finally:
+        # The throwaway login's Keychain item holds a live refresh token: always remove it.
         if cleanup_service:
             subprocess.run(
                 ["security", "delete-generic-password", "-s", cleanup_service],
                 capture_output=True,
             )
-    finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
     # Prove the stored login works end to end: a refresh we own, then a usage read.

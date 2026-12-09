@@ -37,7 +37,9 @@ An org is **running hot** when its 5-hour window is at 85% or more, any weekly w
 | See stored logins and when they need a fresh login | `claude-accounts list` |
 | Install or remove the 30-minute job | `scripts/cleanup/setup_claude_accounts.sh [--uninstall]` (deploy does this on macOS; `--no-claude-accounts` opts out) |
 
-`use` parks the outgoing live login as a stored one, so switching back needs no browser either. Restart running Claude Code sessions on a machine after switching it.
+`use` writes the new login, reads it back, and only then updates `~/.claude.json` and drops the stored copy; on any failure it puts the old login back. It parks the outgoing live login as a stored one, so switching back needs no browser either. A parked login is never refreshed by the poll, because sessions that have not restarted still hold it in memory and may refresh it themselves; **restart running Claude Code sessions on a machine after switching it.** If a session did rotate it, switching back fails with a clear message and `claude-accounts add` fixes it.
+
+On macOS the credential is written with `security -i` on stdin when it fits that command's ~4,095-character line, and otherwise through argv, as Claude Code itself does. The live item here is ~25 KB because it also holds MCP OAuth tokens, so in practice it goes through argv, where it is briefly visible to `ps` for this user.
 
 ## Things that were wrong before this tool
 

@@ -238,3 +238,138 @@ def test_nudge_is_silent_when_clean_or_stale(tmp_path):
         )
     )
     assert run_hook(report).stdout == ""
+
+
+def test_carried_reading_never_counts_as_room():
+    # A stored login that stopped refreshing: last-known, reset passed -> reads as 0%.
+    o = dict(
+        org(PERSONAL, "personal", [win("5h", "session", 80, -timedelta(hours=1))]),
+        carried=True,
+    )
+    assert ca.assess_org(o, NOW)["room"] is False
+    assert ca.assess_org(org(PERSONAL, "personal", []), NOW)["room"] is False
+
+
+# --- credential swap, with the Keychain and ~/.claude.json faked -------------
+
+
+class FakeMac:
+    """Stands in for the Keychain item and ~/.claude.json; records security argv."""
+
+    def __init__(self, blob, account):
+        self.blob, self.account, self.calls = blob, account, []
+
+    def run(self, argv, input=None, **kw):
+        self.calls.append((argv, input))
+        if argv[:2] == ["security", "add-generic-password"]:
+            self.blob = json.loads(argv[argv.index("-w") + 1])
+        elif argv == ["security", "-i"]:
+            hexdata = input.split(" -X ")[1].strip()
+            self.blob = json.loads(bytes.fromhex(hexdata))
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+
+def install_fake(monkeypatch, tmp_path, fake):
+    monkeypatch.setattr(ca, "IS_MAC", True)
+    monkeypatch.setattr(ca.subprocess, "run", fake.run)
+    monkeypatch.setattr(ca, "keychain_account", lambda: "yulong")
+    monkeypatch.setattr(ca, "read_live_blob", lambda: json.loads(json.dumps(fake.blob)))
+    monkeypatch.setattr(ca, "read_oauth_account", lambda: fake.account)
+    monkeypatch.setattr(
+        ca, "write_oauth_account", lambda a: setattr(fake, "account", a)
+    )
+    monkeypatch.setattr(ca, "LOGINS", tmp_path / "logins")
+    monkeypatch.setattr(ca, "STATE", tmp_path)
+
+
+def live(org_uuid, extra=0):
+    return {
+        "claudeAiOauth": {
+            "organizationUuid": org_uuid,
+            "accessToken": "a",
+            "refreshToken": "r",
+            "expiresAt": 9e15,
+        },
+        "mcpOAuth": {"pad": "z" * extra},
+    }
+
+
+def test_large_credential_goes_through_argv_not_the_4k_stdin_line(
+    monkeypatch, tmp_path
+):
+    fake = FakeMac(live(MATS, extra=25000), None)
+    install_fake(monkeypatch, tmp_path, fake)
+    assert ca.write_live_blob(live(PERSONAL, extra=25000)) is True
+    assert fake.calls[-1][0][:2] == ["security", "add-generic-password"]
+    small = FakeMac(live(MATS), None)
+    install_fake(monkeypatch, tmp_path, small)
+    assert ca.write_live_blob(live(PERSONAL)) is True
+    assert small.calls[-1][0] == ["security", "-i"]
+
+
+def test_use_restores_and_keeps_the_stored_login_when_readback_fails(
+    monkeypatch, tmp_path
+):
+    before = live(MATS, extra=25000)
+    fake = FakeMac(
+        before, {"organizationUuid": MATS, "organizationName": "MATS Fellows Team Plan"}
+    )
+    install_fake(monkeypatch, tmp_path, fake)
+    target = {
+        "org_uuid": PERSONAL,
+        "label": "personal",
+        "org_name": "p",
+        "claudeAiOauth": live(PERSONAL)["claudeAiOauth"],
+        "oauthAccount": {"organizationUuid": PERSONAL},
+    }
+    ca.save_login(target)
+    monkeypatch.setattr(ca, "fresh_stored_token", lambda u: target)
+    real_write = ca.write_live_blob
+    first = {"done": False}
+
+    def flaky(blob):
+        if not first["done"]:
+            first["done"] = True
+            return False  # the new login did not read back
+        return real_write(blob)
+
+    monkeypatch.setattr(ca, "write_live_blob", flaky)
+    try:
+        ca.use_local("personal")
+    except SystemExit:
+        pass
+    assert fake.blob == before
+    assert fake.account["organizationUuid"] == MATS
+    assert ca.login_path(PERSONAL).exists()
+
+
+def test_use_decides_already_on_by_org_id_not_the_stale_profile(
+    monkeypatch, tmp_path, capsys
+):
+    # hn: token MATS, profile still personal. `use personal` must switch, not say "already on".
+    fake = FakeMac(
+        live(MATS),
+        {"organizationUuid": PERSONAL, "organizationName": "x's Organization"},
+    )
+    install_fake(monkeypatch, tmp_path, fake)
+    target = {
+        "org_uuid": PERSONAL,
+        "label": "personal",
+        "org_name": "x's Organization",
+        "claudeAiOauth": live(PERSONAL)["claudeAiOauth"],
+        "oauthAccount": {
+            "organizationUuid": PERSONAL,
+            "organizationName": "x's Organization",
+        },
+    }
+    ca.save_login(target)
+    monkeypatch.setattr(ca, "fresh_stored_token", lambda u: target)
+    assert ca.use_local("personal") == 0
+    assert fake.blob["claudeAiOauth"]["organizationUuid"] == PERSONAL
+    assert "mcpOAuth" in fake.blob
+    parked = json.loads(ca.login_path(MATS).read_text())
+    assert parked["parked"] is True
+    assert (
+        parked["oauthAccount"] is None
+    )  # the stale personal profile is not filed under MATS
+    assert not ca.login_path(PERSONAL).exists()
