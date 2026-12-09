@@ -128,14 +128,37 @@ def title_of(note_id: str) -> str:
     return first.lstrip("# ").strip() or note_id
 
 
-def notify(title: str, body: str, doc_id: str) -> None:
-    """Desktop notification; clicking it opens the doc when terminal-notifier is installed."""
-    url = f"https://docs.google.com/document/d/{doc_id}/edit"
+def when(iso: str | None) -> str:
+    """'Wed 16 Dec, 4:39pm EST' in local time."""
+    if not iso:
+        return "never"
+    dt = datetime.fromisoformat(iso).astimezone()
+    return f"{dt:%a %-d %b}, {dt:%-I:%M}{dt:%p}".replace("AM", "am").replace("PM", "pm") + f" {dt:%Z}"
+
+
+def doc_name(e: dict) -> str:
+    """The Google Doc's title, fetched once and cached in the entry; the ID if Drive can't be reached."""
+    if not e.get("doc_name"):
+        res = subprocess.run(["gws", "drive", "files", "get", "--params", json.dumps({"fileId": e["doc_id"], "fields": "name"})],
+                             check=False, capture_output=True, text=True, timeout=30, env={**os.environ, "PATH": PATH})
+        try:
+            e["doc_name"] = json.loads(res.stdout[res.stdout.find("{"):])["name"]
+        except (ValueError, KeyError):
+            return e["doc_id"]
+    return e["doc_name"]
+
+
+def notify(title: str, note_id: str, body: str, e: dict) -> None:
+    """Banner naming the note (subtitle), the doc and the times (body). Clicking it opens the doc
+    when terminal-notifier is installed."""
+    url = f"https://docs.google.com/document/d/{e['doc_id']}/edit"
+    subtitle = f"Bear note: {title_of(note_id)}"
+    body = f"{body} Doc: “{doc_name(e)}”"
     tn = [p for p in (f"{d}/terminal-notifier" for d in PATH.split(":")) if Path(p).exists()]
     if tn:
-        cmd = [tn[0], "-title", title, "-message", body, "-open", url, "-group", f"{LABEL}.{doc_id}"]
+        cmd = [tn[0], "-title", title, "-subtitle", subtitle, "-message", body, "-open", url, "-group", f"{LABEL}.{note_id}"]
     else:
-        cmd = ["osascript", "-e", f"display notification {json.dumps(body)} with title {json.dumps(title)}"]
+        cmd = ["osascript", "-e", f"display notification {json.dumps(body)} with title {json.dumps(title)} subtitle {json.dumps(subtitle)}"]
     subprocess.run(cmd, check=False, capture_output=True, timeout=10)
 
 
@@ -163,7 +186,11 @@ def sync_one(note_id: str, e: dict) -> None:
     if res.returncode:
         print((res.stdout + res.stderr)[-1500:], flush=True)
         if e["status"] != before:  # once per new problem, not every 30 minutes
-            notify("Bear → Google Doc sync blocked", f"{title_of(note_id)}: {e['status']}", e["doc_id"])
+            short = {1: "internal markup left, or the patch was incomplete",
+                     3: "a patch would detach open comments; answer them, then --rebuild"}.get(res.returncode, f"exporter failed (exit {res.returncode})")
+            notify("Bear → Google Doc sync blocked", note_id,
+                   f"Blocked {when(e['last_run'])}: {short}. Doc last updated {when(e.get('last_upload'))}; "
+                   f"retries every 30 min until {when(e['expires'])}.", e)
 
 
 def cmd_run(force: bool) -> int:
@@ -172,7 +199,9 @@ def cmd_run(force: bool) -> int:
             e = reg[note_id]
             if now() >= datetime.fromisoformat(e["expires"]):
                 log(f"{note_id} expired at {e['expires']}; dropped, doc left as last uploaded")
-                notify("Bear → Google Doc sync ended", f"{title_of(note_id)}: no more updates; the doc keeps its last upload", e["doc_id"])
+                notify("Bear → Google Doc sync ended", note_id,
+                       f"Stopped {when(e['expires'])} (started {when(e.get('added'))}). "
+                       f"Doc last updated {when(e.get('last_upload'))}; no more updates.", e)
                 del reg[note_id]
                 continue
             last = e.get("last_run")
