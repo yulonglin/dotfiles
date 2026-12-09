@@ -5,8 +5,10 @@
 # ///
 """Export a Bear note to a Google Doc as a collaborator-facing copy.
 
-The Bear note stays the single home; the Google Doc is rebuilt from it on every run, never edited
-back. Rebuilding with --doc-id keeps the same link.
+The Bear note stays the single home; the Google Doc is built from it on every run, never edited
+back. Updating with --doc-id keeps the same link. With open comments on the doc, the update patches
+it in place (gdoc_patch.py) so the comments stay anchored; with none it replaces the whole body.
+--patch / --rebuild force one or the other; a patch that cannot be made exits 3.
 
 What the share copy does to the note (see the bear skill, "Export to Google Docs"):
   - drops tag lines, inline tags to end of line (#FIXME, #QUESTION, #projects/...) and FIXME comments
@@ -23,16 +25,18 @@ What the share copy does to the note (see the bear skill, "Export to Google Docs
   - images are embedded from the note's attachments (Drive's HTML import keeps data-URI images)
 
 Usage:
-  bear2gdoc.py NOTE_ID --out DIR [--doc-id ID] [--title T] [--drop-section REGEX] [--dry-run]
+  bear2gdoc.py NOTE_ID --out DIR [--doc-id ID [--patch | --rebuild]] [--title T] [--drop-section REGEX] [--dry-run] [--strict]
 
 Needs `bearcli` (outside the Claude Code sandbox) and `gws` with Drive access.
-Exit codes: 0 ok, 1 leftover internal markup found (doc still written unless --strict), 2 usage/tool error.
+Exit codes: 0 ok, 1 leftover internal markup found (doc still written unless --strict) or a patch left
+differences, 2 usage/tool error, 3 cannot patch in place and open comments would detach.
 """
 
 from __future__ import annotations
 
 import argparse
 import base64
+import hashlib
 import html
 import json
 import re
@@ -348,6 +352,8 @@ def main() -> int:
     ap.add_argument("--owner", default="Yulong", help='name in asides like "(Yulong to decide)", which are dropped')
     ap.add_argument("--dry-run", action="store_true", help="write HTML only, do not upload")
     ap.add_argument("--strict", action="store_true", help="refuse to upload if internal markup is left")
+    ap.add_argument("--patch", action="store_true", help="with --doc-id: patch in place even with no open comments")
+    ap.add_argument("--rebuild", action="store_true", help="with --doc-id: replace the whole body even if that detaches open comments")
     a = ap.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
     try:
@@ -368,15 +374,118 @@ def main() -> int:
     if a.dry_run:
         return 1 if left else 0
     title = a.title or raw.splitlines()[0].lstrip("# ").strip()
-    if a.doc_id:
-        cmd = ["gws", "drive", "files", "update", "--params", json.dumps({"fileId": a.doc_id, "fields": "id,webViewLink"})]
+    sources = source_hashes(page)
+    if not a.doc_id:
+        res = upload(a.out, None, title)
+        if res.returncode == 0:
+            write_manifest(json.loads(res.stdout[res.stdout.find("{"):])["id"], sources)
+        return 2 if res.returncode else (1 if left else 0)
+    comments = open_comments(a.doc_id)
+    if a.rebuild or (not comments and not a.patch):
+        if comments:
+            print(f"--rebuild: replacing the whole body detaches {len(comments)} open comment(s):", file=sys.stderr)
+            for c in comments:
+                print("  " + c, file=sys.stderr)
+        res = upload(a.out, a.doc_id, title)
+        if res.returncode == 0:
+            write_manifest(a.doc_id, sources)
+        return 2 if res.returncode else (1 if left else 0)
+    return patch_in_place(a, page, title, sources, comments, left)
+
+
+# ---------------------------------------------------------------- upload, patch, manifest
+
+def gws_json(*args: str, body: dict | None = None) -> dict:
+    cmd = ["gws", *args] + (["--json", json.dumps(body)] if body is not None else [])
+    out = run(cmd, text=True).stdout
+    return json.loads(out[out.find("{"):]) if "{" in out else {}
+
+
+def upload(out: Path, doc_id: str | None, title: str) -> subprocess.CompletedProcess:
+    """Replace the whole body of doc_id (or create a doc) from share-copy.html. Detaches comments."""
+    if doc_id:
+        cmd = ["gws", "drive", "files", "update", "--params", json.dumps({"fileId": doc_id, "fields": "id,webViewLink"})]
     else:
         cmd = ["gws", "drive", "files", "create", "--params", json.dumps({"fields": "id,webViewLink"}),
                "--json", json.dumps({"name": title, "mimeType": "application/vnd.google-apps.document"})]
     cmd += ["--upload", "share-copy.html", "--upload-content-type", "text/html"]
-    res = subprocess.run(cmd, cwd=a.out, capture_output=True, text=True)
+    res = subprocess.run(cmd, cwd=out, capture_output=True, text=True)
     print(res.stdout[-400:], res.stderr[-400:] if res.returncode else "")
-    return 2 if res.returncode else (1 if left else 0)
+    return res
+
+
+def open_comments(doc_id: str) -> list[str]:
+    d = gws_json("drive", "comments", "list", "--params", json.dumps({
+        "fileId": doc_id, "pageSize": 100,
+        "fields": "comments(resolved,deleted,content,author/displayName,quotedFileContent/value)"}))
+    return [f"{c.get('author', {}).get('displayName', '?')} on {(c.get('quotedFileContent') or {}).get('value', '')[:40]!r}: "
+            f"{c.get('content', '')[:80]!r}" for c in d.get("comments", []) if not c.get("resolved") and not c.get("deleted")]
+
+
+def source_hashes(page: str) -> list[str]:
+    """Hash of each embedded figure in page order: the manifest that tells a changed figure from
+    Google's re-encoding of an unchanged one."""
+    return ["s" + hashlib.sha1(base64.b64decode(m)).hexdigest()[:15]
+            for m in re.findall(r'<img src="data:[^;]+;base64,([^"]+)"', page)]
+
+
+def read_manifest(doc_id: str) -> list[str] | None:
+    props = gws_json("drive", "files", "get", "--params", json.dumps({"fileId": doc_id, "fields": "appProperties"})).get("appProperties", {})
+    n = props.get("b2g_img_n")
+    if n is None:
+        return None
+    return [props.get(f"b2g_img_{i}", "") for i in range(int(n))]
+
+
+def write_manifest(doc_id: str, sources: list[str]) -> None:
+    props = {"b2g_img_n": str(len(sources)), **{f"b2g_img_{i}": h for i, h in enumerate(sources)}}
+    gws_json("drive", "files", "update", "--params", json.dumps({"fileId": doc_id, "fields": "id"}), body={"appProperties": props})
+
+
+def trash(doc_id: str) -> None:
+    gws_json("drive", "files", "update", "--params", json.dumps({"fileId": doc_id, "fields": "id"}), body={"trashed": True})
+
+
+def patch_in_place(a, page: str, title: str, sources: list[str], comments: list[str], left: list[str]) -> int:
+    """Patch the live doc to match a fresh import, rehearsed first on a throwaway copy of it."""
+    import gdoc_patch as gp  # beside this script; sys.path[0] is the script's directory
+
+    hrefs = re.findall(r'<a href="#([^"]+)"', page)
+    targets = {m.group(2): html.unescape(re.sub(r"<[^>]+>", "", m.group(3))).strip()
+               for m in re.finditer(r'<h([1-6])[^>]*id="([^"]+)"[^>]*>(.*?)</h\1>', page, re.S)}
+    manifest = read_manifest(a.doc_id)
+    made = []
+    try:
+        res = upload(a.out, None, f"SCRATCH bear2gdoc import — {title}")
+        if res.returncode:
+            return 2
+        scratch = json.loads(res.stdout[res.stdout.find("{"):])["id"]
+        made.append(scratch)
+        rehearsal = gws_json("drive", "files", "copy", "--params", json.dumps({"fileId": a.doc_id, "fields": "id"}),
+                             body={"name": f"SCRATCH bear2gdoc rehearsal — {title}"})["id"]
+        made.append(rehearsal)
+        try:
+            gp.WARNINGS.clear()
+            rep = gp.patch(rehearsal, scratch, hrefs, targets, manifest, sources)
+            if rep["problems"]:
+                raise gp.NeedRebuild("rehearsal left differences: " + "; ".join(rep["problems"][:5]))
+        except gp.NeedRebuild as e:
+            print(f"cannot patch in place: {e}", file=sys.stderr)
+            print(f"{len(comments)} open comment(s) would detach on a full rebuild:", file=sys.stderr)
+            for c in comments:
+                print("  " + c, file=sys.stderr)
+            print("Answer or move them into the Bear note, then rerun with --rebuild.", file=sys.stderr)
+            return 3
+        gp.WARNINGS.clear()
+        rep = gp.patch(a.doc_id, scratch, hrefs, targets, manifest, sources)
+        print(json.dumps({"patched": rep, "open_comments_kept": len(comments)}, indent=1, ensure_ascii=False))
+        if rep["problems"]:
+            return 1
+        write_manifest(a.doc_id, sources)
+        return 1 if left else 0
+    finally:
+        for d in made:
+            trash(d)
 
 
 if __name__ == "__main__":
