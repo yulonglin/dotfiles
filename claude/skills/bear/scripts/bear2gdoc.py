@@ -45,7 +45,7 @@ import markdown
 HL = {"🔴": "#ffcdd2", "🟡": "#fff59d", "🟢": "#c8e6c9", "🔵": "#bbdefb", "🟣": "#e1bee7"}
 CALLOUT_LABEL = {"NOTE": "Note", "TIP": "Tip", "IMPORTANT": "Important", "WARNING": "Warning", "CAUTION": "Caution"}
 MODEL_MARK = re.compile(r"^\*\*(Updated\b|Claude\b|GPT\b|Gemini\b)")
-TAG = r"(?<![\w&/])#[A-Za-z][\w/-]*#?"
+TAG = r"(?<![\w&/(])#[A-Za-z][\w/-]*#?"
 
 
 def run(cmd: list[str], **kw) -> subprocess.CompletedProcess:
@@ -68,8 +68,19 @@ def drop_block(lines: list[str], i: int) -> int:
     """Index just past the list item at i and its more-indented children."""
     base = indent_of(lines[i])
     j = i + 1
-    while j < len(lines) and lines[j].strip() and indent_of(lines[j]) > base:
-        j += 1
+    while j < len(lines):
+        if lines[j].strip():
+            if indent_of(lines[j]) <= base:
+                break
+            j += 1
+            continue
+        k = j  # blank line: keep going only if the next text line is a child
+        while k < len(lines) and not lines[k].strip():
+            k += 1
+        if k < len(lines) and indent_of(lines[k]) > base:
+            j = k
+        else:
+            break
     return j
 
 
@@ -133,7 +144,10 @@ def share_filter(text: str, drop_section: str | None, log: dict, owner: str) -> 
                 indents = sorted({len(x) - len(x.lstrip()) for x in block if re.match(r"\s*(?:\d+[.)]|[-*+])\s", x)})
                 block = [("  " * indents.index(len(x) - len(x.lstrip())) + x.lstrip())
                          if re.match(r"\s*(?:\d+[.)]|[-*+])\s", x) else x for x in block]
-                block[0] = f"**{label}:** " + block[0] if block else f"**{label}:**"
+                if block:
+                    block[0] = f"**{label}:** " + block[0]
+                else:
+                    block = [f"**{label}:**"]
                 out.extend(block)
                 log["callouts_flattened"] += 1
             i = j
@@ -154,7 +168,7 @@ def share_filter(text: str, drop_section: str | None, log: dict, owner: str) -> 
                 log["model_comments" if not body.startswith(">") else "quote_comments"] += 1
                 i = drop_block(lines, i)
                 continue
-            if re.fullmatch(r"~~.*~~\s*", body):
+            if re.fullmatch(r"(?:\[[ xX]\]\s*)?~~.*~~\s*", body):
                 log["struck_items"] += 1
                 i = drop_block(lines, i)
                 continue
@@ -170,7 +184,7 @@ def share_filter(text: str, drop_section: str | None, log: dict, owner: str) -> 
                       lambda m: f"⟦xref:{m.group(1).strip()}¦{(m.group(2) or m.group(1)).strip()}⟧", text, flags=re.I)
     log["heading_links"] += n
     # vault-file pointers, "(vault: `file.md`)" (rules/vault-deliverables.md): private to the author
-    text, n = re.subn(r"\s*\b(?:Details|Source|Sources|See)\s*:\s*\(vault: `[^`]+`\)[^.\n]*\.?", "", text)
+    text, n = re.subn(r"\s*\b(?:Details|Source|Sources|See)\s*:\s*\(vault: `[^`]+`\)[^.\n|]*\.?", "", text)
     log["vault_pointers"] += n
     text, n = re.subn(r"(?:\s*·)?\s*\(vault: `[^`]+`\)", "", text)
     log["vault_pointers"] += n
@@ -178,7 +192,7 @@ def share_filter(text: str, drop_section: str | None, log: dict, owner: str) -> 
     text = re.sub(r"([;,])\s*([.)])", r"\2", text)  # "goal; (vault: ...)." -> "goal."
     # wikilinks: pointer form after sentence end / separator, else alias text
     # "Details: [[note]], section X." -- the whole pointer sentence goes
-    text, n = re.subn(r"\s*\b(?:Details|Source|Sources|See)\s*:\s*\[\[[^\]]+\]\][^.\n]*\.?", "", text)
+    text, n = re.subn(r"\s*\b(?:Details|Source|Sources|See)\s*:\s*\[\[[^\]]+\]\][^.\n|]*\.?", "", text)
     log["wikilink_pointers"] += n
     # after a sentence end, after a "·" separator, or at the end of a table cell
     text, n = re.subn(r"(?:(?<=[.)\]])|\s·)\s*\[\[[^\]]+\]\]|\s*\[\[[^\]]+\]\](?=\s*\|\s*$)", "", text, flags=re.M)
@@ -191,7 +205,7 @@ def share_filter(text: str, drop_section: str | None, log: dict, owner: str) -> 
     text, n = re.subn(rf"\s*\([^()]*\b{re.escape(owner)} to \w+[^()]*\)", "", text)
     log["owner_asides"] += n
     # local paths
-    text, n = re.subn(r"(Source:\s*)?`(?:/Users/|~/)[^`]*`[^.\n]*", "", text)
+    text, n = re.subn(r"(?:\b(?:Source|Sources|Path|Viewer)\s*:\s*)?`(?:/Users/|~/)[^`]*`(?:\s*\([^()]*\))?", "", text)
     log["local_paths"] += n
     # author placeholders: "(link: source needed)", "Other reasons (...): source needed."
     text, n = re.subn(r"\s*\([^()]*source needed[^()]*\)", "", text)
@@ -280,7 +294,8 @@ def to_html(md: str, note_id: str, out: Path) -> str:
             col, inner = HL[inner[:1]], inner[1:]
         return f'<span style="background-color:{col}">{inner}</span>'
 
-    md = re.sub(r"==(.+?)==", hl, md)
+    parts = re.split(r"(```.*?```|`[^`\n]*`)", md, flags=re.S)  # odd parts are code
+    md = "".join(x if k % 2 else re.sub(r"==(.+?)==", hl, x) for k, x in enumerate(parts))
     md = re.sub(r"(?<!~)~~(.+?)~~(?!~)", r"<s>\1</s>", md)
     # Bear nests lists by 2 spaces; python-markdown needs 4
     md = "\n".join(re.sub(r"^( +)", lambda m: " " * (2 * len(m.group(1))), ln) if is_item(ln) or ln.startswith("  ") else ln for ln in md.splitlines())
@@ -295,9 +310,9 @@ def to_html(md: str, note_id: str, out: Path) -> str:
     def img(m: re.Match) -> str:
         name = m.group(1)
         f = out / "attachments" / name
-        if not f.exists():
-            f.parent.mkdir(parents=True, exist_ok=True)
-            f.write_bytes(run(["bearcli", "attachments", "save", note_id, "--filename", name]).stdout)
+        # always refetch: Bear may have replaced the attachment under the same name
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(run(["bearcli", "attachments", "save", note_id, "--filename", name]).stdout)
         b64 = base64.b64encode(f.read_bytes()).decode()
         mime = "image/png" if name.lower().endswith(".png") else "image/jpeg"
         return f'<img src="data:{mime};base64,{b64}" width="620">'
