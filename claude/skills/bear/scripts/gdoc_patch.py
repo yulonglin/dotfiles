@@ -496,6 +496,8 @@ def fix_requests(live: dict, scratch: dict, links: Links, img_live: dict, img_ne
     for n, (a, b) in enumerate(zip(lp, np_)):
         want = wanted_pstyle(b)
         diff = {f: v for f, v in want.items() if not same_pstyle(f, a.pstyle.get(f), v)}
+        if "namedStyleType" in diff:
+            diff = want  # a named style resets the other fields too, so send them all
         if diff:
             ptail.append((a.start, {"updateParagraphStyle": {"range": {"startIndex": a.start, "endIndex": a.end},
                                                             "paragraphStyle": diff, "fields": ",".join(diff)}}))
@@ -570,6 +572,15 @@ def fix_requests(live: dict, scratch: dict, links: Links, img_live: dict, img_ne
             r.append({"createParagraphBullets": {
                 "range": {"startIndex": lp[first].start + off[first], "endIndex": lp[last].end + off[last] + (list_kind(scratch, np_[last].bullet) or (0, 0))[1]},
                 "bulletPreset": "NUMBERED_DECIMAL_ALPHA_ROMAN" if ordered else "BULLET_DISC_CIRCLE_SQUARE"}})
+        # the zeroing above also hit paragraphs that are no longer list items (a quote or callout
+        # inserted after a list inherits its bullet); give them back their own indent. The tabs are
+        # gone again by now, so the original indices hold.
+        for k in range(i, j + 1):
+            if not list_kind(scratch, np_[k].bullet):
+                ind = {f: v for f, v in wanted_pstyle(np_[k]).items() if f in INDENT_FIELDS and (v or {}).get("magnitude")}
+                if ind:
+                    r.append({"updateParagraphStyle": {"range": {"startIndex": lp[k].start, "endIndex": lp[k].end},
+                                                       "paragraphStyle": ind, "fields": ",".join(ind)}})
         bullet_reqs.append((lp[i].start, r))
         i = j + 1
     return reqs, [x for _, x in sorted(bullet_reqs, key=lambda t: -t[0])]

@@ -313,8 +313,9 @@ def to_html(md: str, note_id: str, out: Path) -> str:
     parts = re.split(r"(```.*?```|`[^`\n]*`)", md, flags=re.S)  # odd parts are code
     md = "".join(x if k % 2 else re.sub(r"==(.+?)==", hl, x) for k, x in enumerate(parts))
     md = re.sub(r"(?<!~)~~(.+?)~~(?!~)", r"<s>\1</s>", md)
-    # Bear underline, ~text~: outside code, and only hugging its text, so "~5 MB to ~10" stays as typed
-    parts = re.split(r"(```.*?```|`[^`\n]*`)", md, flags=re.S)
+    # Bear underline, ~text~: outside code and link targets, and only hugging its text, so
+    # "~5 MB to ~10" stays as typed
+    parts = re.split(r"(```.*?```|`[^`\n]*`|\]\([^)\s]*\))", md, flags=re.S)
     md = "".join(x if k % 2 else re.sub(r"(?<![~\w/])~(?=[^\s~])([^~\n]*?[^\s~])~(?![~\w])", r"<u>\1</u>", x)
                  for k, x in enumerate(parts))
     # Bear nests lists by 2 spaces; python-markdown needs 4
