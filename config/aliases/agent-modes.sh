@@ -7,11 +7,17 @@
 #
 #   ~/code       tooling   dotfiles, attention-analyser
 #   ~/Documents  life      admin, comms, health (av-life shows all three)
-#   ~/projects   research  same path on the hn server
+#   ~/vault/research  research  write-ups and notes; ~/projects (data, runs)
+#                               joins as an extra dir. A machine without the
+#                               vault (the hn server) uses ~/projects instead.
 #
-# Each alias first changes into its tree, because whether a session dispatched
-# from a filtered view starts in that tree was not verified. Extra arguments
-# pass through to `claude agents`, e.g. `claude-admin --json --all`.
+# Assumed, not yet verified: a session dispatched from the view starts in the
+# shell's directory (check: run claude-research from a subfolder of the vault
+# and see where the new session lands). Run from
+# inside the tree, the alias stays put, so new sessions start where you are;
+# run from outside it, the alias moves into the tree first, since a session
+# started elsewhere would not show in the filtered view. Extra arguments pass
+# through to `claude agents`, e.g. `claude-admin --json --all`.
 
 _claude_mode_view() {
     local dir=$1
@@ -28,7 +34,9 @@ _claude_mode_view() {
     # with it the ANTHROPIC_API_KEY strip. cd back afterwards, since the
     # subshell no longer contains it.
     local prev=$PWD rc
-    builtin cd "$dir" || return
+    if [[ $PWD != "$dir" && $PWD != "$dir"/* ]]; then
+        builtin cd "$dir" || return
+    fi
     claude agents --cwd "$dir" "$@"
     rc=$?
     builtin cd "$prev"
@@ -39,10 +47,18 @@ _claude_mode_view() {
 # The trailing comment on each line is what `claude-aliases` prints for it.
 claude-tooling()  { _claude_mode_view "$HOME/code" "$@"; }  # dotfiles and tool repos (~/code)
 claude-life()     { _claude_mode_view "$HOME/Documents" "$@"; }  # all life admin: admin, comms, health (~/Documents)
-claude-admin()    { _claude_mode_view "$HOME/Documents/admin" "$@"; }  # taxes, bills, forms, official paperwork
-claude-comms()    { _claude_mode_view "$HOME/Documents/comms" --add-dir "$HOME/vault" "$@"; }  # emails and messages, with the vault
-claude-health()   { _claude_mode_view "$HOME/Documents/health" "$@"; }  # health and medical
-claude-research() { _claude_mode_view "$HOME/projects" --add-dir "$HOME/vault/research" "$@"; }  # experiments, write-ups, Bear notes (~/projects + vault/research)
+claude-admin()    { _claude_mode_view "$HOME/Documents/admin" "$@"; }  # taxes, bills, forms, official paperwork (~/Documents/admin)
+claude-comms()    { _claude_mode_view "$HOME/Documents/comms" --add-dir "$HOME/vault" "$@"; }  # emails and messages (~/Documents/comms)
+claude-health()   { _claude_mode_view "$HOME/Documents/health" "$@"; }  # health and medical (~/Documents/health)
+claude-research() { _claude_research_view "$@"; }  # experiments, write-ups, Bear notes (~/vault/research)
+
+_claude_research_view() {
+    local home=$HOME/vault/research extra=$HOME/projects
+    if [[ ! -d $home ]]; then
+        home=$HOME/projects extra=
+    fi
+    _claude_mode_view "$home" ${extra:+--add-dir} ${extra:+$extra} "$@"
+}
 
 _CLAUDE_MODES_FILE=${${(%):-%x}:A}
 
