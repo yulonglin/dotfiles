@@ -116,7 +116,25 @@ def share_filter(text: str, drop_section: str | None, log: dict, owner: str) -> 
                 log["model_comments"] += 1
             else:
                 label = CALLOUT_LABEL.get(m.group(1).upper(), m.group(1).title())
-                out.append(f"**{label}:** " + " ".join(b.strip() for b in body if b.strip()))
+                # prose lines join into the lead paragraph; list lines keep their own line and indent
+                block: list[str] = []
+                for b in body:
+                    if not b.strip():
+                        continue
+                    if re.match(r"\s*(?:\d+[.)]|[-*+])\s", b):
+                        if block and not re.match(r"\s*(?:\d+[.)]|[-*+])\s", block[-1]):
+                            block.append("")  # Markdown needs a blank line before a list
+                        block.append(b.rstrip())
+                    elif block and not re.match(r"\s*(?:\d+[.)]|[-*+])\s", block[-1]) and block[-1]:
+                        block[-1] += " " + b.strip()
+                    else:
+                        block.append(b.strip())
+                # 2 spaces per nesting level, as in Bear bullets; to_html doubles list indents to 4
+                indents = sorted({len(x) - len(x.lstrip()) for x in block if re.match(r"\s*(?:\d+[.)]|[-*+])\s", x)})
+                block = [("  " * indents.index(len(x) - len(x.lstrip())) + x.lstrip())
+                         if re.match(r"\s*(?:\d+[.)]|[-*+])\s", x) else x for x in block]
+                block[0] = f"**{label}:** " + block[0] if block else f"**{label}:**"
+                out.extend(block)
                 log["callouts_flattened"] += 1
             i = j
             continue
@@ -221,11 +239,23 @@ def add_cross_links(body: str) -> str:
         return link(key, key) if re.search(trigger, before) else m.group(0)
 
     def xref(seg: str) -> str:
-        seg = re.sub(r"⟦xref:([^¦⟧]*)¦([^⟧]*)⟧", lambda m: link(m.group(1).lower(), m.group(2)), seg)
+        # explicit heading links become anchors first, held as placeholders so the plain-text
+        # passes below cannot link "section 2" or "Appendix B.2" again inside them
+        held: list[str] = []
+
+        def hold(m: re.Match) -> str:
+            target, label = m.group(1).strip(), m.group(2)
+            # full heading text first; else its number ("4.3", "A.1", "Appendix D"), as head() keys them
+            num = re.match(r"(Appendix [A-Z]|[A-Z]\.\d+|\d+(?:\.\d+)?)\b", target)
+            key = target.lower() if target.lower() in ids else (num.group(1) if num else None)
+            held.append(link(key, label) if key in ids else label)
+            return f"\x00{len(held) - 1}\x00"
+
+        seg = re.sub(r"⟦xref:([^¦⟧]*)¦([^⟧]*)⟧", hold, seg)
         seg = re.sub(r"\bFigure (\d+[a-z]?)\b(?!:)", lambda m: link(f"Figure {m.group(1)}", m.group(0)), seg)
         seg = re.sub(r"\bAppendix ([A-Z](?:\.\d+)?)\b", lambda m: link(m.group(1) if "." in m.group(1) else m.group(0), m.group(0)), seg)
         seg = re.sub(r"(?<![\d.§])\b([1-9](?:\.[1-9])?)\b(?![\d.%×])", lambda m: numbered(m, seg), seg)
-        return seg
+        return re.sub(r"\x00(\d+)\x00", lambda m: held[int(m.group(1))], seg)
 
     out, skip = [], 0
     for part in re.split(r"(<[^>]+>)", body):
