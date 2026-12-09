@@ -200,7 +200,7 @@
       },
       {
         "model": "glm",
-        "label": "GLM 5.3",
+        "label": "GLM 5.4",
         "description": "OpenRouter, pay per token"
       },
       {
@@ -1103,10 +1103,13 @@
     "deepseek": {
       "autoCompactWindow": 262144
     },
-    "glm-5.3": {
+    "glm-5.4": {
       "autoCompactWindow": 262124
     },
     "glm": {
+      "autoCompactWindow": 262124
+    },
+    "glm-5.3": {
       "autoCompactWindow": 262124
     },
     "kimi-k3.1-pro": {
