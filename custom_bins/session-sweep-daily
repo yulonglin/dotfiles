@@ -1,0 +1,72 @@
+#!/usr/bin/env zsh
+# Start the daily session sweep as a Claude Code background job.
+#
+# launchd (com.user.session-sweep, installed by scripts/cleanup/setup_session_sweep.sh)
+# runs this once a day. It starts `claude --bg` with the `session-sweep` skill from
+# the dotfiles checkout, so the sweep runs as an ordinary background job on the
+# claude.ai login: it shows in agent view, and its question bundle reaches the
+# phone through AskUserQuestion. It is not `claude -p`, which would bill the shell's
+# API key (delegation.md).
+#
+# It skips the day when an earlier sweep is still open (working, waiting or
+# blocked), so unanswered sweeps never stack up.
+#
+#   session-sweep-daily            start today's sweep (or skip, saying why)
+#   session-sweep-daily --dry-run  say what it would do, start nothing
+#   session-sweep-daily --help
+set -euo pipefail
+
+SWEEP_NAME="session-sweep-daily"
+DOT_DIR="${0:A:h:h}"
+OPEN_STATES=(working waiting blocked)
+
+# launchd starts with a bare PATH; the sweep itself needs claude, gh, git and rg.
+path=("$HOME/.local/bin" /opt/homebrew/bin /usr/local/bin "$DOT_DIR/custom_bins" $path)
+export PATH
+
+stamp() { print -r -- "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] $*"; }
+
+dry_run=false
+case "${1:-}" in
+  --dry-run|-n) dry_run=true ;;
+  --help|-h) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  "") ;;
+  *) print -u2 "session-sweep-daily: unknown option $1 (see --help)"; exit 2 ;;
+esac
+
+if ! command -v claude >/dev/null; then
+  stamp "claude not found on PATH; no sweep started"
+  exit 1
+fi
+
+# Any earlier sweep still open? Match on the name this script gives its jobs.
+open_ids=$(claude agents --json --all | python3 -c '
+import json, sys
+name, states = sys.argv[1], set(sys.argv[2:])
+for s in json.load(sys.stdin):
+    if s.get("name") == name and s.get("state") in states:
+        print(s["id"], s["state"])
+' "$SWEEP_NAME" $OPEN_STATES)
+
+if [[ -n "$open_ids" ]]; then
+  stamp "skipped: an earlier sweep is still open (${open_ids//$'\n'/, }); answer or close it first"
+  exit 0
+fi
+
+prompt="/session-sweep Scheduled daily run, started by launchd (com.user.session-sweep). \
+Run every step. Put every decision in one AskUserQuestion bundle. \
+Leave this session and any other session named $SWEEP_NAME alone. \
+Never pass --discard-unpushed or --force-remove-worktree."
+
+if $dry_run; then
+  stamp "dry run: would start, from $DOT_DIR: claude --bg --name $SWEEP_NAME <prompt>"
+  print -r -- "prompt: $prompt"
+  exit 0
+fi
+
+cd "$DOT_DIR"
+out=$(claude --bg --name "$SWEEP_NAME" "$prompt" 2>&1) || {
+  stamp "claude --bg failed: $out"
+  exit 1
+}
+stamp "started sweep: ${out//$'\n'/ }"

@@ -5,6 +5,8 @@ description: Clean up and finish every open Claude Code session on this machine 
 
 # Session Sweep
 
+This skill also runs once a day by itself: launchd job `com.user.session-sweep` (installed by `scripts/cleanup/setup_session_sweep.sh`, under deploy's Claude-cleanup component) runs `custom_bins/session-sweep-daily` at 09:30, which starts a background job named `session-sweep-daily` and skips the day while an earlier one is still open. Its log is `~/Library/Logs/com.user.session-sweep.log`.
+
 ## "Done" in agent view is not done
 
 A background session shows `done` once it writes a `result:` line. That line often still hands work back ("still needs", "await your merge", "pull", "drafted, unsent"), and its worktree can hold commits that exist on no remote. On 2026-11-07, three attention-analyser sessions were `done` while 3.6k lines of their work sat in worktrees of a repo with no remote, and `claude rm` would have been the only thing between that work and deletion. **Finish a session before closing it**: closing is the last step, never the sweep.

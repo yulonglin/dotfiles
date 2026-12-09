@@ -1485,6 +1485,9 @@ queue_scheduled_job() {
         queue_scheduled_job claude-cleanup "$DOT_DIR/scripts/cleanup/setup_claude_cleanup.sh"
         queue_scheduled_job tmpdir-cleanup "$DOT_DIR/scripts/cleanup/setup_claude_tmpdir_cleanup.sh"
         queue_scheduled_job cache-clean "$DOT_DIR/scripts/cleanup/setup_cache_clean.sh"
+        # Daily background job that runs the session-sweep skill: finishes and
+        # closes done sessions, bundles the open questions.
+        queue_scheduled_job session-sweep "$DOT_DIR/scripts/cleanup/setup_session_sweep.sh"
     fi
 
     if [[ "$DEPLOY_AI_UPDATE" == "true" ]]; then
