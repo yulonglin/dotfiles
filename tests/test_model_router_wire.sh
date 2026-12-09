@@ -39,7 +39,7 @@ EOF
 
 # The two-phase sequence below is pinned on the base-url wiring (the one that
 # carries the token); the proxy wiring has its own section at the end. The real
-# source says `wiring = "auto"`, which is proxy on macOS, so pin a copy.
+# source says `wiring = "proxy"`, so pin a copy.
 sed 's/^wiring = .*/wiring = "base-url"/' "$REPO_ROOT/config/model-router.toml" >"$WORK/source.toml"
 grep -q '^wiring = "base-url"' "$WORK/source.toml" || fail "could not pin wiring in the source copy"
 export MODEL_ROUTER_SOURCE="$WORK/source.toml"
@@ -49,6 +49,9 @@ export MODEL_ROUTER_CONFIG="$WORK/config.toml"
 export MODEL_ROUTER_MANAGED="$WORK/managed.d/50-model-router.json"
 export MODEL_ROUTER_STAGED="$WORK/staged.json"
 export MODEL_ROUTER_AGENTS="$WORK/agents"
+# Off macOS the proxy drop-in names the router's CA in NODE_EXTRA_CA_CERTS.
+export MODEL_ROUTER_CA="$WORK/mitm/ca.pem"
+mkdir -p "$WORK/mitm" && printf 'fake CA\n' >"$MODEL_ROUTER_CA"
 
 # --- Phase 1: stage, print the sudo line, keep the gateway keys in the user file ---
 out="$("$WIRE" apply --no-restart)"
@@ -285,6 +288,13 @@ out="$("$WIRE" apply --install --no-restart </dev/null)"
 printf '%s' "$out" | grep -q 'NOT proxy: proxy helper .* is missing' || fail "a missing helper did not hold the proxy back: $out"
 cmp -s "$WORK/managed.base-url.json" "$MODEL_ROUTER_MANAGED" || fail "a missing helper still replaced the base-url drop-in"
 mv "$WORK/launcher.away" "$MODEL_ROUTER_LAUNCHER"
+if [ "$(uname -s)" != Darwin ]; then
+  mv "$MODEL_ROUTER_CA" "$WORK/ca.away"
+  out="$("$WIRE" apply --install --no-restart </dev/null)"
+  printf '%s' "$out" | grep -q "NOT proxy: the router's CA .* does not exist yet" || fail "a missing CA did not hold the proxy back: $out"
+  cmp -s "$WORK/managed.base-url.json" "$MODEL_ROUTER_MANAGED" || fail "a missing CA still replaced the base-url drop-in"
+  mv "$WORK/ca.away" "$MODEL_ROUTER_CA"
+fi
 # A proxy the user set themselves survives: no staging over it, no swap.
 python3 - "$CLAUDE_SETTINGS" <<'PY'
 import json, sys
@@ -299,10 +309,13 @@ cp "$WORK/settings.pre-proxy.json" "$CLAUDE_SETTINGS"
 unset MODEL_ROUTER_SUDO
 out="$("$WIRE" apply --no-restart)"
 printf '%s' "$out" | grep -q 'wiring:  proxy' || fail "apply did not report the proxy wiring: $out"
-python3 - "$MODEL_ROUTER_STAGED" "$MODEL_ROUTER_LAUNCHER" <<'PY' || fail "staged proxy drop-in has the wrong keys"
-import json, sys
+python3 - "$MODEL_ROUTER_STAGED" "$MODEL_ROUTER_LAUNCHER" "$MODEL_ROUTER_CA" <<'PY' || fail "staged proxy drop-in has the wrong keys"
+import json, platform, sys
 d = json.load(open(sys.argv[1]))
-assert d["env"] == {"HTTPS_PROXY": "http://127.0.0.1:8787", "CLAUDE_CODE_ENABLE_PROXY_AUTH_HELPER": "1", "CLAUDE_CODE_GATEWAY_HINT_HEADERS": "1"}, d
+want = {"HTTPS_PROXY": "http://127.0.0.1:8787", "CLAUDE_CODE_ENABLE_PROXY_AUTH_HELPER": "1", "CLAUDE_CODE_GATEWAY_HINT_HEADERS": "1"}
+if platform.system() != "Darwin":
+    want["NODE_EXTRA_CA_CERTS"] = sys.argv[3]
+assert d["env"] == want, d
 assert d["proxyAuthHelper"] == f"{sys.argv[2]} proxy-authorization", d
 assert set(d) == {"env", "proxyAuthHelper"}, d
 assert "0123456789abcdef" not in json.dumps(d), "the proxy drop-in carries the ingress token"
@@ -316,12 +329,18 @@ if "$WIRE" apply --check >/dev/null 2>&1; then fail "--check passed with the bas
 cp "$MODEL_ROUTER_STAGED" "$MODEL_ROUTER_MANAGED"
 out="$("$WIRE" apply --no-restart)"
 printf '%s' "$out" | grep -q 'committable again' || fail "proxy phase 2 did not report the strip: $out"
-for k in HTTPS_PROXY CLAUDE_CODE_ENABLE_PROXY_AUTH_HELPER CLAUDE_CODE_GATEWAY_HINT_HEADERS ANTHROPIC_BASE_URL; do
+for k in HTTPS_PROXY CLAUDE_CODE_ENABLE_PROXY_AUTH_HELPER CLAUDE_CODE_GATEWAY_HINT_HEADERS NODE_EXTRA_CA_CERTS ANTHROPIC_BASE_URL; do
   has_key "$CLAUDE_SETTINGS" "$k" && fail "proxy phase 2 left $k in the user file"
 done
 has_top "$CLAUDE_SETTINGS" proxyAuthHelper && fail "proxy phase 2 left proxyAuthHelper in the user file"
 has_key "$CLAUDE_SETTINGS" HTTP_PROXY || fail "proxy phase 2 removed the user's own HTTP_PROXY"
 "$WIRE" apply --check >/dev/null 2>&1 || fail "--check fails after the proxy migration: $("$WIRE" apply --check 2>&1)"
+if [ "$(uname -s)" != Darwin ]; then
+  # An installed proxy drop-in does not excuse a missing CA: --check must flag it.
+  mv "$MODEL_ROUTER_CA" "$WORK/ca.away"
+  if "$WIRE" apply --check >/dev/null 2>&1; then fail "--check passed with the proxy drop-in installed but the router CA gone"; fi
+  mv "$WORK/ca.away" "$MODEL_ROUTER_CA"
+fi
 "$WIRE" status | grep -q 'HTTPS proxy http://127.0.0.1:8787 (Remote Control works) (from managed drop-in)' || fail "status does not report the proxy drop-in: $("$WIRE" status)"
 # A user-set (non-loopback) HTTPS_PROXY is never stripped or counted as the gateway.
 python3 - "$CLAUDE_SETTINGS" <<'PY'

@@ -93,10 +93,12 @@ picker-replace-built-in = false
 #              Needs the router CA trusted once (`bootstrap.sh trust-ca`), and
 #              while the router is down sessions and their tools have no network.
 #   "base-url" ANTHROPIC_BASE_URL with the ingress token. No Remote Control.
-#   "auto"     proxy on macOS, base-url elsewhere (proxy is untested on Linux).
-# Switched from base-url 2026-11-12 so Remote Control works while routed
-# (alignment-hive issue 94, fixed by the proxy wiring in model-router 0.1.42).
-wiring = "auto"
+#   "auto"     proxy on macOS, base-url elsewhere (the plugin calls proxy untested on Linux).
+# Off macOS the proxy drop-in also sets NODE_EXTRA_CA_CERTS to the router's CA.
+# macOS moved from base-url 2026-11-12 so Remote Control works while routed
+# (alignment-hive issue 94, fixed by the proxy wiring in model-router 0.1.42);
+# Linux followed 2026-11-30 for the same reason.
+wiring = "proxy"
 
 # Auto mode: once a session has a GPT reply with tool calls, Claude Code checks
 # that call and every later one with Sonnet on the Claude plan. With this on,

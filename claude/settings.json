@@ -161,7 +161,6 @@
     ],
     "defaultMode": "auto"
   },
-  "model": "opus",
   "modelPicker": {
     "options": [
       {
@@ -960,6 +959,7 @@
       "gemini",
       "tmux:*",
       "tmux-cli",
+      "rex:*",
       "trash",
       "pueue:*",
       "systemctl:*",

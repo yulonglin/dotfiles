@@ -220,7 +220,7 @@ De-duplicate first: three families raising one point is **one finding with three
 |---|---|
 | (a) Factual / statistical errors | A number, a test, or a claim about the data that is wrong |
 | (b) Overclaims and missing nulls | Causal verbs the design does not support; a rate with no null or ceiling; an interval omitting a known source of variation |
-| (c) Presentation and clarity | Topic headings that should be claims, numbers in prose that should be a figure, undefined jargon |
+| (c) Presentation and clarity | Results headings that should be claims, setup headings with a summary bolted on, numbers in prose that should be a figure, undefined jargon |
 | **(d) Disagreements between members** | Where seats reached opposite conclusions on the same passage |
 
 **(d) is the highest-signal bucket and must never be averaged away.** Report both positions and who held each, then adjudicate against the data yourself. A synthesis that resolves a contradiction into a middle position has destroyed the finding — the chair is instructed not to, and you should check that it did not.
