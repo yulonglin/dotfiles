@@ -378,7 +378,9 @@ def main() -> int:
     if not a.doc_id:
         res = upload(a.out, None, title)
         if res.returncode == 0:
-            write_manifest(json.loads(res.stdout[res.stdout.find("{"):])["id"], sources)
+            new_id = json.loads(res.stdout[res.stdout.find("{"):])["id"]
+            write_manifest(new_id, sources)
+            (a.out / f"uploaded-{new_id}.html").write_text(page)  # what the doc now holds, for link_retargets
         return 2 if res.returncode else (1 if left else 0)
     comments = open_comments(a.doc_id)
     if a.rebuild or (not comments and not a.patch):
@@ -389,6 +391,7 @@ def main() -> int:
         res = upload(a.out, a.doc_id, title)
         if res.returncode == 0:
             write_manifest(a.doc_id, sources)
+            (a.out / f"uploaded-{a.doc_id}.html").write_text(page)
         return 2 if res.returncode else (1 if left else 0)
     return patch_in_place(a, page, title, sources, comments, left)
 
@@ -454,9 +457,35 @@ def trash(doc_id: str) -> None:
     gws_json("drive", "files", "update", "--params", json.dumps({"fileId": doc_id, "fields": "id"}), body={"trashed": True})
 
 
+def link_retargets(old_page: str, new_page: str) -> list[str]:
+    """In-doc links whose label stayed but whose target changed since the last upload. The Docs API
+    cannot write in-doc links, and a patch keeps a link whose label is unchanged, so such a link
+    would silently keep pointing at the old section."""
+    def by_label(page: str) -> dict[str, list[str]]:
+        out: dict[str, list[str]] = {}
+        for href, label in re.findall(r'<a href="#([^"]+)">(.*?)</a>', page, re.S):
+            out.setdefault(re.sub(r"<[^>]+>", "", label).strip(), []).append(href)
+        return out
+    old, new = by_label(old_page), by_label(new_page)
+    return [f"{label!r}: #{o} -> #{n}" for label in new.keys() & old.keys() if len(new[label]) == len(old[label])
+            for o, n in zip(old[label], new[label]) if o != n]
+
+
 def patch_in_place(a, page: str, title: str, sources: list[str], comments: list[str], left: list[str]) -> int:
     """Patch the live doc to match a fresh import, rehearsed first on a throwaway copy of it."""
     import gdoc_patch as gp  # beside this script; sys.path[0] is the script's directory
+
+    last = a.out / f"uploaded-{a.doc_id}.html"
+    moved = link_retargets(last.read_text(), page) if last.exists() else []
+    if moved:
+        print("cannot patch in place: in-doc links changed target (the API cannot rewrite them):", file=sys.stderr)
+        for m in moved:
+            print("  " + m, file=sys.stderr)
+        print(f"A full rebuild fixes them but detaches {len(comments)} open comment(s):", file=sys.stderr)
+        for c in comments:
+            print("  " + c, file=sys.stderr)
+        print("Answer or move the comments into the Bear note, then rerun with --rebuild.", file=sys.stderr)
+        return 3
 
     hrefs = re.findall(r'<a href="#([^"]+)"', page)
     targets = {m.group(2): html.unescape(re.sub(r"<[^>]+>", "", m.group(3))).strip()
@@ -490,6 +519,7 @@ def patch_in_place(a, page: str, title: str, sources: list[str], comments: list[
         if rep["problems"]:
             return 1
         write_manifest(a.doc_id, sources)
+        last.write_text(page)
         return 1 if left else 0
     finally:
         for d in made:
