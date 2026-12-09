@@ -58,7 +58,7 @@ For a repo that already has a remote and PR review (dotfiles), an unmerged sessi
 
 ## Step 4: One bundle of decisions, relayed to the sessions
 
-Collect every blocked session's pending question with its options verbatim. **Pending means unanswered**: an `AskUserQuestion` `tool_use` in `~/.claude/projects/*/<sessionId>.jsonl` with no matching `tool_result` — the last card asked is usually already answered. Most blocked sessions instead wait on a prose decision (a ⚠️ line or `>` quote in the last assistant message), so read that too. Include open cards and unsent prompts in interactive panes. Add every unmerged PR that needs Yulong's call, and every verified-open manual action. Ask them in one `AskUserQuestion` bundle (four per call, several calls in one message), each question naming its session and PR. Then act on the answers yourself, or `SendMessage` the answer to the session that asked so it finishes its own work. A session that died mid-work gets a `SendMessage` nudge with `notify_when_idle: true`, naming where it stopped and asking for a fresh `result:` line; it continues only work Yulong already authorised there.
+Collect every blocked session's pending question with its options verbatim. **Pending means unanswered**: an `AskUserQuestion` `tool_use` in `~/.claude/projects/*/<sessionId>.jsonl` with no matching `tool_result` — the last card asked is usually already answered. Most blocked sessions instead wait on a prose decision (a ⚠️ line or `>` quote in the last assistant message), so read that too. Include open cards and unsent prompts in interactive panes. Add every unmerged PR that needs Yulong's call, and every verified-open manual action. Write them to the Bear note first (Step 6), so the list survives a bundle nobody answers, then ask them in one `AskUserQuestion` bundle (four per call, several calls in one message), each question naming its session and PR. Then act on the answers yourself, or `SendMessage` the answer to the session that asked so it finishes its own work. A session that died mid-work gets a `SendMessage` nudge with `notify_when_idle: true`, naming where it stopped and asking for a fresh `result:` line; it continues only work Yulong already authorised there.
 
 ## Step 5: Close only what is finished, reversibly
 
@@ -72,6 +72,26 @@ Collect every blocked session's pending question with its options verbatim. **Pe
 
 Leave in agent view any session whose follow-up is still open — it is the reminder — unless Yulong says to clear it, and leave interactive sessions running.
 
-## Step 6: Report
+## Step 6: Report — the Bear note is where Yulong looks
 
-A map of removed, kept and why; what landed where (repo URL, merge commit, test count before and after); disk freed, as the sum of the `du -sh` sizes recorded before each removal; the verified-open list grouped by who acts; and the archive path. Gates and sandbox refusals hit on the way (a denied `git branch -D`, expired `gws` auth) are reported, not retried.
+**Everything that needs Yulong goes in one Bear note, `Claude sessions: needs you`, and nowhere else** — never Things, which he keeps for his own admin (`things3`), and never a second note. The sweep owns the note and rewrites it every run, so it always shows the current list and never piles up. Load `bear` before the first call; create the note with `ifNotExists` if it is missing.
+
+```
+# Claude sessions: needs you
+Updated Wed 9 Dec, 09:41 ET by sweep job d67d699e. Answer the questions in it: `claude attach d67d699e`
+
+## Decisions
+- [ ] **dotfiles PR #460** (job 1a2b3c4d): merge the hook change? Lean: merge, tests green.
+
+## Hand actions
+- [ ] Sign in to `gws` again: `gws auth login` (Gmail drafts check failed)
+
+## Yulong's notes
+```
+
+- **Decisions** are the questions from Step 4, one `- [ ]` line each: the session or PR, the question, the lean. **Hand actions** are things only Yulong can do (a sign-in, an approval in a web UI, a physical step), each with its exact command or link. Nothing else goes in: what was removed and kept, disk freed and the archive path stay in the sweep's own closing report.
+- An empty list is written too, as one line: `Nothing needs you (checked <time>).` A stale list that looks current is the failure (`communication.md`).
+- **Before rewriting, read the note** (`read_note_content`, keep the `hash`). A ticked `- [ ]` is Yulong saying it is done: check it against live state and drop it if so, or keep it unticked with a one-line reason. Copy `## Yulong's notes` across verbatim, never edited. Then `overwrite_note` with that `baseHash`.
+- **Push once**, with `PushNotification`, only when the list has something new since the last run: one line naming the count and the note, such as `3 need you (2 decisions, 1 sign-in): Bear "Claude sessions: needs you"`. No push for an unchanged or empty list.
+
+The sweep's closing message, as for any background job, is the operator's record: a map of removed, kept and why; what landed where (repo URL, merge commit, test count before and after); disk freed, as the sum of the `du -sh` sizes recorded before each removal; and the archive path. Gates and sandbox refusals hit on the way (a denied `git branch -D`, expired `gws` auth) are reported, not retried.

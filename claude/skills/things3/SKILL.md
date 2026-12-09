@@ -13,9 +13,11 @@ An area has no headings, so a task added straight to an area cannot be sorted la
 
 | Kind of task | Project | Heading |
 |---|---|---|
-| Admin, paperwork, follow-ups, hand steps Claude hands back | 📋 paperwork | `unsorted` |
+| Admin, paperwork, follow-ups Yulong asked to add | 📋 paperwork | `unsorted` |
 | Something to buy | 💸 buy | the heading that fits (`groceries`, `online`, …) |
 | Research work | the project under 🔭 Project: Research that it belongs to | ask if none fits |
+
+**Add a to-do only when Yulong asks for one.** A step a Claude session hands back (merge a PR, answer a question, run a command, sign in again) never goes to Things: it stays in the session's closing report, and the daily `session-sweep` collects the open ones into the Bear note `Claude sessions: needs you`. Claude's hand-backs had been cluttering `📋 paperwork` (Yulong, 2026-12-09).
 
 `unsorted` is the paperwork inbox: Yulong sorts it into Time-sensitive, Do, Defer, Delegate or Delete himself, so never file a task under those headings for him. When no project fits, use the Things Inbox (omit `list_id`), not an area.
 
