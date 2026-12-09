@@ -177,7 +177,21 @@ claude() {
             unset IMESSAGE_STATE_DIR
             channels+=(plugin:imessage@claude-plugins-official)
         fi
+        local -a _chan_args
         if [[ ${#channels[@]} -gt 0 ]]; then
+            _chan_args+=(--channels "${channels[@]}")
+        fi
+        # Signal channel (tools/signal-channel): opt-in per session via
+        # claude-signal, since it reaches the owner's personal account.
+        if [[ "${CLAUDE_SIGNAL:-}" == 1 ]]; then
+            # One argument per line; this file is also sourced by bash, so no zsh-only expansions.
+            local _sig_out _sig_l
+            _sig_out=$(signal-channel launch-args) || return 1
+            while IFS= read -r _sig_l; do
+                [[ -n "$_sig_l" ]] && _chan_args+=("$_sig_l")
+            done <<< "$_sig_out"
+        fi
+        if [[ ${#_chan_args[@]} -gt 0 ]]; then
             # Insert BEFORE a `--` terminator when the caller supplied one.
             # Appending unconditionally put these flags AFTER `--`, where they
             # stop being options and become prompt text — silently: the session
@@ -197,7 +211,7 @@ claude() {
                     _pre+=("$_a")
                 fi
             done
-            args=("${_pre[@]}" --channels "${channels[@]}" "${_post[@]}")
+            args=("${_pre[@]}" "${_chan_args[@]}" "${_post[@]}")
         fi
     fi
 
@@ -344,6 +358,13 @@ claude() {
     else
         "${_tl_launch[@]}" claude "${args[@]}"
     fi
+}
+# Claude Code with the Signal channel: Note to Self plus paired contacts reach this
+# session. Setup, unlock after reboot, pairing: `signal-channel --help`.
+claude-signal() {
+    signal-channel ping \
+        || echo "claude-signal: the Signal daemon is not answering; run \`signal-channel unlock\` (starting anyway)" >&2
+    CLAUDE_SIGNAL=1 claude "$@"
 }
 # Shadows /usr/bin/cc only when typed interactively; make and build scripts
 # still find the C compiler on PATH. Use `command cc` for the compiler by hand.

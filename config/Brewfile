@@ -12,6 +12,9 @@ brew "mas"
 
 # ── CLI formulae ──
 brew "googleworkspace-cli"
+brew "qrencode"
+brew "signal-cli"
+brew "sqlcipher"
 brew "switchaudio-osx"
 
 # ── Casks (official Homebrew casks) ──
