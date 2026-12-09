@@ -512,12 +512,15 @@ def fix_requests(live: dict, scratch: dict, links: Links, img_live: dict, img_ne
                 continue
             sl, ll = b.styles[k].get("link") or {}, a.styles[k].get("link") or {}
             verdict = links.same(ll, sl)
-            if verdict == "lost" and (k == 0 or links.same(a.styles[k - 1].get("link") or {}, b.styles[k - 1].get("link") or {}) != "lost"):
+            # a lost link to a heading can be written once that heading has an id (ensure_heading_ids);
+            # one to a figure caption cannot, since the API cannot create the bookmark it needs
+            relink = verdict == "lost" and links.live_link(sl) is not None
+            if verdict == "lost" and not relink and (k == 0 or links.same(a.styles[k - 1].get("link") or {}, b.styles[k - 1].get("link") or {}) != "lost"):
                 end = k
                 while end < len(b.chars) and links.same(a.styles[end].get("link") or {}, b.styles[end].get("link") or {}) == "lost":
                     end += 1
                 WARNINGS.append(f"in-doc link left as plain text: {b.text[k:end]!r} in {b.text[:50]!r}")
-            bad = a.keys[k] != b.keys[k] or verdict is False or n in restyle
+            bad = a.keys[k] != b.keys[k] or verdict is False or n in restyle or relink
             if not bad:
                 k += 1
                 continue
@@ -624,6 +627,29 @@ def verify(live: dict, scratch: dict, links: Links, img_live: dict, img_new: dic
     return probs
 
 
+def ensure_heading_ids(doc_id: str, live: dict, targets: dict[str, str]) -> bool:
+    """Give every heading that an in-doc link targets a heading id. Drive's HTML import leaves
+    headings without one, so nothing can link to them; setting the named style again makes Docs
+    assign one (measured 9 Dec 2026), and a link to {"headingId": ...} is then accepted. The text
+    and its comments stay put; fix_requests restores any heading style the reset changed."""
+    want = {t.strip().lower() for t in targets.values()}
+    reqs = []
+    for e in live["body"]["content"]:
+        p = e.get("paragraph")
+        if not p:
+            continue
+        ps = p.get("paragraphStyle", {})
+        name = ps.get("namedStyleType", "")
+        text = "".join(x.get("textRun", {}).get("content", "") for x in p["elements"]).strip().lower()
+        if name.startswith("HEADING") and not ps.get("headingId") and text in want:
+            rng = {"startIndex": e["startIndex"], "endIndex": e["endIndex"]}
+            reqs += [{"updateParagraphStyle": {"range": rng, "paragraphStyle": {"namedStyleType": "NORMAL_TEXT"}, "fields": "namedStyleType"}},
+                     {"updateParagraphStyle": {"range": rng, "paragraphStyle": {"namedStyleType": name}, "fields": "namedStyleType"}}]
+    if reqs:
+        batch(doc_id, reqs)
+    return bool(reqs)
+
+
 def patch(doc_id: str, scratch_id: str, hrefs: list[str], targets: dict[str, str],
           manifest: list[str] | None, source_hashes: list[str] | None) -> dict:
     """Make doc_id match scratch_id. Returns a report; raises NeedRebuild before writing anything
@@ -640,6 +666,8 @@ def patch(doc_id: str, scratch_id: str, hrefs: list[str], targets: dict[str, str
     text_reqs = [r for _, rs in sorted(plans, key=lambda t: -t[0]) for r in rs]
     batch(doc_id, text_reqs, live["revisionId"])
     live = get_doc(doc_id)
+    if ensure_heading_ids(doc_id, live, targets):
+        live = get_doc(doc_id)
     fresh = set(live.get("inlineObjects", {})) - before_objs
     img_live = {**{o: img_live[o] for o in img_live if o in live.get("inlineObjects", {})}, **{o: "fresh" for o in fresh}}
     style_reqs, bullet_runs = fix_requests(live, scratch, links, img_live, img_new)
