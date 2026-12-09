@@ -506,26 +506,51 @@ def box_pass(doc_id: str) -> None:
         v = ((c or {}).get("color") or {}).get("rgbColor")
         return "#%02x%02x%02x" % tuple(round(v.get(k, 0) * 255) for k in ("red", "green", "blue")) if v is not None else ""
 
-    def bar(color: str, width: float) -> dict:
-        return {"color": rgb(color), "width": {"magnitude": width, "unit": "PT"}, "padding": {"magnitude": 8, "unit": "PT"}, "dashStyle": "SOLID"}
+    def bar(color: str, width: float, pad: float) -> dict:
+        return {"color": rgb(color), "width": {"magnitude": width, "unit": "PT"}, "padding": {"magnitude": pad, "unit": "PT"}, "dashStyle": "SOLID"}
+
+    def left(ps: dict) -> float:
+        return min((ps.get(f) or {}).get("magnitude") or 0 for f in ("indentStart", "indentFirstLine"))
 
     tints = {t: (t, a) for t, a in CALLOUT_COLOR.values()}
     try:
         doc = gws_json("docs", "documents", "get", "--params", json.dumps({"documentId": doc_id}))
-        reqs = []
+        # (element, kind) per body paragraph; kind is a callout tint, "quote", or None
+        paras = []
         for e in doc["body"]["content"]:
             p = e.get("paragraph")
             if not p:
+                paras.append((None, None))  # a table or break ends a box
                 continue
             runs = [x["textRun"].get("textStyle", {}) for x in p["elements"] if "textRun" in x and x["textRun"]["content"].strip()]
             tint = next((hexof(r.get("backgroundColor")) for r in runs if hexof(r.get("backgroundColor")) in tints), None)
-            if tint:
-                want = {"shading": {"backgroundColor": rgb(tint)}, "borderLeft": bar(tints[tint][1], 3)}
-            elif any(hexof(r.get("foregroundColor")) == QUOTE_FG for r in runs):
-                want = {"borderLeft": bar(QUOTE_BAR, 2.25)}
+            quote = not tint and any(hexof(r.get("foregroundColor")) == QUOTE_FG for r in runs)
+            paras.append((e, tint or ("quote" if quote else None)))
+        # Docs draws a paragraph's bar and shading from its own indent, so a nested list item would
+        # push the box right. Pad each bar by the paragraph's extra indent over the box's shallowest
+        # paragraph, so the bar and shading line up and only the text moves in.
+        base: dict[int, float] = {}
+        k = 0
+        while k < len(paras):
+            j = k
+            while j + 1 < len(paras) and paras[k][1] and paras[j + 1][1] == paras[k][1]:
+                j += 1
+            if paras[k][1]:
+                b = min(left(paras[n][0]["paragraph"]["paragraphStyle"]) for n in range(k, j + 1))
+                base.update(dict.fromkeys(range(k, j + 1), b))
+            k = j + 1
+        reqs = []
+        for n, (e, kind) in enumerate(paras):
+            if e is None:
+                continue
+            ps = e["paragraph"]["paragraphStyle"]
+            pad = 8 + left(ps) - base.get(n, 0)
+            if kind == "quote":
+                want = {"borderLeft": bar(QUOTE_BAR, 2.25, pad)}
+            elif kind:
+                want = {"shading": {"backgroundColor": rgb(kind)}, "borderLeft": bar(tints[kind][1], 3, pad)}
             else:
                 want = {}
-            ps = p["paragraphStyle"]
             has = {k: ps[k] for k in ("shading", "borderLeft")
                    if hexof(ps.get(k, {}).get("backgroundColor" if k == "shading" else "color")) or (ps.get(k, {}).get("width") or {}).get("magnitude")}
             if want or has:
