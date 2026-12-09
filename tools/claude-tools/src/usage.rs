@@ -340,16 +340,32 @@ fn color_for_pct(pct: u8) -> &'static str {
 // TMPDIR usage cache above, which reflects only the currently active
 // account).
 
-/// Current account's identity (email), the multi-account cache key.
+/// Current account's identity, the multi-account cache key: the organization
+/// UUID of the credential that produced the cached usage. Not the email, which
+/// one person shares across a personal and a team org, and not
+/// ~/.claude.json's oauthAccount, which lagged the credential by months on hn
+/// (2026-12-09). The org is written beside the usage cache on every fetch, so
+/// reading it costs no Keychain call per render. `claude-accounts` writes
+/// entries for the orgs it polls into the same accounts.json.
 fn resolve_account_identity() -> Option<String> {
-    let home = std::env::var("HOME").ok()?;
-    let path = PathBuf::from(home).join(".claude.json");
-    let data = std::fs::read_to_string(path).ok()?;
-    let json: serde_json::Value = serde_json::from_str(&data).ok()?;
-    json.get("oauthAccount")?
-        .get("emailAddress")?
-        .as_str()
-        .map(|s| s.to_string())
+    let path = cache_path()?.with_file_name(ORG_SIDECAR_FILENAME);
+    let org = std::fs::read_to_string(path).ok()?;
+    let org = org.trim();
+    (!org.is_empty()).then(|| org.to_string())
+}
+
+const ORG_SIDECAR_FILENAME: &str = "claude-statusline-usage.org";
+
+fn write_org_sidecar(org: Option<&str>) {
+    let Some(path) = cache_path().map(|p| p.with_file_name(ORG_SIDECAR_FILENAME)) else { return };
+    match org {
+        Some(org) => {
+            let _ = std::fs::write(path, org);
+        }
+        None => {
+            let _ = std::fs::remove_file(path);
+        }
+    }
 }
 
 fn accounts_cache_path() -> Option<PathBuf> {
@@ -422,7 +438,9 @@ fn other_account_group(current_email: &str) -> Option<Vec<String>> {
     let accounts = read_accounts_cache();
     let entry = accounts
         .iter()
-        .filter(|(email, _)| email.as_str() != current_email)
+        // Legacy entries were keyed by email, which merged a personal and a
+        // team org into one; only org-UUID keys are trusted now.
+        .filter(|(key, _)| key.as_str() != current_email && !key.contains('@'))
         .filter_map(|(_, entry)| {
             let epoch = entry.five_hour_resets_at.as_deref().and_then(parse_iso_epoch)?;
             Some((epoch, entry))
@@ -435,18 +453,18 @@ fn other_account_group(current_email: &str) -> Option<Vec<String>> {
         .unwrap_or_default()
         .as_secs() as i64;
 
-    let mut windows: Vec<(String, Option<String>)> = vec![
-        ("5h".to_string(), entry.five_hour_resets_at.clone()),
-        ("7d".to_string(), entry.seven_day_resets_at.clone()),
+    let mut windows: Vec<(String, Option<String>, Option<u8>)> = vec![
+        ("5h".to_string(), entry.five_hour_resets_at.clone(), entry.five_hour_pct),
+        ("7d".to_string(), entry.seven_day_resets_at.clone(), entry.seven_day_pct),
     ];
     let mut weekly: Vec<(&String, &WeeklyScopedEntry)> = entry.weekly_scoped.iter().collect();
     weekly.sort_by_key(|(name, _)| name.as_str());
     for (name, w) in weekly {
-        windows.push((name.clone(), w.resets_at.clone()));
+        windows.push((name.clone(), w.resets_at.clone(), w.pct));
     }
 
     let mut segments = Vec::new();
-    for (label, resets_at) in &windows {
+    for (label, resets_at, pct) in &windows {
         let Some(epoch) = resets_at.as_deref().and_then(parse_iso_epoch) else { continue };
         let mut segment = String::new();
         if segments.is_empty() {
@@ -454,7 +472,14 @@ fn other_account_group(current_email: &str) -> Option<Vec<String>> {
         }
         if epoch > now {
             let remaining = (epoch - now) as f64;
-            let _ = write!(segment, "\x1b[2m{} {}\x1b[0m", label, fmt_time_remaining(remaining));
+            match pct {
+                Some(pct) => {
+                    let _ = write!(segment, "\x1b[2m{} {}% {}\x1b[0m", label, pct, fmt_time_remaining(remaining));
+                }
+                None => {
+                    let _ = write!(segment, "\x1b[2m{} {}\x1b[0m", label, fmt_time_remaining(remaining));
+                }
+            }
         } else {
             let _ = write!(segment, "\x1b[32m{} ready\x1b[0m", label);
         }
@@ -492,11 +517,13 @@ fn write_cache(data: &str) {
 
 // --- Token resolution ---
 
-fn resolve_oauth_token() -> Result<String, &'static str> {
+/// The access token plus the organization it belongs to (None when the
+/// token came from the environment, which carries no org).
+fn resolve_oauth_token() -> Result<(String, Option<String>), &'static str> {
     // 1. Environment variable
     if let Ok(token) = std::env::var("CLAUDE_CODE_OAUTH_TOKEN") {
         if !token.is_empty() {
-            return Ok(token);
+            return Ok((token, None));
         }
     }
 
@@ -509,7 +536,7 @@ fn resolve_oauth_token() -> Result<String, &'static str> {
     token_from_credentials_file().ok_or("no oauth token found")
 }
 
-fn token_from_keychain() -> Option<String> {
+fn token_from_keychain() -> Option<(String, Option<String>)> {
     let output = std::process::Command::new("security")
         .args(["find-generic-password", "-s", "Claude Code-credentials", "-w"])
         .stderr(std::process::Stdio::null())
@@ -524,20 +551,27 @@ fn token_from_keychain() -> Option<String> {
     extract_access_token(blob.trim())
 }
 
-fn token_from_credentials_file() -> Option<String> {
+fn token_from_credentials_file() -> Option<(String, Option<String>)> {
     let home = std::env::var("HOME").ok()?;
     let path = format!("{}/.claude/.credentials.json", home);
     let data = std::fs::read_to_string(path).ok()?;
     extract_access_token(&data)
 }
 
-fn extract_access_token(json_str: &str) -> Option<String> {
+fn extract_access_token(json_str: &str) -> Option<(String, Option<String>)> {
     let v: serde_json::Value = serde_json::from_str(json_str).ok()?;
-    v.get("claudeAiOauth")?
+    let oauth = v.get("claudeAiOauth")?;
+    let token = oauth
         .get("accessToken")?
         .as_str()
+        .filter(|s| !s.is_empty())?
+        .to_string();
+    let org = oauth
+        .get("organizationUuid")
+        .and_then(|o| o.as_str())
         .filter(|s| !s.is_empty())
-        .map(|s| s.to_string())
+        .map(|s| s.to_string());
+    Some((token, org))
 }
 
 // --- API fetch (ureq → curl fallback) ---
@@ -612,7 +646,7 @@ fn fetch_cached_usage() -> Result<UsageResponse, String> {
     // Need to fetch (stale or no cache)
     let token = resolve_oauth_token();
 
-    if let Ok(ref token) = token {
+    if let Ok((ref token, ref org)) = token {
         match fetch_from_api(token) {
             Ok((usage, raw)) => {
                 // Only cache and return if at least one utilization value is present,
@@ -621,6 +655,7 @@ fn fetch_cached_usage() -> Result<UsageResponse, String> {
                     || usage.seven_day.as_ref().and_then(|b| b.utilization).is_some();
                 if has_data {
                     write_cache(&raw);
+                    write_org_sidecar(org.as_deref());
                     return Ok(usage);
                 }
                 // Null utilization — prefer stale cache if available

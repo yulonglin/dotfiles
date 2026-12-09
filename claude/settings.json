@@ -644,6 +644,11 @@
           },
           {
             "type": "command",
+            "command": "bash $HOME/.claude/hooks/hook_feature.sh run nudges.claude-accounts -- $HOME/.claude/hooks/nudge_claude_accounts.sh",
+            "timeout": 5
+          },
+          {
+            "type": "command",
             "command": "$HOME/.claude/hooks/sync_claude_config_vault.sh",
             "timeout": 10
           }
