@@ -1,0 +1,1201 @@
+#!/usr/bin/env python3
+"""claude-accounts - usage across Claude Code accounts, and switching between them.
+
+An "account" here is an organization: the same email can sit in several (a
+personal plan and a team plan), each with its own rate limits. Usage is read
+from the same endpoint the statusline uses, GET /api/oauth/usage, which answers
+only for the organization the token belongs to.
+
+Two sources of tokens:
+  live    the login Claude Code is using on a machine (Keychain on macOS,
+          ~/.claude/.credentials.json on Linux). Read only: Claude Code owns
+          its refresh, and refreshing it here would rotate the refresh token
+          under a running session and log it out.
+  stored  extra logins captured with `claude-accounts add`, one per org per
+          machine, in ~/.local/state/claude-accounts/logins/ (0600). This tool
+          owns their refresh. `use` swaps one in as the live login.
+
+Commands:
+  claude-accounts [status]         poll this machine and the remote hosts,
+                                   save the merged view, print it with a
+                                   switch recommendation
+  claude-accounts status --notify  same, and post a macOS notification when
+                                   the recommendation changes (launchd job)
+  claude-accounts add [--email E]  log in once more (browser) and store that
+                                   login; run on each machine that should be
+                                   able to switch to that org
+  claude-accounts use ORG [--host H ...] [--everywhere]
+                                   make ORG the live login here, on H, or on
+                                   this machine and every remote host
+  claude-accounts list             stored logins on this machine
+
+Remote hosts default to `hn` on macOS (CLAUDE_ACCOUNTS_HOSTS="hn other" to
+change; empty to disable). This file is piped to `python3 -` over ssh, so the
+remote side runs the same code whatever its checkout holds.
+
+Exit codes: 0 ran; 1 a command failed; 2 bad arguments; 3 no org could be read.
+"""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import fcntl
+import hashlib
+import json
+import os
+import platform
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+from datetime import (
+    datetime,
+    timedelta,
+    timezone,
+)  # 3.9-safe: launchd runs /usr/bin/python3, which has no datetime.UTC
+from pathlib import Path
+
+USAGE_URL = "https://api.anthropic.com/api/oauth/usage"
+# Both read from the Claude Code 2.1.340 binary (strings near the token URL), 2026-12-09.
+TOKEN_URL = "https://platform.claude.com/v1/oauth/token"
+CLIENT_ID = "9d1c250a-e61b-44d9-88ed-5944d1962f5e"
+KEYCHAIN_SERVICE = "Claude Code-credentials"
+IS_MAC = platform.system() == "Darwin"
+
+STATE = Path(
+    os.environ.get("CLAUDE_ACCOUNTS_STATE")
+    or Path.home() / ".local/state/claude-accounts"
+)
+LOGINS = STATE / "logins"
+LATEST = STATE / "latest.json"
+NOTIFIED = STATE / "notified.json"
+
+WINDOW = {"session": timedelta(hours=5), "weekly": timedelta(days=7)}
+# Refresh a stored access token when it has less than this left.
+REFRESH_MARGIN_S = 30 * 60
+# A live org whose reading is older than this is shown as stale.
+STALE_AFTER = timedelta(hours=6)
+
+# Switch rule (chosen 2026-12-09: projected run-out). "hot" = the org will run
+# out before its window resets; "room" = the org can take the work.
+HOT_SESSION_PCT = 85
+HOT_ANY_PCT = 95
+HOT_PROJECTED = 100
+HOT_PROJECTED_MIN_PCT = 20  # early in a week a small pct projects wildly
+MIN_ELAPSED_FOR_PROJECTION = 0.05
+ROOM_SESSION_PCT = 60
+ROOM_WEEKLY_PCT = 70
+ROOM_WEEKLY_PROJECTED = 90
+
+
+# --- output -----------------------------------------------------------------
+
+
+def paint(text: str, sgr: str, stream=None) -> str:
+    """ANSI colour for a terminal; plain text when piped or when NO_COLOR is set."""
+    if not (stream or sys.stdout).isatty() or os.environ.get("NO_COLOR"):
+        return text
+    return f"\033[{sgr}m{text}\033[0m"
+
+
+def die(msg: str, code: int = 1) -> None:
+    print(paint(f"claude-accounts: {msg}", "31", sys.stderr), file=sys.stderr)
+    raise SystemExit(code)
+
+
+def now_utc() -> datetime:
+    return datetime.now(timezone.utc)  # noqa: UP017
+
+
+def iso(dt: datetime) -> str:
+    return dt.astimezone(timezone.utc).isoformat(timespec="seconds")  # noqa: UP017
+
+
+def parse_iso(s: str | None) -> datetime | None:
+    if not s:
+        return None
+    try:
+        return datetime.fromisoformat(s.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def local_time(dt: datetime) -> str:
+    """'3:10pm' today, 'Wed 3:10pm' within a week, else the date, in the local zone."""
+    lt = dt.astimezone()
+    clock = lt.strftime("%I:%M%p").lstrip("0").lower()
+    days = (lt.date() - datetime.now().astimezone().date()).days
+    if days == 0:
+        return clock
+    if 0 < days < 7:
+        return f"{lt.strftime('%a')} {clock}"
+    return lt.strftime("%d %b")
+
+
+def machine_name() -> str:
+    return (
+        os.environ.get("CLAUDE_ACCOUNTS_MACHINE")
+        or platform.node().split(".")[0]
+        or "local"
+    )
+
+
+def remote_hosts() -> list[str]:
+    env = os.environ.get("CLAUDE_ACCOUNTS_HOSTS")
+    if env is not None:
+        return env.split()
+    return ["hn"] if IS_MAC else []
+
+
+def org_label(name: str | None, uuid: str) -> str:
+    """Short handle for an org: 'personal' for the default personal org, else its first word."""
+    if not name:
+        return uuid[:8]
+    if name.endswith("'s Organization") or name.endswith("’s Organization"):
+        return "personal"
+    return name.split()[0].lower()
+
+
+# --- live credentials -------------------------------------------------------
+
+
+def claude_json_path() -> Path:
+    return Path.home() / ".claude.json"
+
+
+def read_live_blob() -> dict | None:
+    """The whole live credential blob (claudeAiOauth plus mcpOAuth and friends)."""
+    if IS_MAC:
+        r = subprocess.run(
+            ["security", "find-generic-password", "-s", KEYCHAIN_SERVICE, "-w"],
+            capture_output=True,
+            text=True,
+        )
+        if r.returncode != 0 or not r.stdout.strip():
+            return None
+        try:
+            return json.loads(r.stdout)
+        except ValueError:
+            return None
+    path = Path.home() / ".claude/.credentials.json"
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def keychain_account() -> str:
+    r = subprocess.run(
+        ["security", "find-generic-password", "-s", KEYCHAIN_SERVICE],
+        capture_output=True,
+        text=True,
+    )
+    for line in r.stdout.splitlines():
+        if '"acct"<blob>=' in line:
+            return line.split("=", 1)[1].strip().strip('"')
+    return os.environ.get("USER", "")
+
+
+# `security -i` reads one line of at most ~4,095 chars; past that it splits the
+# line and runs the rest as junk commands while still exiting 0 (measured
+# 2026-12-09). The live blob here is ~25 KB (mcpOAuth), ~50 K chars as hex.
+SECURITY_I_MAX_LINE = 4000
+
+
+def write_live_blob(blob: dict) -> bool:
+    """Write the live credential and read it back. True only if it round-trips."""
+    data = json.dumps(blob, separators=(",", ":"))
+    if IS_MAC:
+        # -U updates the existing item in place, keeping its access-control list.
+        args = ["-U", "-a", keychain_account(), "-s", KEYCHAIN_SERVICE]
+        line = " ".join(
+            shlex.quote(a)
+            for a in ["add-generic-password", *args, "-X", data.encode().hex()]
+        )
+        if len(line) < SECURITY_I_MAX_LINE:
+            # Short enough for stdin: keeps the token out of argv, where `ps` sees it.
+            r = subprocess.run(
+                ["security", "-i"], input=line + "\n", capture_output=True, text=True
+            )
+        else:
+            # Too long for stdin. argv is what Claude Code 2.1.340 itself falls back
+            # to here ("the credentials exceed the security -i stdin limit; using argv").
+            r = subprocess.run(
+                ["security", "add-generic-password", *args, "-w", data],
+                capture_output=True,
+                text=True,
+            )
+        if r.returncode != 0:
+            # stderr can echo the hex secret, so it is not printed.
+            print(
+                paint(f"Keychain write failed (exit {r.returncode})", "31", sys.stderr),
+                file=sys.stderr,
+            )
+            return False
+    else:
+        atomic_write(Path.home() / ".claude/.credentials.json", data, mode=0o600)
+    return read_live_blob() == blob
+
+
+def read_oauth_account() -> dict | None:
+    try:
+        return json.loads(claude_json_path().read_text()).get("oauthAccount")
+    except (OSError, ValueError):
+        return None
+
+
+def write_oauth_account(account: dict | None) -> None:
+    """Replace only the oauthAccount key; Claude Code owns the rest of the file."""
+    path = claude_json_path()
+    data = json.loads(path.read_text())
+    if account is None:
+        data.pop("oauthAccount", None)
+    else:
+        data["oauthAccount"] = account
+    atomic_write(path, json.dumps(data, indent=2), mode=path.stat().st_mode & 0o777)
+
+
+def atomic_write(path: Path, text: str, mode: int = 0o600) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
+    try:
+        with os.fdopen(fd, "w") as fh:
+            fh.write(text)
+        os.chmod(tmp, mode)
+        os.replace(tmp, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        raise
+
+
+# --- stored logins ----------------------------------------------------------
+
+
+def ensure_state() -> None:
+    LOGINS.mkdir(parents=True, exist_ok=True)
+    os.chmod(STATE, 0o700)
+    os.chmod(LOGINS, 0o700)
+
+
+def login_path(org_uuid: str) -> Path:
+    return LOGINS / f"{org_uuid}.json"
+
+
+def stored_logins() -> list[dict]:
+    out = []
+    for p in sorted(LOGINS.glob("*.json")) if LOGINS.is_dir() else []:
+        try:
+            out.append(json.loads(p.read_text()))
+        except (OSError, ValueError):
+            continue
+    return out
+
+
+def save_login(rec: dict) -> None:
+    ensure_state()
+    atomic_write(login_path(rec["org_uuid"]), json.dumps(rec, indent=2), mode=0o600)
+
+
+@contextlib.contextmanager
+def locked(org_uuid: str):
+    """Serialise refreshes of one stored login (launchd poll vs a manual run)."""
+    ensure_state()
+    with open(LOGINS / f".{org_uuid}.lock", "w") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        yield
+
+
+def refresh_tokens(oauth: dict) -> dict:
+    body = json.dumps(
+        {
+            "grant_type": "refresh_token",
+            "refresh_token": oauth["refreshToken"],
+            "client_id": CLIENT_ID,
+        }
+    ).encode()
+    req = urllib.request.Request(
+        TOKEN_URL,
+        data=body,
+        headers={"Content-Type": "application/json", "Accept": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            tok = json.load(resp)
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode(errors="replace")[:200]
+        raise RuntimeError(f"token refresh HTTP {e.code}: {detail}") from None
+    new = dict(oauth)
+    new["accessToken"] = tok["access_token"]
+    if tok.get("refresh_token"):
+        new["refreshToken"] = tok["refresh_token"]
+    if tok.get("expires_in"):
+        new["expiresAt"] = int((time.time() + int(tok["expires_in"])) * 1000)
+    if tok.get("refresh_token_expires_in"):
+        new["refreshTokenExpiresAt"] = int(
+            (time.time() + int(tok["refresh_token_expires_in"])) * 1000
+        )
+    return new
+
+
+def fresh_stored_token(org_uuid: str) -> dict:
+    """Load a stored login, refreshing it first when its access token is near expiry."""
+    with locked(org_uuid):
+        rec = json.loads(login_path(org_uuid).read_text())
+        oauth = rec["claudeAiOauth"]
+        if (oauth.get("expiresAt") or 0) / 1000 - time.time() < REFRESH_MARGIN_S:
+            rec["claudeAiOauth"] = refresh_tokens(oauth)
+            rec["refreshed_at"] = iso(now_utc())
+            save_login(rec)
+        return rec
+
+
+# --- usage ------------------------------------------------------------------
+
+
+def fetch_usage(access_token: str) -> dict:
+    req = urllib.request.Request(
+        USAGE_URL,
+        headers={
+            "Authorization": f"Bearer {access_token}",
+            "anthropic-beta": "oauth-2025-04-20",
+            "Accept": "application/json",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            return json.load(resp)
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"usage HTTP {e.code}") from None
+
+
+def windows_from(usage: dict) -> list[dict]:
+    """Normalise the `limits` array to [{name, group, pct, resets_at}]."""
+    out = []
+    for lim in usage.get("limits") or []:
+        group = lim.get("group")
+        if group not in WINDOW or lim.get("percent") is None:
+            continue
+        kind = lim.get("kind")
+        model = (
+            (((lim.get("scope") or {}).get("model") or {}).get("display_name"))
+            if lim.get("scope")
+            else None
+        )
+        name = "5h" if group == "session" else (f"{model} wk" if model else "week")
+        if kind not in ("session", "weekly_all", "weekly_scoped"):
+            name = kind or name
+        pct = lim.get("percent_precise", lim.get("percent"))
+        out.append(
+            {
+                "name": name,
+                "group": group,
+                "pct": float(pct),
+                "resets_at": lim.get("resets_at"),
+            }
+        )
+    return out
+
+
+def matching_account(oauth: dict, account: dict | None) -> dict | None:
+    """The cached profile, only if it describes the same org as the credential.
+
+    ~/.claude.json's oauthAccount can lag the credential by months: on hn on
+    2026-12-09 it still named the personal org (fetched July) while the token
+    and `claude auth status` were MATS. The credential's org id is the truth.
+    """
+    if (
+        account
+        and oauth.get("organizationUuid")
+        and account.get("organizationUuid") != oauth["organizationUuid"]
+    ):
+        return None
+    return account
+
+
+def read_one(source: str, oauth: dict, account: dict | None, machine: str) -> dict:
+    account = matching_account(oauth, account)
+    org_uuid = (
+        oauth.get("organizationUuid")
+        or (account or {}).get("organizationUuid")
+        or "unknown"
+    )
+    org_name = (account or {}).get("organizationName")
+    entry = {
+        "org_uuid": org_uuid,
+        "org_name": org_name,
+        "label": org_label(org_name, org_uuid),
+        "email": (account or {}).get("emailAddress"),
+        "source": source,
+        "machine": machine,
+        "plan": oauth.get("subscriptionType"),
+    }
+    try:
+        entry["windows"] = windows_from(fetch_usage(oauth["accessToken"]))
+        entry["fetched_at"] = iso(now_utc())
+    except (RuntimeError, OSError, KeyError, ValueError) as e:
+        entry["error"] = str(e)
+    return entry
+
+
+def collect_local() -> dict:
+    """Everything this machine can see: which org is live, and usage for every org it holds a token for."""
+    machine = machine_name()
+    out: dict = {
+        "machine": machine,
+        "live_org": None,
+        "live_label": None,
+        "readings": [],
+        "errors": [],
+    }
+    blob = read_live_blob()
+    account = read_oauth_account()
+    live_org = None
+    if blob and blob.get("claudeAiOauth"):
+        oauth = blob["claudeAiOauth"]
+        account = matching_account(oauth, account)
+        live_org = oauth.get("organizationUuid") or (account or {}).get(
+            "organizationUuid"
+        )
+        out["live_org"] = live_org
+        out["live_label"] = org_label(
+            (account or {}).get("organizationName"), live_org or "?"
+        )
+        if (oauth.get("expiresAt") or 0) / 1000 < time.time():
+            # Claude Code refreshes it on next use; never here (see module doc).
+            out["errors"].append(
+                f"live token on {machine} expired; no Claude Code session ran recently"
+            )
+        else:
+            out["readings"].append(read_one("live", oauth, account, machine))
+    else:
+        out["errors"].append(f"no live Claude login on {machine}")
+    for rec in stored_logins():
+        if rec["org_uuid"] == live_org:
+            continue  # the live token already answers for this org
+        if rec.get("parked"):
+            # Parked by `use`: a session that has not restarted may still refresh it,
+            # so this poll never does. Read it while its access token lasts.
+            if (rec["claudeAiOauth"].get("expiresAt") or 0) / 1000 > time.time():
+                out["readings"].append(
+                    read_one(
+                        "stored", rec["claudeAiOauth"], rec.get("oauthAccount"), machine
+                    )
+                )
+            continue
+        try:
+            rec = fresh_stored_token(rec["org_uuid"])
+        except (RuntimeError, OSError, KeyError, ValueError) as e:
+            out["errors"].append(
+                f"stored login {rec.get('label')} on {machine}: {e} -- run `claude-accounts add` again"
+            )
+            continue
+        out["readings"].append(
+            read_one("stored", rec["claudeAiOauth"], rec.get("oauthAccount"), machine)
+        )
+    return out
+
+
+def ssh_cmd(host: str, *remote_args: str) -> list[str]:
+    """ssh argv that runs this file (piped on stdin) on HOST with REMOTE_ARGS.
+
+    ssh joins the remote words into one shell string, so each is quoted; a host
+    starting with '-' would be read as an ssh option, so it is refused.
+    """
+    if not host or host.startswith("-"):
+        die(f"bad host name {host!r}", 2)
+    remote = " ".join(shlex.quote(a) for a in ("python3", "-", *remote_args))
+    return ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", "--", host, remote]
+
+
+def collect_remote(host: str) -> dict:
+    """Run this same file on HOST through ssh and return its collect_local()."""
+    try:
+        r = subprocess.run(
+            ssh_cmd(host, "status", "--local", "--json"),
+            stdin=open(__file__, "rb"),
+            capture_output=True,
+            timeout=60,
+        )
+    except (subprocess.TimeoutExpired, OSError) as e:
+        return {
+            "machine": host,
+            "unreachable": str(e),
+            "readings": [],
+            "errors": [f"{host}: unreachable ({e})"],
+        }
+    if r.returncode != 0:
+        err = r.stderr.decode(errors="replace").strip().splitlines()[-1:] or ["?"]
+        return {
+            "machine": host,
+            "unreachable": err[0],
+            "readings": [],
+            "errors": [f"{host}: {err[0]}"],
+        }
+    try:
+        data = json.loads(r.stdout)
+    except ValueError:
+        # Shell-startup noise or a cut-off reply must not kill the whole poll.
+        return {
+            "machine": host,
+            "unreachable": "unreadable reply",
+            "readings": [],
+            "errors": [f"{host}: unreadable reply"],
+        }
+    data["machine"] = host  # the ssh alias is the name Yulong types
+    for reading in data.get("readings", []):
+        reading["machine"] = host
+    return data
+
+
+# --- merge, assess, recommend -----------------------------------------------
+
+
+def load_latest() -> dict:
+    try:
+        return json.loads(LATEST.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def merge(hosts: list[dict], previous: dict) -> dict:
+    """One record per org: the freshest reading this run, else the last-known one."""
+    orgs: dict[str, dict] = {}
+    for prev in (previous.get("orgs") or {}).values():
+        prev = dict(prev)
+        prev["carried"] = True
+        orgs[prev["org_uuid"]] = prev
+    for h in hosts:
+        for rd in h.get("readings", []):
+            if "windows" not in rd:
+                continue
+            cur = orgs.get(rd["org_uuid"])
+            if (
+                cur
+                and not cur.get("carried")
+                and cur.get("fetched_at", "") >= rd["fetched_at"]
+            ):
+                if not cur.get("org_name") and rd.get("org_name"):
+                    cur.update(org_name=rd["org_name"], label=rd["label"])
+                continue
+            new = dict(rd)
+            if cur and not new.get("org_name") and cur.get("org_name"):
+                new.update(org_name=cur["org_name"], label=cur["label"])
+            orgs[rd["org_uuid"]] = new
+    machines = {}
+    for h in hosts:
+        machines[h["machine"]] = {
+            "live_org": h.get("live_org"),
+            "live_label": h.get("live_label"),
+            "unreachable": h.get("unreachable"),
+        }
+        if h.get("unreachable") and h["machine"] in (previous.get("machines") or {}):
+            # Keep the last-known live org so the recommendation can still name it.
+            last = previous["machines"][h["machine"]]
+            machines[h["machine"]].update(
+                live_org=last.get("live_org"), live_label=last.get("live_label")
+            )
+    return {"orgs": orgs, "machines": machines}
+
+
+def assess_window(w: dict, now: datetime) -> dict:
+    resets = parse_iso(w.get("resets_at"))
+    span = WINDOW[w["group"]]
+    pct = w["pct"]
+    if resets and resets <= now:
+        return dict(w, pct=0.0, projected=None, reset_passed=True)
+    projected = None
+    if resets:
+        elapsed = 1 - (resets - now) / span
+        if elapsed >= MIN_ELAPSED_FOR_PROJECTION:
+            projected = pct / elapsed
+    return dict(w, projected=projected)
+
+
+def assess_org(org: dict, now: datetime) -> dict:
+    wins = [assess_window(w, now) for w in org.get("windows", [])]
+    hot_reasons, room = [], True
+    for w in wins:
+        pct, proj = w["pct"], w.get("projected")
+        if w["group"] == "session":
+            if pct >= HOT_SESSION_PCT:
+                hot_reasons.append(f"{w['name']} at {pct:.0f}%")
+            if pct >= ROOM_SESSION_PCT:
+                room = False
+        else:
+            if pct >= HOT_ANY_PCT:
+                hot_reasons.append(f"{w['name']} at {pct:.0f}%")
+            elif (
+                proj is not None
+                and proj >= HOT_PROJECTED
+                and pct >= HOT_PROJECTED_MIN_PCT
+            ):
+                hot_reasons.append(f"{w['name']} on pace for {proj:.0f}% by reset")
+            if pct >= ROOM_WEEKLY_PCT or (
+                proj is not None and proj >= ROOM_WEEKLY_PROJECTED
+            ):
+                room = False
+    fetched = parse_iso(org.get("fetched_at"))
+    stale = bool(fetched and now - fetched > STALE_AFTER)
+    # Room only on evidence read this run: a carried or stale reading whose reset
+    # has passed looks like 0% forever, and no windows at all is no evidence.
+    room = (
+        room and not hot_reasons and bool(wins) and not org.get("carried") and not stale
+    )
+    return dict(org, windows=wins, hot=hot_reasons, room=room, stale=stale)
+
+
+def recommend(view: dict) -> list[dict]:
+    orgs = view["orgs"]
+    out = []
+    for machine, m in view["machines"].items():
+        cur = orgs.get(m.get("live_org") or "")
+        if not cur or not cur["hot"]:
+            continue
+        options = [
+            o for o in orgs.values() if o["org_uuid"] != cur["org_uuid"] and o["room"]
+        ]
+        if not options:
+            out.append(
+                {
+                    "machine": machine,
+                    "from": cur["label"],
+                    "to": None,
+                    "why": cur["hot"],
+                }
+            )
+            continue
+        best = min(
+            options, key=lambda o: max((w["pct"] for w in o["windows"]), default=0)
+        )
+        out.append(
+            {
+                "machine": machine,
+                "from": cur["label"],
+                "to": best["label"],
+                "why": cur["hot"],
+            }
+        )
+    return out
+
+
+def recommendation_text(recs: list[dict]) -> list[str]:
+    lines = []
+    for r in recs:
+        why = "; ".join(r["why"])
+        if r["to"]:
+            lines.append(
+                f"{r['machine']}: {r['from']} is running hot ({why}) -> switch to {r['to']}: `claude-accounts use {r['to']} --host {r['machine']}`"
+            )
+        else:
+            lines.append(
+                f"{r['machine']}: {r['from']} is running hot ({why}); no other org has room"
+            )
+    return lines
+
+
+# --- commands ---------------------------------------------------------------
+
+
+def cmd_status(args) -> int:
+    if args.local:
+        data = collect_local()
+        if args.json:
+            print(json.dumps(data))
+        else:
+            print(json.dumps(data, indent=2))
+        return 0
+
+    hosts = [collect_local()]
+    for host in [] if args.no_remote else remote_hosts():
+        hosts.append(collect_remote(host))
+    previous = load_latest()
+    merged = merge(hosts, previous)
+    now = now_utc()
+    merged["orgs"] = {k: assess_org(v, now) for k, v in merged["orgs"].items()}
+    recs = recommend(merged)
+    view = {
+        "checked_at": iso(now),
+        "orgs": merged["orgs"],
+        "machines": merged["machines"],
+        "recommendations": recs,
+        "recommendation_lines": recommendation_text(recs),
+        "errors": [e for h in hosts for e in h.get("errors", [])],
+    }
+    ensure_state()
+    atomic_write(LATEST, json.dumps(view, indent=2), mode=0o600)
+    feed_statusline(view)
+
+    if args.notify:
+        notify_if_changed(view)
+    if args.json:
+        print(json.dumps(view, indent=2))
+    elif not args.quiet:
+        render(view)
+    return 0 if view["orgs"] else 3
+
+
+STATUSLINE_ACCOUNTS = Path(
+    os.environ.get("CLAUDE_ACCOUNTS_STATUSLINE_CACHE")
+    or Path.home() / ".claude/usage-data/accounts.json"
+)
+
+
+def feed_statusline(view: dict) -> None:
+    """Write this run's fresh readings into the statusline's per-org cache.
+
+    Same schema as AccountEntry in tools/claude-tools/src/usage.rs, keyed by
+    org UUID, so the statusline's "other org" segment shows an org that no
+    session on this machine is using. Legacy email keys are dropped: they
+    merged the personal and team orgs into one entry.
+    """
+    try:
+        cache = json.loads(STATUSLINE_ACCOUNTS.read_text())
+    except (OSError, ValueError):
+        cache = {}
+    cache = {k: v for k, v in cache.items() if "@" not in k}
+    for org in view["orgs"].values():
+        if org.get("carried") or not org.get("windows"):
+            continue
+        entry = dict(cache.get(org["org_uuid"]) or {})
+        scoped = dict(entry.get("weekly_scoped") or {})
+        for w in org["windows"]:
+            pct = int(round(min(max(w["pct"], 0), 100)))
+            if w["name"] == "5h":
+                entry.update(five_hour_pct=pct, five_hour_resets_at=w.get("resets_at"))
+            elif w["name"] == "week":
+                entry.update(seven_day_pct=pct, seven_day_resets_at=w.get("resets_at"))
+            elif w["name"].endswith(" wk"):
+                scoped[w["name"][: -len(" wk")]] = {
+                    "resets_at": w.get("resets_at"),
+                    "pct": pct,
+                }
+        entry["weekly_scoped"] = scoped
+        cache[org["org_uuid"]] = entry
+    with contextlib.suppress(OSError):
+        atomic_write(STATUSLINE_ACCOUNTS, json.dumps(cache, indent=2), mode=0o644)
+
+
+def bar(pct: float) -> str:
+    colour = "32" if pct < 60 else "33" if pct < 85 else "31"
+    return paint(f"{pct:3.0f}%", colour)
+
+
+def render(view: dict) -> None:
+    on = {}
+    for machine, m in view["machines"].items():
+        if m.get("live_org"):
+            on.setdefault(m["live_org"], []).append(
+                machine + (" (unreachable)" if m.get("unreachable") else "")
+            )
+    for org in sorted(view["orgs"].values(), key=lambda o: o["label"]):
+        state = (
+            paint("running hot", "31")
+            if org["hot"]
+            else paint("has room", "32")
+            if org["room"]
+            else paint("busy", "33")
+        )
+        machines = ", ".join(on.get(org["org_uuid"], [])) or paint(
+            "not live anywhere", "2"
+        )
+        print(
+            f"{paint(org['label'], '1')}  {org.get('org_name') or ''}  [{org.get('plan') or '?'}]  {state}"
+        )
+        print(f"  live on: {machines}")
+        for w in org["windows"]:
+            resets = parse_iso(w.get("resets_at"))
+            proj = (
+                f"  pace {w['projected']:.0f}%"
+                if w.get("projected") is not None and w["group"] == "weekly"
+                else ""
+            )
+            when = (
+                "reset passed"
+                if w.get("reset_passed")
+                else f"resets {local_time(resets)}"
+                if resets
+                else ""
+            )
+            print(f"  {w['name']:<10} {bar(w['pct'])}{proj}  {paint(when, '2')}")
+        fetched = parse_iso(org.get("fetched_at"))
+        age = (
+            f"read {local_time(fetched)} from {org.get('machine')} ({org.get('source')})"
+            if fetched
+            else "never read"
+        )
+        print(
+            "  "
+            + paint(
+                age + ("  STALE" if org.get("stale") else ""),
+                "33" if org.get("stale") else "2",
+            )
+        )
+    print()
+    lines = view["recommendation_lines"]
+    if lines:
+        for line in lines:
+            print(paint("switch: ", "1;33") + line)
+    else:
+        print(paint("no switch needed", "32"))
+    for e in view["errors"]:
+        print(paint(f"note: {e}", "2"))
+
+
+def notify_if_changed(view: dict) -> None:
+    lines = view["recommendation_lines"]
+    digest = hashlib.sha256("\n".join(lines).encode()).hexdigest()
+    try:
+        last = json.loads(NOTIFIED.read_text()).get("digest")
+    except (OSError, ValueError):
+        last = None
+    if digest == last:
+        return
+    atomic_write(
+        NOTIFIED, json.dumps({"digest": digest, "at": iso(now_utc())}), mode=0o600
+    )
+    if not lines or not IS_MAC:
+        return
+    body = (
+        lines[0].split(" -> ")[0]
+        if len(lines) == 1
+        else f"{len(lines)} machines running hot"
+    )
+    title = "Claude usage: switch account?"
+    script = f"display notification {json.dumps(body)} with title {json.dumps(title)}"
+    subprocess.run(["osascript", "-e", script], capture_output=True)
+
+
+def find_org(query: str, candidates: list[dict]) -> dict:
+    q = query.lower()
+    hits = [
+        c
+        for c in candidates
+        if q in (c.get("label") or "").lower()
+        or q in (c.get("org_name") or "").lower()
+        or c["org_uuid"].startswith(q)
+    ]
+    if len(hits) == 1:
+        return hits[0]
+    names = ", ".join(c.get("label") or c["org_uuid"][:8] for c in candidates) or "none"
+    if not hits:
+        die(
+            f"no stored login matches {query!r} on {machine_name()} (stored: {names}); run `claude-accounts add` here first"
+        )
+    die(f"{query!r} matches several logins ({names}); be more specific")
+    raise AssertionError
+
+
+def cmd_use(args) -> int:
+    targets = list(args.host or [])
+    if args.everywhere:
+        targets = ["local", *remote_hosts()]
+    if not targets:
+        targets = ["local"]
+    rc = 0
+    for host in targets:
+        # One machine failing must not stop the others (die() raises SystemExit).
+        try:
+            if host in ("local", machine_name()):
+                rc |= use_local(args.org)
+            else:
+                r = subprocess.run(
+                    ssh_cmd(host, "use", args.org), stdin=open(__file__, "rb")
+                )
+                rc |= r.returncode
+        except SystemExit as e:
+            rc |= e.code if isinstance(e.code, int) else 1
+    return rc
+
+
+def use_local(query: str) -> int:
+    machine = machine_name()
+    blob = read_live_blob() or {}
+    live = blob.get("claudeAiOauth") or {}
+    live_org = live.get("organizationUuid")
+    account_before = read_oauth_account()
+    live_account = matching_account(live, account_before)
+    live_name = (live_account or {}).get("organizationName")
+    target = find_org(query, stored_logins())
+    if live_org and target["org_uuid"] == live_org:
+        print(f"{machine}: already on {target['label']}")
+        return 0
+    try:
+        target = fresh_stored_token(target["org_uuid"])
+    except (RuntimeError, OSError, ValueError) as e:
+        die(
+            f"{machine}: stored login {target.get('label')} could not refresh ({e}); run `claude-accounts add` again"
+        )
+
+    new_blob = dict(blob)
+    new_blob["claudeAiOauth"] = target["claudeAiOauth"]
+    if not write_live_blob(new_blob):
+        # Put back what was there; nothing else has been touched yet.
+        restored = bool(blob) and write_live_blob(blob)
+        die(
+            f"{machine}: the new login did not read back intact; {'restored the old one' if restored else 'COULD NOT restore the old one -- run `claude auth login`'}"
+        )
+    try:
+        write_oauth_account(target.get("oauthAccount"))
+    except (OSError, ValueError) as e:
+        restored = write_live_blob(blob)
+        die(
+            f"{machine}: could not update ~/.claude.json ({e}); {'switched back' if restored else 'COULD NOT switch back -- run `claude auth login`'}"
+        )
+
+    # Both writes verified. Claude Code owns the incoming token from here on, so the
+    # stored copy goes; a second holder would be a second refresher.
+    login_path(target["org_uuid"]).unlink()
+
+    # Park the outgoing login so this machine can switch back without a browser. It
+    # is marked parked: sessions still running hold it in memory and may refresh
+    # it, so the poll never refreshes it, and only a later `use` does (after those
+    # sessions have restarted). An existing stored login for that org wins.
+    if live_org and not login_path(live_org).exists():
+        save_login(
+            {
+                "org_uuid": live_org,
+                "org_name": live_name,
+                "label": org_label(live_name, live_org),
+                "email": (live_account or {}).get("emailAddress"),
+                "added_at": iso(now_utc()),
+                "origin": "parked by use",
+                "parked": True,
+                "claudeAiOauth": live,
+                "oauthAccount": live_account,
+            }
+        )
+    print(
+        f"{machine}: now on {paint(target['label'], '1')} ({target.get('org_name')}). Restart running Claude Code sessions here."
+    )
+    return 0
+
+
+def keychain_services() -> set[str]:
+    r = subprocess.run(["security", "dump-keychain"], capture_output=True, text=True)
+    out = set()
+    for line in r.stdout.splitlines():
+        if '"svce"<blob>="Claude Code-credentials' in line:
+            out.add(line.split("=", 1)[1].strip().strip('"'))
+    return out
+
+
+def cmd_add(args) -> int:
+    """Log in once more in a throwaway config dir and keep that login as a stored one."""
+    if not shutil.which("claude"):
+        die("claude CLI not found")
+    ensure_state()
+    live_before = read_live_blob()
+    account_before = read_oauth_account()
+    services_before = keychain_services() if IS_MAC else set()
+    tmp = Path(tempfile.mkdtemp(prefix="login-", dir=STATE))
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k
+        not in (
+            "ANTHROPIC_API_KEY",
+            "ANTHROPIC_AUTH_TOKEN",
+            "CLAUDE_CODE_OAUTH_TOKEN",
+            "CLAUDECODE",
+        )
+    }
+    env["CLAUDE_CONFIG_DIR"] = str(tmp)
+    cmd = ["claude", "auth", "login", "--claudeai"]
+    if args.email:
+        cmd += ["--email", args.email]
+    print(
+        paint(
+            "Log in and pick the organization to store. The live login here is not changed.",
+            "1",
+        )
+    )
+    captured, cleanup_service = None, None
+    try:
+        r = subprocess.run(cmd, env=env)
+        if r.returncode != 0:
+            die("login did not complete")
+        cred_file = tmp / ".credentials.json"
+        if cred_file.exists():
+            captured = json.loads(cred_file.read_text())
+        elif IS_MAC:
+            for svc in sorted(keychain_services() - services_before):
+                out = subprocess.run(
+                    ["security", "find-generic-password", "-s", svc, "-w"],
+                    capture_output=True,
+                    text=True,
+                )
+                if out.returncode == 0:
+                    captured, cleanup_service = json.loads(out.stdout), svc
+                    break
+        live_after = read_live_blob() or {}
+
+        def org_of(b):
+            return ((b or {}).get("claudeAiOauth") or {}).get("organizationUuid")
+
+        if (
+            captured is None
+            and live_after
+            and org_of(live_after) != org_of(live_before)
+        ):
+            # This Claude Code wrote the new login over the live one: take it and put
+            # the old one back. Only on an org change: a running session's routine
+            # refresh also changes the blob, and restoring then would undo its rotation.
+            captured = live_after
+            if live_before and not write_live_blob(live_before):
+                print(
+                    paint(
+                        "could not restore the previous live login; run `claude auth login`",
+                        "31",
+                    )
+                )
+        if (
+            account_before is not None
+            and org_of(live_after) != org_of(live_before)
+            and read_oauth_account() != account_before
+        ):
+            write_oauth_account(account_before)
+        if not captured or not captured.get("claudeAiOauth"):
+            die(
+                f"login finished but no credential was found (looked in {cred_file} and the Keychain)"
+            )
+        account = None
+        for p in (tmp / ".claude.json", tmp / ".config.json"):
+            with contextlib.suppress(OSError, ValueError):
+                account = json.loads(p.read_text()).get("oauthAccount") or account
+        oauth = captured["claudeAiOauth"]
+        org_uuid = oauth.get("organizationUuid") or (account or {}).get(
+            "organizationUuid"
+        )
+        if not org_uuid:
+            die("the new login carries no organization id")
+        name = (account or {}).get("organizationName")
+        rec = {
+            "org_uuid": org_uuid,
+            "org_name": name,
+            "label": args.label or org_label(name, org_uuid),
+            "email": (account or {}).get("emailAddress"),
+            "added_at": iso(now_utc()),
+            "origin": "add",
+            "claudeAiOauth": oauth,
+            "oauthAccount": account,
+        }
+        save_login(rec)
+    finally:
+        # The throwaway login's Keychain item holds a live refresh token: always remove it.
+        if cleanup_service:
+            subprocess.run(
+                ["security", "delete-generic-password", "-s", cleanup_service],
+                capture_output=True,
+            )
+        shutil.rmtree(tmp, ignore_errors=True)
+
+    # Prove the stored login works end to end: a refresh we own, then a usage read.
+    try:
+        with locked(org_uuid):
+            rec["claudeAiOauth"] = refresh_tokens(rec["claudeAiOauth"])
+            rec["refreshed_at"] = iso(now_utc())
+            save_login(rec)
+        reading = read_one(
+            "stored", rec["claudeAiOauth"], rec["oauthAccount"], machine_name()
+        )
+    except (RuntimeError, OSError) as e:
+        print(paint(f"stored {rec['label']}, but the refresh check failed: {e}", "33"))
+        return 1
+    wins = ", ".join(
+        f"{w['name']} {w['pct']:.0f}%" for w in reading.get("windows", [])
+    ) or reading.get("error")
+    live_org = ((read_live_blob() or {}).get("claudeAiOauth") or {}).get(
+        "organizationUuid"
+    )
+    note = (
+        "  (this is also the live org here; it becomes useful after you switch away)"
+        if live_org == org_uuid
+        else ""
+    )
+    print(paint("stored ", "32") + f"{paint(rec['label'], '1')} ({name}): {wins}{note}")
+    return 0
+
+
+def cmd_list(args) -> int:
+    logins = stored_logins()
+    if args.json:
+        print(
+            json.dumps(
+                [
+                    {k: v for k, v in r.items() if k not in ("claudeAiOauth",)}
+                    for r in logins
+                ],
+                indent=2,
+            )
+        )
+        return 0
+    if not logins:
+        print(
+            f"no stored logins on {machine_name()}; add one with `claude-accounts add`"
+        )
+        return 0
+    for r in logins:
+        o = r["claudeAiOauth"]
+        rt = o.get("refreshTokenExpiresAt")
+        exp = (
+            f"re-login needed by {datetime.fromtimestamp(rt / 1000).strftime('%d %b')}"
+            if rt
+            else "refresh expiry unknown"
+        )
+        print(f"{paint(r['label'], '1')}  {r.get('org_name')}  {paint(exp, '2')}")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(
+        prog="claude-accounts", description=__doc__.split("\n\n")[0]
+    )
+    sub = p.add_subparsers(dest="cmd")
+    s = sub.add_parser(
+        "status", help="poll usage on every machine and recommend a switch"
+    )
+    s.add_argument("--json", action="store_true")
+    s.add_argument(
+        "--local", action="store_true", help="this machine only, raw (used over ssh)"
+    )
+    s.add_argument("--no-remote", action="store_true", help="skip the remote hosts")
+    s.add_argument(
+        "--notify",
+        action="store_true",
+        help="macOS notification when the recommendation changes",
+    )
+    s.add_argument("--quiet", action="store_true")
+    a = sub.add_parser(
+        "add", help="store one more login (browser) for switching and polling"
+    )
+    a.add_argument("--email")
+    a.add_argument("--label", help="short name, default derived from the org name")
+    u = sub.add_parser("use", help="make ORG the live login")
+    u.add_argument("org", help="label, org-name fragment or uuid prefix")
+    u.add_argument(
+        "--host",
+        action="append",
+        help="ssh host to switch instead of this machine; repeatable; 'local' for this one",
+    )
+    u.add_argument(
+        "--everywhere", action="store_true", help="this machine and every remote host"
+    )
+    li = sub.add_parser("list", help="stored logins on this machine")
+    li.add_argument("--json", action="store_true")
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if not argv or argv[0] not in ("status", "add", "use", "list", "-h", "--help"):
+        argv = ["status", *argv]
+    args = p.parse_args(argv)
+    return {"status": cmd_status, "add": cmd_add, "use": cmd_use, "list": cmd_list}[
+        args.cmd
+    ](args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
