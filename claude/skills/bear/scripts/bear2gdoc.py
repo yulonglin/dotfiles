@@ -13,6 +13,10 @@ leaves the doc unchanged and exits 3.
 
 What the share copy does to the note (see the bear skill, "Export to Google Docs"):
   - drops tag lines, inline tags to end of line (#FIXME, #QUESTION, #projects/...) and FIXME comments
+  - drops working markers: a #FIXME, #TODO, #QUESTION, #NOTE, #XXX or #HACK tag (nested forms such as
+    #FIXME/run-experiments too, even glued to a word) with the rest of its line; a plain "TODO:",
+    "FIXME:" or "XXX:" with the rest of its line; and a list item that starts with either, or is an
+    unchecked "- [ ]" task, together with its children
   - drops comments: list items that quote another line ("- > ..."); block quotes, callouts and list
     items written by a model, as an update or as a proposal ("**Updated ...", "**Update ...",
     "**Proposed ...", "**Claude ...", "**Answer (Claude Opus ...):**"); and a list item whose
@@ -69,6 +73,11 @@ QUOTE_FG, QUOTE_BAR = "#5f6368", "#bdc1c6"  # a block quote: grey text, on which
 MODEL_MARK = re.compile(r"^\*\*(?:(?:Updated?|Proposed|Claude|GPT|Gemini)\b"
                         r"|[^*]{0,80}?\([^)]*\b(?:Claude|GPT|Gemini|Grok|Kimi|Muse)\b)")
 TAG = r"(?<![\w&/])(?<!\]\()#[A-Za-z][\w/-]*#?"  # not a Markdown link target "](#methods)"
+# Working notes the author keeps for themself: never in a shared copy, even glued to a word
+# ("Band#FIXME/run-experiments..." was in a note on 9 Dec 2026). Matched case-insensitively.
+WORK_TAG = r"(?<!\]\()#(?:FIXME|TODO|QUESTION|NOTE|XXX|HACK)(?![A-Za-z0-9])[\w/-]*#?"
+WORK_TEXT = r"\b(?:TODO|FIXME|XXX)\s*:"
+WORK = rf"(?:{WORK_TAG}|{WORK_TEXT})"
 
 
 def run(cmd: list[str], **kw) -> subprocess.CompletedProcess:
@@ -132,6 +141,16 @@ def share_filter(text: str, drop_section: str | None, log: dict, owner: str) -> 
     while i < len(lines):
         ln = lines[i]
         s = ln.strip()
+        # working notes: an open task, or an item led by a FIXME/TODO-type marker, goes with its children
+        # (questions are written as sub-bullets of a bare "- #FIXME/..." item); a paragraph led by one goes
+        if is_item(ln) and re.match(rf"(?:\[ \]|(?:\[[xX]\]\s*)?{WORK})", item_body(ln), re.I):
+            log["working_notes"] += 1
+            i = drop_block(lines, i)
+            continue
+        if re.match(WORK, s, re.I):
+            log["working_notes"] += 1
+            i += 1
+            continue
         # title line stays; tag-only or tag-led comment lines go
         if re.match(rf"^{TAG}", s) and not s.startswith("# "):
             log["tag_lines"] += 1
@@ -202,6 +221,9 @@ def share_filter(text: str, drop_section: str | None, log: dict, owner: str) -> 
         out.append(ln)
         i += 1
     text = "\n".join(out)
+    # a working marker mid-line, even glued to a word, and the rest of its line
+    text, n = re.subn(rf"[ \t]*{WORK}.*$", "", text, flags=re.M | re.I)
+    log["working_notes"] += n
     # inline tags and anything after them on the line (comments)
     text, n = re.subn(rf"\s*{TAG}.*$", "", text, flags=re.M)
     log["inline_tags"] += n
@@ -377,7 +399,9 @@ def to_html(md: str, note_id: str, out: Path) -> str:
 
 
 def leftovers(text: str) -> list[str]:
-    checks = {"tag": r"(?<![\w&/])(?<!\]\()#[A-Za-z]", "wikilink": r"\[\[", "vault pointer": r"\(vault: `", "local path": r"/Users/|~/", "FIXME": r"FIXME", "callout": r"\[!\w+\]"}
+    checks = {"tag": r"(?<![\w&/])(?<!\]\()#[A-Za-z]", "wikilink": r"\[\[", "vault pointer": r"\(vault: `", "local path": r"/Users/|~/",
+              "FIXME": r"(?i)FIXME", "TODO": r"(?i)\bTODO\b", "working tag": rf"(?i){WORK_TAG}", "working marker": rf"(?i){WORK_TEXT}",
+              "open task": r"(?m)^\s*(?:[-*+]|\d+\.)\s+\[ \]", "callout": r"\[!\w+\]"}
     return [f"{k}: {m.group(0)!r} near {text[max(0, m.start() - 40):m.end() + 20]!r}" for k, p in checks.items() for m in re.finditer(p, text)]
 
 
@@ -402,7 +426,7 @@ def main() -> int:
         print(f"bearcli failed: {e}", file=sys.stderr)
         return 2
     (a.out / "note-snapshot.md").write_text(raw)
-    log = dict.fromkeys(["tag_lines", "inline_tags", "model_comments", "quote_comments", "struck_items", "callouts_flattened", "wikilink_pointers", "vault_pointers", "wikilinks_unlinked", "owner_asides", "local_paths", "placeholders", "heading_links"], 0)
+    log = dict.fromkeys(["tag_lines", "inline_tags", "model_comments", "quote_comments", "struck_items", "callouts_flattened", "wikilink_pointers", "vault_pointers", "wikilinks_unlinked", "owner_asides", "local_paths", "placeholders", "heading_links", "working_notes"], 0)
     shared = share_filter(raw, a.drop_section, log, a.owner)
     (a.out / "share-copy.md").write_text(shared)
     left = leftovers(shared)
