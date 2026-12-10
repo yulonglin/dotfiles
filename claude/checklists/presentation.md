@@ -83,6 +83,8 @@ Long or repeated units — samples, episodes, runs — each collapse independent
 
 **A results page shows real transcripts, not paraphrased case notes** (Yulong, 2026-11-30: "?? transcripts??"). Each claim about what a model or monitor did gets at least one verbatim excerpt (the input, the model's reasoning and action, each monitor's verdict and a rationale quote), pulled from the run's files even when they live on a server. Paraphrase only to redact hazardous content, and say so.
 
+**Excerpts are chosen to show the thing the claim is about, and say how typical they are.** A figure panel or transcript excerpt shows the signal under discussion (the readout that carries the evidence, the sentence where the model commits), not neutral filler picked because it came first or looked safe, such as three lines that all say "email". Pick a representative case or a clearly labelled best or worst case, and state in the caption where it sits in the distribution ("15 of 50 positions; the median positive has 8") (Yulong, 2026-12-09: "representative and interesting things to look at, not just random unclear ones").
+
 **A status page carries the chain behind each decision, not only the verdicts** (Yulong, 2026-11-30: "I don't understand the conclusions and premises for the questions"). For each experiment it gives:
 
 - the premise: why this setting could show the effect;
