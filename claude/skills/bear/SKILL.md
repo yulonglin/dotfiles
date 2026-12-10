@@ -291,7 +291,8 @@ It runs `bearcli`, so run it outside the sandbox; `gws` needs `www.googleapis.co
 | `[[note\|alias]]` | The alias as plain text; a trailing pointer (after a full stop, a `·`, or ending a table cell) or a `Details: [[note]]` sentence is dropped |
 | `` (vault: `file.md`) `` pointer | Dropped, with a `·` before it and a `Details: (vault: …)` sentence |
 | Model comments: a callout, block quote or list item whose bold lead is `**Updated …`, `**Update …`, `**Proposed …`, `**Claude …`, `**GPT …`, `**Gemini …`, or credits a model in brackets (`**Answer (Claude Opus 5.5, 7 Dec):**`) | Dropped with continuation lines and children, and so is a list item whose first child is one. A lead that only names a studied model (`**GPT-5.5 monitor:**`) is kept |
-| `#tag` lines, inline `#FIXME …`, `#QUESTION …` | Dropped, with the rest of the line |
+| `#tag` lines and inline tags | Dropped, with the rest of the line |
+| Working notes: a `#FIXME`, `#TODO`, `#QUESTION`, `#NOTE`, `#XXX` or `#HACK` tag, nested forms (`#FIXME/run-experiments-or-perform-analysis`) too, inline, leading a list item, or glued to a word (`Band#FIXME/…`); a plain `TODO:`, `FIXME:` or `XXX:`; an unchecked `- [ ]` task | Dropped, with the rest of the line; a list item led by one goes with its sub-bullets, so questions written under a bare `- #FIXME/…` item go too. Any that survives is a leftover, and `--strict` blocks the upload (Yulong, 9 Dec 2026: the Google Doc never carries FIXMEs or TODOs) |
 | Struck `- ~~item~~` and `- > quote` replies | Dropped with their children |
 | `(… Yulong to decide)` asides, `` `/Users/…` `` paths | Dropped |
 | Headings matching `--drop-section` (default `logistics` or `(for <name>)`) | Dropped with their subsections |
