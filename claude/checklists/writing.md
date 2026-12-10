@@ -88,6 +88,18 @@ The goal is not to sound human. It is that each of these actively obscures the p
 - **Provoking and deferring** — a claim that raises "why?" or "which ones?" and answers somewhere else. Carry the answer in the same sentence or the next.
 - **Aphoristic headings and openers** — a metaphor standing in for the thing named ("the hardest corner"), a referent the reader must read on to decode ("the one we care about", "the most direct fix"), or an abstract noun as subject where the actor belongs ("Detection difficulty tracks..." rather than which method missed which sandbaggers). Two clauses are not the fault: "No Single Method Dominates; the Two Are Complementary" states both halves plainly. What fails is withholding the point until the body. The test, applied before the body is read: the line is understandable on its own, it names the concrete actor and the finding, and it could not headline three different paragraphs. "Detection difficulty tracks the threat model, and the hardest corner is the one we care about" plainly is **"C³ misses trained and emergent sandbaggers — 19% recall on the threat models that matter most."**
 
+## "Clean up" means five edits in one pass
+
+A request to "clean up" a document, note or draft asks for all five of these together, not the first alone (Yulong, 2026-12-09):
+
+1. **Remove the scaffolding**: resolved FIXMEs, stray scratch text, and answer or comment blocks. Move each removed thread verbatim to a record file (in the run directory, or wherever the document's records live) and leave at most a one-line pointer.
+2. **Fix the formatting**: bullet hierarchy, headings (`communication.md`), figure captions, tables, and one consistent style for numbers and intervals.
+3. **Cut what does not earn its place**: unimportant or duplicated material goes, and each number has one home. Move a substantive cut to an appendix or the record rather than deleting it.
+4. **Edit for clarity and style** against this checklist.
+5. **Leave the substance alone**: never change a number or the strength of a claim, and leave open FIXMEs and the author's in-progress text where they are.
+
+Why: on 9 Dec 2026, asked to "clean up the doc", Claude only removed the FIXME threads, and Yulong had to spell out the other four.
+
 ## PR bodies make review bounded
 
 A PR body states four things in order: what the change establishes or enables; the evidence and commands that support it; what the reviewer should inspect; and what is deliberately out of scope. Write the causal argument in prose, not as a copied commit message or a list of features.
