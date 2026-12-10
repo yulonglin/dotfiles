@@ -528,17 +528,40 @@ def source_hashes(page: str) -> list[str]:
             for m in re.findall(r'<img src="data:[^;]+;base64,([^"]+)"', page)]
 
 
+# Drive allows 30 app properties per file and 124 bytes per key plus value (probed 10 Dec 2026: the
+# old one-key-per-image manifest broke at 30 images with propertyCountLimitExceeded). So hashes are
+# packed, comma-joined, 6 to a key: "b2g_imgs_0" .. under a "b2g_imgs_n" count, room for 174 images.
+MANIFEST_PER_KEY = 6
+
+
 def read_manifest(doc_id: str) -> list[str] | None:
     props = gws_json("drive", "files", "get", "--params", json.dumps({"fileId": doc_id, "fields": "appProperties"})).get("appProperties", {})
-    n = props.get("b2g_img_n")
-    if n is None:
-        return None
-    return [props.get(f"b2g_img_{i}", "") for i in range(int(n))]
+    return parse_manifest(props)
+
+
+def parse_manifest(props: dict) -> list[str] | None:
+    if "b2g_imgs_n" in props:
+        n = int(props["b2g_imgs_n"])
+        keys = (n + MANIFEST_PER_KEY - 1) // MANIFEST_PER_KEY
+        hashes = [h for k in range(keys) for h in props.get(f"b2g_imgs_{k}", "").split(",") if h]
+        return (hashes + [""] * n)[:n]
+    if "b2g_img_n" in props:  # the old layout, one key per image
+        return [props.get(f"b2g_img_{i}", "") for i in range(int(props["b2g_img_n"]))]
+    return None
+
+
+def manifest_props(sources: list[str], old: dict) -> dict:
+    props: dict = {k: None for k in old if k.startswith("b2g_img")}  # null deletes a key
+    props["b2g_imgs_n"] = str(len(sources))
+    for k in range(0, len(sources), MANIFEST_PER_KEY):
+        props[f"b2g_imgs_{k // MANIFEST_PER_KEY}"] = ",".join(sources[k:k + MANIFEST_PER_KEY])
+    return props
 
 
 def write_manifest(doc_id: str, sources: list[str]) -> None:
-    props = {"b2g_img_n": str(len(sources)), **{f"b2g_img_{i}": h for i, h in enumerate(sources)}}
-    gws_json("drive", "files", "update", "--params", json.dumps({"fileId": doc_id, "fields": "id"}), body={"appProperties": props})
+    old = gws_json("drive", "files", "get", "--params", json.dumps({"fileId": doc_id, "fields": "appProperties"})).get("appProperties", {})
+    gws_json("drive", "files", "update", "--params", json.dumps({"fileId": doc_id, "fields": "id"}),
+             body={"appProperties": manifest_props(sources, old)})
 
 
 def box_pass(doc_id: str) -> None:
