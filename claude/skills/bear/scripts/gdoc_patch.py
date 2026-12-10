@@ -925,6 +925,11 @@ def patch(doc_id: str, scratch_id: str, hrefs: list[str], targets: dict[str, str
         raise DocChanged(f"{doc_id} is at revision {live['revisionId']}, rehearsed at {required_revision}")
     use_manifest = manifest is not None and source_hashes is not None
     img_live = image_keys(live, manifest if use_manifest else None)
+    if use_manifest and len(manifest) != len(img_live):
+        # A stale manifest (a run that patched but failed to write it, 10 Dec 2026): the live side
+        # fell back to Google's image bytes, so the new side must too, or every figure looks changed.
+        WARNINGS.append(f"manifest lists {len(manifest)} figures but the doc has {len(img_live)}; comparing image bytes")
+        use_manifest = False
     img_new = image_keys(scratch, source_hashes if use_manifest else None)
     li, ni = flatten(live["body"]["content"], img_live), flatten(scratch["body"]["content"], img_new)
     structure: list[dict] = []
