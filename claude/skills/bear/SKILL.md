@@ -240,7 +240,7 @@ Pass `includeContent: true` on either to also pull each note's raw Markdown body
 
 ## Export to Google Docs: a share copy with `scripts/bear2gdoc.py`
 
-The Bear note stays the one home; the Google Doc is a collaborator-facing copy built from it on every run and never edited back (`rules/safety.md`, one copy of each document). What may go into that copy is in `checklists/writing.md` ("A copy shared with collaborators carries only what they can use"); this section is the mechanics.
+**Keep anything private to the note in a Scratch block** — `> [!NOTE] Scratch` (or a `## Scratch` heading) — and every export drops it. The Bear note stays the one home; the Google Doc is a collaborator-facing copy built from it on every run and never edited back (`rules/safety.md`, one copy of each document). What may go into that copy is in `checklists/writing.md` ("A copy shared with collaborators carries only what they can use"); this section is the mechanics.
 
 **Before any export or `bear2gdoc-sync add`, turn bare internal references into Bear heading links.** Scan the note for section numbers ("4.3", often in table cells), "Appendix C.1", milestone labels ("M1") and figure numbers, and replace each with `[[/Heading|label]]` (write `\|` inside a table cell), taking the heading text from `read_note_outline` (Yulong, 2026-12-09: "check for things that should be internal links and add them! Before exporting").
 
@@ -294,6 +294,7 @@ It runs `bearcli`, so run it outside the sandbox; `gws` needs `www.googleapis.co
 | `#tag` lines and inline tags | Dropped, with the rest of the line |
 | Working notes: a `#FIXME`, `#TODO`, `#QUESTION`, `#NOTE`, `#XXX` or `#HACK` tag, nested forms (`#FIXME/run-experiments-or-perform-analysis`) too, inline, leading a list item, or glued to a word (`Band#FIXME/…`); a plain `TODO:`, `FIXME:` or `XXX:`; an unchecked `- [ ]` task | Dropped, with the rest of the line; a list item led by one goes with its sub-bullets, so questions written under a bare `- #FIXME/…` item go too. Any that survives is a leftover, and `--strict` blocks the upload (Yulong, 9 Dec 2026: the Google Doc never carries FIXMEs or TODOs) |
 | Struck `- ~~item~~` and `- > quote` replies | Dropped with their children |
+| Scratch: a callout, heading or list item labelled `Scratch`, or saying it is kept out of exports (`> [!NOTE] Scratch (to be excluded from exports)`, `## Scratch`, `- Scratch: …`, "(not for export)") | Dropped whole: the callout body, the heading with its subsections, the item with its children, whatever `--drop-section` is. "from scratch" in prose stays. A surviving "excluded from exports" label is a leftover (Yulong, 10 Dec 2026: scratch never goes into a Google Doc) |
 | `(… Yulong to decide)` asides, `` `/Users/…` `` paths | Dropped |
 | Headings matching `--drop-section` (default `logistics` or `(for <name>)`) | Dropped with their subsections |
 | `\$` | `$` |
