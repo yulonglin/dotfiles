@@ -141,14 +141,42 @@ def test_row_ops_run_bottom_up_so_each_row_index_means_the_original_row():
         {"insertTableRow": {"tableCellLocation": loc(0), "insertBelow": False}}]
 
 
-def test_changed_column_count_replaces_that_table_and_warns():
+def test_appended_column_inserts_one_column_and_keeps_the_others():
+    live = build(["Title", [["Task", "Status"], ["a", "done"]], "End"])
+    new = build(["Title", [["Task", "Status", "Owner"], ["a", "done", "Wen"]], "End"])
+    t = live["body"]["content"][1]["startIndex"]
+    assert gp.plan_structure(flat(live), flat(new)) == [
+        {"insertTableColumn": {"tableCellLocation": {"tableStartLocation": {"index": t}, "rowIndex": 0, "columnIndex": 1},
+                               "insertRight": True}}]
+    assert gp.WARNINGS == []
+
+
+def test_removed_middle_column_is_deleted_alone():
+    live = build(["Title", [["A", "B", "C"], ["1", "2", "3"]], "End"])
+    new = build(["Title", [["A", "C"], ["1", "3"]], "End"])
+    t = live["body"]["content"][1]["startIndex"]
+    assert gp.plan_structure(flat(live), flat(new)) == [
+        {"deleteTableColumn": {"tableCellLocation": {"tableStartLocation": {"index": t}, "rowIndex": 0, "columnIndex": 1}}}]
+
+
+def test_changed_rows_and_columns_replaces_that_table_and_warns():
     live = build(["Title", "Intro", [["a", "b"]], "End"])
-    new = build(["Title", "Intro", [["a", "b", "c"]], "End"])
+    new = build(["Title", "Intro", [["a", "b", "c"], ["d", "e", "f"]], "End"])
     intro, t = live["body"]["content"][1], live["body"]["content"][2]
     assert gp.plan_structure(flat(live), flat(new)) == [
         {"deleteContentRange": {"range": {"startIndex": t["startIndex"], "endIndex": t["endIndex"]}}},
-        {"insertTable": {"rows": 1, "columns": 3, "location": {"index": intro["endIndex"] - 1}}}]
+        {"insertTable": {"rows": 2, "columns": 3, "location": {"index": intro["endIndex"] - 1}}}]
     assert any("replaced whole" in w for w in gp.WARNINGS)
+
+
+def test_table_added_right_after_a_table_goes_before_the_next_paragraph_not_after_it():
+    # inserting at the end of "Signed" would leave it above the new table, so the text pass would
+    # rewrite it and detach a comment on it; at its start, "Signed" stays where it is
+    live = build(["Title", [["a"]], "Signed"])
+    new = build(["Title", [["a"]], "", [["b"]], "Signed"])
+    signed = live["body"]["content"][2]
+    assert gp.plan_structure(flat(live), flat(new)) == [
+        {"insertTable": {"rows": 1, "columns": 1, "location": {"index": signed["startIndex"]}}}]
 
 
 def test_two_new_tables_at_one_anchor_are_inserted_later_one_first():
@@ -197,6 +225,35 @@ def test_equal_table_styles_need_nothing_even_when_spelled_differently():
     cell["contentAlignment"] = "TOP"  # an import spells out the default; an API write reads back without it
     assert gp.table_style_requests(a, b) == []
     assert gp.table_style_diffs(a, b) == []
+
+
+def test_black_shading_is_not_mistaken_for_no_shading():
+    a, b = _styled(False, False), _styled(False, False)
+    b["body"]["content"][1]["table"]["tableRows"][1]["tableCells"][0]["tableCellStyle"]["backgroundColor"] = {"color": {"rgbColor": {}}}
+    assert [d[0] for d in gp.table_style_diffs(a, b)] == ["cell"]
+
+
+# ---------------------------------------------------------------- writes
+
+def test_large_batches_are_split_and_only_the_first_chunk_checks_the_revision(monkeypatch):
+    sent = []
+    monkeypatch.setattr(gp, "gws", lambda *a, body=None: sent.append(body) or {})
+    monkeypatch.setattr(gp, "CHUNK_BYTES", 200)
+    reqs = [{"insertText": {"location": {"index": i}, "text": "x" * 50}} for i in range(10, 0, -1)]
+    gp.batch("DOC", reqs, "rev1")
+    assert len(sent) > 1
+    assert [r for b in sent for r in b["requests"]] == reqs  # same order, nothing lost
+    assert sent[0]["writeControl"] == {"requiredRevisionId": "rev1"}
+    assert all("writeControl" not in b for b in sent[1:])
+
+
+def test_patch_writes_nothing_when_the_live_doc_moved_past_the_rehearsal(monkeypatch):
+    docs = {"LIVE": build(["Title", "Body"]), "SCRATCH": build(["Title", [["new"]], "Body"])}
+    docs["LIVE"]["revisionId"] = "rev2"
+    monkeypatch.setattr(gp, "get_doc", lambda d: docs[d])
+    monkeypatch.setattr(gp, "batch", lambda *a, **kw: pytest.fail("wrote to a doc the rehearsal did not cover"))
+    with pytest.raises(gp.DocChanged):
+        gp.patch("LIVE", "SCRATCH", [], {}, None, None, required_revision="rev1")
 
 
 # ---------------------------------------------------------------- in-doc links

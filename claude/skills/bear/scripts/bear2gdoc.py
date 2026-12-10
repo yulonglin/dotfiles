@@ -616,18 +616,27 @@ def patch_in_place(a, page: str, title: str, sources: list[str], comments: list[
             return 2
         scratch = json.loads(res.stdout[res.stdout.find("{"):])["id"]
         made.append(scratch)
-        rehearsal = gws_json("drive", "files", "copy", "--params", json.dumps({"fileId": a.doc_id, "fields": "id"}),
-                             body={"name": f"SCRATCH bear2gdoc rehearsal — {title}"})["id"]
-        made.append(rehearsal)
-        try:
+        for attempt in range(2):  # a collaborator's edit between copy and patch voids the rehearsal: redo it once
+            revision = gp.get_doc(a.doc_id)["revisionId"]
+            rehearsal = gws_json("drive", "files", "copy", "--params", json.dumps({"fileId": a.doc_id, "fields": "id"}),
+                                 body={"name": f"SCRATCH bear2gdoc rehearsal — {title}"})["id"]
+            made.append(rehearsal)
+            try:
+                gp.WARNINGS.clear()
+                rep = gp.patch(rehearsal, scratch, hrefs, targets, manifest, sources, moved)
+                if rep["problems"]:
+                    raise gp.NeedRebuild("rehearsal left differences: " + "; ".join(rep["problems"][:5]))
+            except gp.NeedRebuild as e:
+                return cannot_patch(str(e), comments)
             gp.WARNINGS.clear()
-            rep = gp.patch(rehearsal, scratch, hrefs, targets, manifest, sources, moved)
-            if rep["problems"]:
-                raise gp.NeedRebuild("rehearsal left differences: " + "; ".join(rep["problems"][:5]))
-        except gp.NeedRebuild as e:
-            return cannot_patch(str(e), comments)
-        gp.WARNINGS.clear()
-        rep = gp.patch(a.doc_id, scratch, hrefs, targets, manifest, sources, moved)
+            try:
+                rep = gp.patch(a.doc_id, scratch, hrefs, targets, manifest, sources, moved, required_revision=revision)
+                break
+            except gp.DocChanged as e:
+                print(f"the doc changed during the rehearsal ({e}); nothing written", file=sys.stderr)
+                if attempt:
+                    print("it changed again; the next run retries", file=sys.stderr)
+                    return 2
         print(json.dumps({"patched": rep, "open_comments_kept": len(comments)}, indent=1, ensure_ascii=False))
         box_pass(a.doc_id)
         if rep["problems"]:
