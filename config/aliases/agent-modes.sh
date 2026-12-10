@@ -7,11 +7,17 @@
 #
 #   ~/code       tooling   dotfiles, attention-analyser
 #   ~/Documents  life      admin, comms, health (av-life shows all three)
-#   ~/projects   research  same path on the hn server
+#   ~/vault/research  research  write-ups and notes; ~/projects (data, runs)
+#                               joins as an extra dir. A machine without the
+#                               vault (the hn server) uses ~/projects instead.
 #
-# Each alias first changes into its tree, because whether a session dispatched
-# from a filtered view starts in that tree was not verified. Extra arguments
-# pass through to `claude agents`, e.g. `claude-admin --json --all`.
+# Assumed, not yet verified: a session dispatched from the view starts in the
+# shell's directory (check: run claude-research from a subfolder of the vault
+# and see where the new session lands). Run from
+# inside the tree, the alias stays put, so new sessions start where you are;
+# run from outside it, the alias moves into the tree first, since a session
+# started elsewhere would not show in the filtered view. Extra arguments pass
+# through to `claude agents`, e.g. `claude-admin --json --all`.
 
 _claude_mode_view() {
     local dir=$1
@@ -28,7 +34,9 @@ _claude_mode_view() {
     # with it the ANTHROPIC_API_KEY strip. cd back afterwards, since the
     # subshell no longer contains it.
     local prev=$PWD rc
-    builtin cd "$dir" || return
+    if [[ $PWD != "$dir" && $PWD != "$dir"/* ]]; then
+        builtin cd "$dir" || return
+    fi
     claude agents --cwd "$dir" "$@"
     rc=$?
     builtin cd "$prev"
@@ -39,10 +47,18 @@ _claude_mode_view() {
 # The trailing comment on each line is what `claude-aliases` prints for it.
 claude-tooling()  { _claude_mode_view "$HOME/code" "$@"; }  # dotfiles and tool repos (~/code)
 claude-life()     { _claude_mode_view "$HOME/Documents" "$@"; }  # all life admin: admin, comms, health (~/Documents)
-claude-admin()    { _claude_mode_view "$HOME/Documents/admin" "$@"; }  # taxes, bills, forms, official paperwork
-claude-comms()    { _claude_mode_view "$HOME/Documents/comms" --add-dir "$HOME/vault" "$@"; }  # emails and messages, with the vault
-claude-health()   { _claude_mode_view "$HOME/Documents/health" "$@"; }  # health and medical
-claude-research() { _claude_mode_view "$HOME/projects" --add-dir "$HOME/vault/research" "$@"; }  # experiments, write-ups, Bear notes (~/projects + vault/research)
+claude-admin()    { _claude_mode_view "$HOME/Documents/admin" "$@"; }  # taxes, bills, forms, official paperwork (~/Documents/admin)
+claude-comms()    { _claude_mode_view "$HOME/Documents/comms" --add-dir "$HOME/vault" "$@"; }  # emails and messages (~/Documents/comms)
+claude-health()   { _claude_mode_view "$HOME/Documents/health" "$@"; }  # health and medical (~/Documents/health)
+claude-research() { _claude_research_view "$@"; }  # experiments, write-ups, Bear notes (~/vault/research)
+
+_claude_research_view() {
+    local home=$HOME/vault/research extra=$HOME/projects
+    if [[ ! -d $home ]]; then
+        home=$HOME/projects extra=
+    fi
+    _claude_mode_view "$home" ${extra:+--add-dir} ${extra:+$extra} "$@"
+}
 
 _CLAUDE_MODES_FILE=${${(%):-%x}:A}
 
@@ -51,23 +67,32 @@ _CLAUDE_MODES_FILE=${${(%):-%x}:A}
 # (their trailing comments), claude-* shell aliases, and the header comment of
 # each custom_bins/claude-* command.
 claude-aliases() {
-    local b='' d='' r=''
-    if [[ -t 1 && -z ${NO_COLOR:-} ]]; then b=$'\e[1m' d=$'\e[2m' r=$'\e[0m'; fi
-    local line name desc f
+    # Section headers bold magenta, names bold cyan, folders blue, notes dim.
+    # Emoji mark the headers only, so the name columns stay aligned.
+    local h='' n='' p='' d='' r=''
+    if [[ -t 1 && -z ${NO_COLOR:-} ]]; then
+        h=$'\e[1;35m' n=$'\e[1;36m' p=$'\e[34m' d=$'\e[2m' r=$'\e[0m'
+    fi
+    local line name desc dir f
 
-    print "${b}Agent views by work mode${r} ${d}(open the session list for one kind of work)${r}"
+    print "🗂️  ${h}Agent views by work mode${r}  ${d}open the session list for one kind of work${r}"
     while IFS= read -r line; do
         name=${line%%\(*}
         desc=${line##*\#[[:space:]]}
-        printf '  %s%-18s%s %s\n' "$b" "$name" "$r" "$desc"
+        dir=
+        if [[ $desc == *' ('*')' ]]; then
+            dir=${${desc##* \(}%\)}
+            desc=${desc% \(*}
+        fi
+        printf '  %s%-18s%s %s  %s%s%s\n' "$n" "$name" "$r" "$desc" "$p" "$dir" "$r"
     done < <(grep -E '^claude-[a-z-]+\(\).*# ' "$_CLAUDE_MODES_FILE")
 
-    print "\n${b}Shell aliases${r}"
+    print "\n⌨️  ${h}Shell aliases${r}"
     for name in ${(ok)aliases[(I)claude-*]}; do
-        printf '  %s%-18s%s %s%s%s\n' "$b" "$name" "$r" "$d" "${aliases[$name]}" "$r"
+        printf '  %s%-18s%s %s%s%s\n' "$n" "$name" "$r" "$d" "${aliases[$name]}" "$r"
     done
 
-    print "\n${b}Commands${r} ${d}(custom_bins; run one with --help for detail)${r}"
+    print "\n🛠️  ${h}Commands${r}  ${d}custom_bins; run one with --help for detail${r}"
     for f in "$DOT_DIR"/custom_bins/claude-*(N); do
         name=${f:t}
         [[ $name == *-(darwin|linux)-* ]] && continue
@@ -76,6 +101,6 @@ claude-aliases() {
         desc=${desc#"${desc%%[![:space:]]*}"}
         desc=${desc#$name — }
         desc=${desc%.}
-        printf '  %s%-24s%s %s\n' "$b" "$name" "$r" "$desc"
+        printf '  %s%-24s%s %s\n' "$n" "$name" "$r" "$desc"
     done
 }
