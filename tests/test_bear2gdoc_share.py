@@ -109,3 +109,15 @@ def test_from_scratch_in_prose_is_kept():
 
 def test_surviving_exclusion_label_is_a_leftover():
     assert b2g.leftovers("Some text (to be excluded from exports) here")
+
+
+def test_image_manifest_fits_drive_property_limits():
+    """Drive caps a file at 30 app properties of at most 124 bytes each; 30 images broke the old layout."""
+    old = {"b2g_img_n": "2", "b2g_img_0": "sa", "b2g_img_1": "sb", "other": "keep"}
+    srcs = [b2g.source_hashes(f'<img src="data:image/png;base64,{__import__("base64").b64encode(bytes([i])).decode()}">')[0] for i in range(100)]
+    props = b2g.manifest_props(srcs, old)
+    assert props["b2g_img_n"] is None and props["b2g_img_0"] is None and "other" not in props
+    live = {k: v for k, v in props.items() if v is not None}
+    assert len(live) <= 30 and all(len(k.encode()) + len(v.encode()) <= 124 for k, v in live.items())
+    assert b2g.parse_manifest(live) == srcs
+    assert b2g.parse_manifest(old) == ["sa", "sb"] and b2g.parse_manifest({}) is None
