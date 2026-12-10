@@ -6,9 +6,10 @@
 """Export a Bear note to a Google Doc as a collaborator-facing copy.
 
 The Bear note stays the single home; the Google Doc is built from it on every run, never edited
-back. Updating with --doc-id keeps the same link. With open comments on the doc, the update patches
-it in place (gdoc_patch.py) so the comments stay anchored; with none it replaces the whole body.
---patch / --rebuild force one or the other; a patch that cannot be made exits 3.
+back. Updating with --doc-id keeps the same link and always patches the doc in place
+(gdoc_patch.py), so collaborators' comments stay anchored. Only an explicit --rebuild replaces the
+whole body, which detaches every comment; nothing runs it for you. A patch that cannot be made
+leaves the doc unchanged and exits 3.
 
 What the share copy does to the note (see the bear skill, "Export to Google Docs"):
   - drops tag lines, inline tags to end of line (#FIXME, #QUESTION, #projects/...) and FIXME comments
@@ -29,15 +30,15 @@ What the share copy does to the note (see the bear skill, "Export to Google Docs
   - images are embedded from the note's attachments (Drive's HTML import keeps data-URI images)
 
 Usage:
-  bear2gdoc.py NOTE_ID --out DIR [--doc-id ID [--patch | --rebuild]] [--title T] [--drop-section REGEX] [--dry-run] [--strict] [--if-changed]
+  bear2gdoc.py NOTE_ID --out DIR [--doc-id ID [--rebuild]] [--title T] [--drop-section REGEX] [--dry-run] [--strict] [--if-changed]
 
 --if-changed skips the upload when share-copy.html matches what the last successful upload or patch
-from this --out dir left in the doc (DIR/uploaded-DOC_ID.html), so a scheduled rebuild adds no Drive
+from this --out dir left in the doc (DIR/uploaded-DOC_ID.html), so a scheduled patch adds no Drive
 revision for an unchanged note. bear2gdoc-sync uses it.
 
 Needs `bearcli` (outside the Claude Code sandbox) and `gws` with Drive access.
 Exit codes: 0 ok, 1 leftover internal markup found (doc still written unless --strict) or a patch left
-differences, 2 usage/tool error, 3 cannot patch in place and open comments would detach.
+differences, 2 usage/tool error, 3 the patcher cannot express this change yet (doc left unchanged).
 """
 
 from __future__ import annotations
@@ -390,8 +391,8 @@ def main() -> int:
     ap.add_argument("--owner", default="Yulong", help='name in asides like "(Yulong to decide)", which are dropped')
     ap.add_argument("--dry-run", action="store_true", help="write HTML only, do not upload")
     ap.add_argument("--strict", action="store_true", help="refuse to upload if internal markup is left")
-    ap.add_argument("--patch", action="store_true", help="with --doc-id: patch in place even with no open comments")
-    ap.add_argument("--rebuild", action="store_true", help="with --doc-id: replace the whole body even if that detaches open comments")
+    ap.add_argument("--patch", action="store_true", help="no-op: --doc-id always patches in place (kept for old commands)")
+    ap.add_argument("--rebuild", action="store_true", help="with --doc-id: manual escape hatch; replace the whole body, detaching every open comment")
     ap.add_argument("--if-changed", action="store_true", help="skip the upload if share-copy.html matches the last upload from --out")
     a = ap.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
@@ -427,7 +428,7 @@ def main() -> int:
             (a.out / f"uploaded-{new_id}.html").write_text(page)  # what the doc now holds, for link_retargets
         return 2 if res.returncode else (1 if left else 0)
     comments = open_comments(a.doc_id)
-    if a.rebuild or (not comments and not a.patch):
+    if a.rebuild:
         if comments:
             print(f"--rebuild: replacing the whole body detaches {len(comments)} open comment(s):", file=sys.stderr)
             for c in comments:
@@ -571,19 +572,39 @@ def trash(doc_id: str) -> None:
     gws_json("drive", "files", "update", "--params", json.dumps({"fileId": doc_id, "fields": "id"}), body={"trashed": True})
 
 
-def link_retargets(old_page: str, new_page: str) -> list[str]:
-    """In-doc links whose label stayed but whose target changed since the last upload. The Docs API
-    cannot write in-doc links, and a patch keeps a link whose label is unchanged, so such a link
-    would silently keep pointing at the old section."""
-    def by_label(page: str) -> dict[str, list[str]]:
-        out: dict[str, list[str]] = {}
-        for href, label in re.findall(r'<a href="#([^"]+)">(.*?)</a>', page, re.S):
-            out.setdefault(re.sub(r"<[^>]+>", "", label).strip(), []).append(href)
-        return out
-    old, new = by_label(old_page), by_label(new_page)
+def links_by_label(page: str) -> dict[str, list[str]]:
+    out: dict[str, list[str]] = {}
+    for href, label in re.findall(r'<a href="#([^"]+)">(.*?)</a>', page, re.S):
+        out.setdefault(re.sub(r"<[^>]+>", "", label).strip(), []).append(href)
+    return out
+
+
+def moved_targets(retargets: dict[str, tuple[list[str], list[str]]], page: str) -> set[str]:
+    """The hrefs the patch may unlink when it cannot write them: new targets of a retargeted label,
+    minus any that an unchanged label also points at, since unlinking works per target and would
+    strip that valid link too (a figure bookmark cannot be written back)."""
+    stable = {h for label, hs in links_by_label(page).items() if label not in retargets for h in hs}
+    for h in sorted({h for _, new in retargets.values() for h in new} & stable):
+        print(f"warning: a retargeted link to #{h} may keep its old target; another link to it is kept", file=sys.stderr)
+    return {h for _, new in retargets.values() for h in new} - stable
+
+
+def link_retargets(old_page: str, new_page: str) -> dict[str, tuple[list[str], list[str]]]:
+    """In-doc links whose label stayed but whose target changed since the last upload, as
+    {label: (old hrefs, new hrefs)}. A link to a heading is rewritten in place by the patch; one to a
+    figure caption cannot be written, so the patch unlinks it rather than leave it on the old target."""
+    old, new = links_by_label(old_page), links_by_label(new_page)
     # compare each label's targets as a multiset: reordering paragraphs that share a label is not a retarget
-    return [f"{label!r}: {sorted(old[label])} -> {sorted(new[label])}" for label in new.keys() & old.keys()
-            if len(new[label]) == len(old[label]) and sorted(new[label]) != sorted(old[label])]
+    return {label: (sorted(old[label]), sorted(new[label])) for label in new.keys() & old.keys()
+            if len(new[label]) == len(old[label]) and sorted(new[label]) != sorted(old[label])}
+
+
+def cannot_patch(reason: str, comments: list[str]) -> int:
+    print(f"cannot patch in place: {reason}", file=sys.stderr)
+    print(f"The doc was left unchanged, and its {len(comments)} open comment(s) are still anchored. This is a gap in "
+          "gdoc_patch.py, to be fixed there; the next run retries.", file=sys.stderr)
+    print("(Manual last resort only: bear2gdoc.py --rebuild replaces the whole body and detaches those comments.)", file=sys.stderr)
+    return 3
 
 
 def patch_in_place(a, page: str, title: str, sources: list[str], comments: list[str], left: list[str]) -> int:
@@ -591,16 +612,10 @@ def patch_in_place(a, page: str, title: str, sources: list[str], comments: list[
     import gdoc_patch as gp  # beside this script; sys.path[0] is the script's directory
 
     last = a.out / f"uploaded-{a.doc_id}.html"
-    moved = link_retargets(last.read_text(), page) if last.exists() else []
-    if moved:
-        print("cannot patch in place: in-doc links changed target (the API cannot rewrite them):", file=sys.stderr)
-        for m in moved:
-            print("  " + m, file=sys.stderr)
-        print(f"A full rebuild fixes them but detaches {len(comments)} open comment(s):", file=sys.stderr)
-        for c in comments:
-            print("  " + c, file=sys.stderr)
-        print("Answer or move the comments into the Bear note, then rerun with --rebuild.", file=sys.stderr)
-        return 3
+    retargets = link_retargets(last.read_text(), page) if last.exists() else {}
+    for label, (old, new) in retargets.items():
+        print(f"in-doc link {label!r} retargeted {old} -> {new}; patching it in place", file=sys.stderr)
+    moved = moved_targets(retargets, page)
 
     hrefs = re.findall(r'<a href="#([^"]+)"', page)
     targets = {m.group(2): html.unescape(re.sub(r"<[^>]+>", "", m.group(3))).strip()
@@ -613,23 +628,27 @@ def patch_in_place(a, page: str, title: str, sources: list[str], comments: list[
             return 2
         scratch = json.loads(res.stdout[res.stdout.find("{"):])["id"]
         made.append(scratch)
-        rehearsal = gws_json("drive", "files", "copy", "--params", json.dumps({"fileId": a.doc_id, "fields": "id"}),
-                             body={"name": f"SCRATCH bear2gdoc rehearsal — {title}"})["id"]
-        made.append(rehearsal)
-        try:
+        for attempt in range(2):  # a collaborator's edit between copy and patch voids the rehearsal: redo it once
+            revision = gp.get_doc(a.doc_id)["revisionId"]
+            rehearsal = gws_json("drive", "files", "copy", "--params", json.dumps({"fileId": a.doc_id, "fields": "id"}),
+                                 body={"name": f"SCRATCH bear2gdoc rehearsal — {title}"})["id"]
+            made.append(rehearsal)
+            try:
+                gp.WARNINGS.clear()
+                rep = gp.patch(rehearsal, scratch, hrefs, targets, manifest, sources, moved)
+                if rep["problems"]:
+                    raise gp.NeedRebuild("rehearsal left differences: " + "; ".join(rep["problems"][:5]))
+            except gp.NeedRebuild as e:
+                return cannot_patch(str(e), comments)
             gp.WARNINGS.clear()
-            rep = gp.patch(rehearsal, scratch, hrefs, targets, manifest, sources)
-            if rep["problems"]:
-                raise gp.NeedRebuild("rehearsal left differences: " + "; ".join(rep["problems"][:5]))
-        except gp.NeedRebuild as e:
-            print(f"cannot patch in place: {e}", file=sys.stderr)
-            print(f"{len(comments)} open comment(s) would detach on a full rebuild:", file=sys.stderr)
-            for c in comments:
-                print("  " + c, file=sys.stderr)
-            print("Answer or move them into the Bear note, then rerun with --rebuild.", file=sys.stderr)
-            return 3
-        gp.WARNINGS.clear()
-        rep = gp.patch(a.doc_id, scratch, hrefs, targets, manifest, sources)
+            try:
+                rep = gp.patch(a.doc_id, scratch, hrefs, targets, manifest, sources, moved, required_revision=revision)
+                break
+            except gp.DocChanged as e:
+                print(f"the doc changed during the rehearsal ({e}); nothing written", file=sys.stderr)
+                if attempt:
+                    print("it changed again; the next run retries", file=sys.stderr)
+                    return 2
         print(json.dumps({"patched": rep, "open_comments_kept": len(comments)}, indent=1, ensure_ascii=False))
         box_pass(a.doc_id)
         if rep["problems"]:

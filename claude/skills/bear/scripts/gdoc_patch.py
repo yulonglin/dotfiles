@@ -9,15 +9,23 @@ How a patch is built:
   1. Both docs are flattened into containers (the body, and each table cell) of characters, each
      character keyed by its text style (link targets compared separately). Images are one character
      keyed by a content hash; a table is one item keyed by its shape and contents.
-  2. Per container, paragraphs are aligned with difflib; each changed run of paragraphs becomes one
+  2. Structure pass: tables are aligned with difflib over the body items. A table that gained or lost
+     rows or columns gets just those inserted or deleted (the rest keep their comments; rows first,
+     then columns in a second pass); a new table is inserted empty beside the paragraph next to its
+     place, and a removed one is deleted. After this the live doc has the new doc's tables in count,
+     order and shape, and the passes below fill and fix them like any other cell.
+  3. Per container, paragraphs are aligned with difflib; each changed run of paragraphs becomes one
      region, trimmed to its common prefix and suffix, so only the changed middle is deleted and
      re-inserted (with explicit text styles and links). Regions are applied from the end backwards.
-  3. A second pass, on the re-fetched doc (now aligned one to one), fixes paragraph styles, bullets
-     and nesting, stray text styles and link targets.
-  4. verify() compares the result with the scratch doc; any remaining difference is reported.
+  4. A second pass, on the re-fetched doc (now aligned one to one), fixes paragraph styles, bullets
+     and nesting, stray text styles, link targets (an in-doc link to a heading is rewritten to that
+     heading's id, so a renamed heading or a retargeted link is fixed in place), and table cell
+     styles, column widths and pinned header rows.
+  5. verify() compares the result with the scratch doc; any remaining difference is reported.
 
-Anything it cannot patch (a table added, removed or reshaped; an insertion between two tables)
-raises NeedRebuild, and the caller decides whether a full rebuild is allowed.
+What it still cannot patch raises NeedRebuild and leaves the doc as it was: a nested table, a column
+change in a table with merged cells (Markdown tables have none), and an inserted horizontal rule (the
+Docs API has no request that inserts one).
 
 Stdlib only; talks to the Docs API through `gws`.
 """
@@ -72,6 +80,10 @@ class NeedRebuild(Exception):
     """The difference cannot be patched in place."""
 
 
+class DocChanged(Exception):
+    """The live doc changed after the rehearsal copy was taken, so the rehearsal no longer vouches for it."""
+
+
 def gws(*args: str, body: dict | None = None) -> dict:
     cmd = ["gws", *args] + (["--json", json.dumps(body)] if body is not None else [])
     r = subprocess.run(cmd, capture_output=True, text=True)
@@ -88,19 +100,38 @@ def get_doc(doc_id: str) -> dict:
 WARNINGS: list[str] = []
 
 
+CHUNK_BYTES = 400_000  # gws takes the body as one argument; macOS caps all arguments at 1 MiB
+
+
 def batch(doc_id: str, requests: list[dict], revision: str | None = None) -> None:
-    """One atomic batchUpdate. The API cannot list bookmarks, so a link to a bookmark that no longer
-    exists (its paragraph was deleted) is found only when the batch is refused: that link is dropped,
-    a warning recorded, and the batch retried."""
+    """batchUpdate, split into chunks small enough for one command line. The requests are already in
+    application order, so consecutive chunks mean the same as one batch. Each chunk requires the
+    revision the previous one left, so a collaborator's edit between chunks is refused, not overwritten."""
+    chunk: list[dict] = []
+    size = 0
+    for r in requests:
+        n = len(json.dumps(r))
+        if chunk and size + n > CHUNK_BYTES:
+            revision = _batch(doc_id, chunk, revision)
+            chunk, size = [], 0
+        chunk.append(r)
+        size += n
+    _batch(doc_id, chunk, revision)
+
+
+def _batch(doc_id: str, requests: list[dict], revision: str | None = None) -> str | None:
+    """One atomic batchUpdate; returns the revision it left. The API cannot list bookmarks, so a link
+    to a bookmark that no longer exists (its paragraph was deleted) is found only when the batch is
+    refused: that link is dropped, a warning recorded, and the batch retried."""
     if not requests:
-        return
+        return revision
     for _ in range(100):
         body: dict = {"requests": requests}
         if revision:
             body["writeControl"] = {"requiredRevisionId": revision}
         try:
-            gws("docs", "documents", "batchUpdate", "--params", json.dumps({"documentId": doc_id}), body=body)
-            return
+            resp = gws("docs", "documents", "batchUpdate", "--params", json.dumps({"documentId": doc_id}), body=body)
+            return (resp.get("writeControl") or {}).get("requiredRevisionId")
         except RuntimeError as e:
             m = re.search(r"requests\[(\d+)\]\.updateTextStyle: Cannot link to an invalid bookmark", str(e))
             if not m:
@@ -139,6 +170,7 @@ class Table:
     start: int
     shape: tuple
     cells: list[list[list[Para]]]
+    end: int = 0
 
     def key(self) -> tuple:
         return ("table", self.shape, tuple(p.key() for row in self.cells for c in row for p in c))
@@ -188,7 +220,7 @@ def flatten(content: list[dict], img_key: dict[str, str]) -> list:
             cells = [[flatten(c["content"], img_key) for c in r["tableCells"]] for r in t["tableRows"]]
             if any(not isinstance(x, Para) for row in cells for c in row for x in c):
                 raise NeedRebuild("nested table")
-            items.append(Table(e["startIndex"], (t["rows"], t["columns"]), cells))
+            items.append(Table(e["startIndex"], (t["rows"], t["columns"]), cells, e["endIndex"]))
         # sectionBreak / tableOfContents: not editable content
     return items
 
@@ -234,8 +266,9 @@ class Links:
     """Resolve in-doc link targets. Scratch links map to the HTML hrefs by order; a live bookmark
     is known only where it was seen on an unchanged run beside a scratch link."""
 
-    def __init__(self, scratch_items: list, hrefs: list[str], targets: dict[str, str]):
+    def __init__(self, scratch_items: list, hrefs: list[str], targets: dict[str, str], moved: set[str] = frozenset()):
         self.targets = targets            # href -> heading text (headings only)
+        self.moved = set(moved)           # hrefs that a link label now points at instead of an older target
         self.scratch: dict[str, str] = {}  # scratch bookmark/heading id -> href
         runs = []
         prev = None
@@ -254,6 +287,7 @@ class Links:
         self.live_heading: dict[str, str] = {}  # heading text -> live headingId
 
     def learn_live(self, live_items: list) -> None:
+        self.live_heading = {}  # rebuilt each time: a patch renames headings
         for p in iter_paras(live_items):
             if p.heading_id:
                 self.live_heading.setdefault(p.text.strip().lower(), p.heading_id)
@@ -296,9 +330,16 @@ class Links:
             return True
         if "url" in live_link or "url" in scratch_link:
             return live_link.get("url") == scratch_link.get("url")
+        # a link to a heading the live doc can name is right only as a link to that heading's id;
+        # an older bookmark link, or one to another heading, is rewritten in place
+        want = self.live_link(scratch_link)
+        if want:
+            return live_link.get("headingId") == want["headingId"]
         href = self.href(scratch_link)
         if not href:
             return None
+        if href in self.moved:  # its label now points elsewhere, and that target cannot be written
+            return False
         if live_link.get("headingId"):
             text = self.targets.get(href)
             return None if text is None else self.live_heading.get(text.lower()) == live_link["headingId"]
@@ -316,6 +357,221 @@ def iter_paras(items: list):
             for row in it.cells:
                 for c in row:
                     yield from c
+
+
+# ---------------------------------------------------------------- structure pass: tables
+
+def _cell_loc(t: Table, row: int, col: int = 0) -> dict:
+    return {"tableStartLocation": {"index": t.start}, "rowIndex": row, "columnIndex": col}
+
+
+def row_ops(a: Table, b: Table) -> list[tuple[tuple, dict]]:
+    """Row inserts and deletes that give live table a the rows of b. When the column count changed
+    too, rows are compared on the leading columns both have, and column_ops follows in the next
+    structure pass."""
+    w = min(a.shape[1], b.shape[1])
+    ka = [tuple(p.key() for c in row[:w] for p in c) for row in a.cells]
+    kb = [tuple(p.key() for c in row[:w] for p in c) for row in b.cells]
+    return _line_ops(a, ka, kb, lambda r: _cell_loc(a, r),
+                     lambda loc, after: {"insertTableRow": {"tableCellLocation": loc, "insertBelow": after}},
+                     lambda loc: {"deleteTableRow": {"tableCellLocation": loc}})
+
+
+def column_ops(a: Table, b: Table) -> list[tuple[tuple, dict]]:
+    """Column inserts and deletes that give live table a the columns of b (same row count)."""
+    if any(len(row) != t.shape[1] for t in (a, b) for row in t.cells):
+        raise NeedRebuild("a column changed in a table with merged cells")
+    ka = [tuple(p.key() for row in a.cells for p in row[c]) for c in range(a.shape[1])]
+    kb = [tuple(p.key() for row in b.cells for p in row[c]) for c in range(b.shape[1])]
+    return _line_ops(a, ka, kb, lambda c: _cell_loc(a, 0, c),
+                     lambda loc, after: {"insertTableColumn": {"tableCellLocation": loc, "insertRight": after}},
+                     lambda loc: {"deleteTableColumn": {"tableCellLocation": loc}})
+
+
+def _line_ops(a: Table, ka: list, kb: list, loc, ins_req, del_req) -> list[tuple[tuple, dict]]:
+    """Inserts and deletes of rows (or columns) of live table a, aligned by content, so an unchanged
+    line, and the comments in it, stays put; inserted lines are empty (Docs copies the neighbour's
+    cell style, which the style pass corrects) and the cell pass fills them. Keys sort descending:
+    last line first, and at one line the insert after it before its own delete, so every index
+    still means the original line."""
+    dele: set[int] = set()
+    ins: dict[int, int] = {}  # live line n -> lines to insert after it (-1: before line 0)
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(a=ka, b=kb, autojunk=False).get_opcodes():
+        if tag == "equal":
+            continue
+        paired = min(i2 - i1, j2 - j1)  # a replaced run: pair lines by position, the cell pass rewrites them
+        dele.update(range(i1 + paired, i2))
+        if j2 - j1 > paired:
+            after = i1 + paired - 1
+            ins[after] = ins.get(after, 0) + (j2 - j1 - paired)
+    ops: list[tuple[tuple, dict]] = []
+    for n in range(len(ka) - 1, -2, -1):
+        for _ in range(ins.get(n, 0)):
+            ops.append(((a.start, n, 1), ins_req(loc(max(n, 0)), n >= 0)))
+        if n in dele:
+            ops.append(((a.start, n, 0), del_req(loc(n))))
+    return ops
+
+
+def plan_structure(live_items: list, new_items: list) -> list[dict]:
+    """Requests that give the live body the new body's tables, in count, order and shape, touching
+    no table that is unchanged. Text around and inside the tables is left to the text pass.
+
+    Tables are matched through a difflib alignment of all body items (a table keyed by its full
+    contents), so an unchanged table anchors the match. In each changed run, tables are paired by
+    position: a different row count gets row_ops (none when only cell text changed), else a
+    different column count gets column_ops; when both changed, patch() runs this again and the
+    columns follow in the second pass. An unpaired live table is deleted. An unpaired new table is
+    inserted, empty, at the end of the live paragraph before its place (Docs leaves a new empty
+    paragraph after it, which the text pass removes or reuses). Where that live paragraph belongs
+    after the new table instead (it follows a table, or reads more like the paragraph after the new
+    table than the one before), the table goes in at its start, so that paragraph, and the comments
+    on it, stay put (Docs then adds the empty paragraph before the table)."""
+    ops: list[tuple[tuple, dict]] = []  # (sort key, request); applied in descending key order
+
+    def insert(anchor: int, b: Table, order: int, at_start: bool = False) -> None:
+        p = live_items[anchor]
+        at = p.start if at_start else p.end - 1
+        ops.append(((at, -1, order), {"insertTable": {"rows": b.shape[0], "columns": b.shape[1],
+                                                       "location": {"index": at}}}))
+
+    def delete(a: Table) -> None:
+        ops.append(((a.start, len(a.cells), 2), {"deleteContentRange": {"range": {"startIndex": a.start, "endIndex": a.end}}}))
+
+    def text_near(j: int) -> str | None:
+        return new_items[j].text if 0 <= j < len(new_items) and isinstance(new_items[j], Para) else None
+
+    def belongs_after(p: Para, j: int) -> bool:
+        """Does live paragraph p match the paragraph after new table j better than the one before?"""
+        before, after = text_near(j - 1), text_near(j + 1)
+        if after is None:
+            return False
+        def sim(t: str | None) -> float:
+            return difflib.SequenceMatcher(a=p.text, b=t or "", autojunk=False).ratio()
+
+        return sim(after) > sim(before)
+
+    sm = difflib.SequenceMatcher(a=[x.key() for x in live_items], b=[x.key() for x in new_items], autojunk=False)
+    for tag, i1, i2, j1, j2 in sm.get_opcodes():
+        if tag == "equal":
+            continue
+        lt = [i for i in range(i1, i2) if isinstance(live_items[i], Table)]
+        nt = [j for j in range(j1, j2) if isinstance(new_items[j], Table)]
+        for k in range(max(len(lt), len(nt))):
+            if k < len(lt) and k < len(nt):
+                a, b = live_items[lt[k]], new_items[nt[k]]
+                if a.shape[0] != b.shape[0] or a.shape[1] == b.shape[1]:
+                    ops += row_ops(a, b)  # rows aligned by content; none when only cell text changed
+                else:
+                    ops += column_ops(a, b)
+            elif k < len(lt):
+                delete(live_items[lt[k]])
+            else:
+                # after every live table of this run (they pair with earlier new tables), and at the
+                # live item matching the new table's predecessor where the run lines up that far
+                c = max(i1 + (nt[k] - j1) - 1, (lt[-1] + 1) if lt else i1 - 1, 0)
+                c = min(c, max(i2 - 1, i1 - 1, 0))
+                if isinstance(live_items[c], Table):
+                    # the paragraph Docs keeps after a table belongs after the new table too
+                    insert(c + 1, new_items[nt[k]], nt[k], at_start=True)
+                else:
+                    # only a paragraph of this changed run can belong after; one before the run
+                    # matched a paragraph before the table exactly
+                    insert(c, new_items[nt[k]], nt[k], at_start=i1 <= c < i2 and belongs_after(live_items[c], nt[k]))
+    return [r for _, r in sorted(ops, key=lambda t: t[0], reverse=True)]
+
+
+# cell style fields the API lets us write (rowSpan and columnSpan are read-only)
+CELL_FIELDS = ["backgroundColor", "borderLeft", "borderRight", "borderTop", "borderBottom",
+               "paddingLeft", "paddingRight", "paddingTop", "paddingBottom", "contentAlignment"]
+
+
+def norm(v):
+    """A style value with the API's spellings of "nothing" removed, so a readback compares equal:
+    an empty dict, a dimension with no magnitude, and colour floats beyond three places."""
+    if isinstance(v, dict):
+        if "rgbColor" in v:  # an absent channel is 0: {"rgbColor": {}} is black, not "no colour"
+            return {"rgbColor": {c: round(v["rgbColor"].get(c, 0), 3) for c in ("red", "green", "blue")}}
+        out = {k: norm(x) for k, x in v.items()}
+        out = {k: x for k, x in out.items() if x not in (None, {}, [])}
+        if set(out) <= {"unit"}:
+            return None
+        return out
+    if isinstance(v, float):
+        return round(v, 3)
+    return v
+
+
+def cell_value(style: dict, f: str):
+    """A cell style field for comparison. Docs reads back its default alignment, TOP, as absent once
+    written through the API, though an HTML import spells it out (measured 9 Dec 2026)."""
+    v = norm(style.get(f))
+    return None if f == "contentAlignment" and v == "TOP" else v
+
+
+def _tables(doc: dict) -> list[dict]:
+    return [e for e in doc["body"]["content"] if "table" in e]
+
+
+def _header_rows(t: dict) -> int:
+    n = 0
+    for r in t["tableRows"]:
+        if not r.get("tableRowStyle", {}).get("tableHeader"):
+            break
+        n += 1
+    return n
+
+
+def _columns(t: dict) -> list:
+    return [norm({k: c.get(k) for k in ("widthType", "width")}) for c in t.get("tableStyle", {}).get("tableColumnProperties", [])]
+
+
+def table_style_diffs(live: dict, scratch: dict) -> list[tuple[str, dict, dict, tuple]]:
+    """(kind, live table element, scratch table element, where) per table style difference: a cell
+    style, a column width, or the pinned header row count. Tables pair by position (the structure
+    pass made them line up)."""
+    out = []
+    for le, se in zip(_tables(live), _tables(scratch)):
+        lt, st = le["table"], se["table"]
+        if (lt["rows"], lt["columns"]) != (st["rows"], st["columns"]):
+            continue
+        lc, sc = _columns(lt), _columns(st)
+        for n, (x, y) in enumerate(zip(lc, sc)):
+            if x != y:
+                out.append(("column", le, se, (n,)))
+        if _header_rows(lt) != _header_rows(st):
+            out.append(("header", le, se, ()))
+        for r, (lr, sr) in enumerate(zip(lt["tableRows"], st["tableRows"])):
+            for c, (lcell, scell) in enumerate(zip(lr["tableCells"], sr["tableCells"])):
+                ls, ss = lcell.get("tableCellStyle", {}), scell.get("tableCellStyle", {})
+                if any(cell_value(ls, f) != cell_value(ss, f) for f in CELL_FIELDS):
+                    out.append(("cell", le, se, (r, c)))
+    return out
+
+
+def table_style_requests(live: dict, scratch: dict) -> list[dict]:
+    """Copy each differing cell style, column width and header pin from the scratch doc. None of
+    these move text, so comments stay put."""
+    reqs = []
+    for kind, le, se, where in table_style_diffs(live, scratch):
+        start = {"index": le["startIndex"]}
+        st = se["table"]
+        if kind == "column":
+            props = st["tableStyle"]["tableColumnProperties"][where[0]]
+            props = {k: props[k] for k in ("widthType", "width") if k in props}
+            reqs.append({"updateTableColumnProperties": {"tableStartLocation": start, "columnIndices": [where[0]],
+                                                         "tableColumnProperties": props, "fields": "widthType,width"}})
+        elif kind == "header":
+            reqs.append({"pinTableHeaderRows": {"tableStartLocation": start, "pinnedHeaderRowsCount": _header_rows(st)}})
+        else:
+            r, c = where
+            src = st["tableRows"][r]["tableCells"][c].get("tableCellStyle", {})
+            style = {f: src[f] for f in CELL_FIELDS if f in src}
+            reqs.append({"updateTableCellStyle": {
+                "tableRange": {"tableCellLocation": {"tableStartLocation": start, "rowIndex": r, "columnIndex": c},
+                               "rowSpan": 1, "columnSpan": 1},
+                "tableCellStyle": style, "fields": ",".join(CELL_FIELDS)}})
+    return reqs
 
 
 # ---------------------------------------------------------------- pass 1: text
@@ -520,6 +776,9 @@ def fix_requests(live: dict, scratch: dict, links: Links, img_live: dict, img_ne
                 while end < len(b.chars) and links.same(a.styles[end].get("link") or {}, b.styles[end].get("link") or {}) == "lost":
                     end += 1
                 WARNINGS.append(f"in-doc link left as plain text: {b.text[k:end]!r} in {b.text[:50]!r}")
+            if verdict is False and sl and "url" not in sl and links.live_link(sl) is None \
+                    and (k == 0 or links.same(a.styles[k - 1].get("link") or {}, b.styles[k - 1].get("link") or {}) is not False):
+                WARNINGS.append(f"in-doc link unlinked, its new target cannot be written: {b.text[k:k + 30]!r} in {b.text[:50]!r}")
             bad = a.keys[k] != b.keys[k] or verdict is False or n in restyle or relink
             if not bad:
                 k += 1
@@ -530,7 +789,8 @@ def fix_requests(live: dict, scratch: dict, links: Links, img_live: dict, img_ne
                 j += 1
             tail.append((a.idx[k], text_style_req(a.idx[k], a.idx[j] + u16(a.chars[j]), b.styles[k], links.live_link(sl))))
             k = j + 1
-    reqs = [r for _, r in sorted(ptail, key=lambda t: -t[0])] + [r for _, r in sorted(tail, key=lambda t: -t[0])]
+    reqs = [r for _, r in sorted(ptail, key=lambda t: -t[0])] + [r for _, r in sorted(tail, key=lambda t: -t[0])] \
+        + table_style_requests(live, scratch)
     # bullets: rebuild each maximal run of list paragraphs that holds a mismatch
     bullet_reqs: list[tuple[int, list[dict]]] = []
     i = 0
@@ -599,6 +859,7 @@ def verify(live: dict, scratch: dict, links: Links, img_live: dict, img_new: dic
     li, ni = flatten(live["body"]["content"], img_live), flatten(scratch["body"]["content"], img_new)
     shapes = ([x.shape for x in li if isinstance(x, Table)], [x.shape for x in ni if isinstance(x, Table)])
     probs = [] if shapes[0] == shapes[1] else [f"table shapes {shapes[0]} vs {shapes[1]}"]
+    probs += [f"table at {le['startIndex']} {kind} style differs {where}" for kind, le, _, where in table_style_diffs(live, scratch)]
     lp, np_ = list(iter_paras(li)), list(iter_paras(ni))
     if len(lp) != len(np_):
         probs.append(f"paragraph count {len(lp)} vs {len(np_)}")
@@ -651,15 +912,32 @@ def ensure_heading_ids(doc_id: str, live: dict, targets: dict[str, str]) -> bool
 
 
 def patch(doc_id: str, scratch_id: str, hrefs: list[str], targets: dict[str, str],
-          manifest: list[str] | None, source_hashes: list[str] | None) -> dict:
-    """Make doc_id match scratch_id. Returns a report; raises NeedRebuild before writing anything
-    when the difference cannot be patched."""
+          manifest: list[str] | None, source_hashes: list[str] | None, moved: set[str] = frozenset(),
+          required_revision: str | None = None) -> dict:
+    """Make doc_id match scratch_id. Returns a report. Raises NeedRebuild when the difference cannot
+    be patched; the caller runs this on a throwaway copy first, so the live doc is never left half done.
+    `moved`: hrefs that an unchanged link label now points at (bear2gdoc's link_retargets).
+    `required_revision`: the live revision the rehearsal copy was taken at. Any other revision raises
+    DocChanged before writing; the first write carries the revision it was planned on, so a change in
+    between is refused by the API too."""
     live, scratch = get_doc(doc_id), get_doc(scratch_id)
+    if required_revision and live["revisionId"] != required_revision:
+        raise DocChanged(f"{doc_id} is at revision {live['revisionId']}, rehearsed at {required_revision}")
     use_manifest = manifest is not None and source_hashes is not None
     img_live = image_keys(live, manifest if use_manifest else None)
     img_new = image_keys(scratch, source_hashes if use_manifest else None)
     li, ni = flatten(live["body"]["content"], img_live), flatten(scratch["body"]["content"], img_new)
-    links = Links(ni, hrefs, targets)
+    structure: list[dict] = []
+    for _ in range(3):  # a table whose rows and columns both changed takes two passes
+        step = plan_structure(li, ni)
+        if not step:
+            break
+        structure += step
+        batch(doc_id, step, live["revisionId"])
+        live = get_doc(doc_id)
+        img_live = {o: k for o, k in img_live.items() if o in live.get("inlineObjects", {})}  # ids survive edits
+        li = flatten(live["body"]["content"], img_live)
+    links = Links(ni, hrefs, targets, moved)
     links.learn_live(li)
     plans = plan_text(li, ni, links, scratch)
     before_objs = set(live.get("inlineObjects", {}))
@@ -670,12 +948,29 @@ def patch(doc_id: str, scratch_id: str, hrefs: list[str], targets: dict[str, str
         live = get_doc(doc_id)
     fresh = set(live.get("inlineObjects", {})) - before_objs
     img_live = {**{o: img_live[o] for o in img_live if o in live.get("inlineObjects", {})}, **{o: "fresh" for o in fresh}}
-    style_reqs, bullet_runs = fix_requests(live, scratch, links, img_live, img_new)
-    batch(doc_id, style_reqs, live["revisionId"])
-    for r in bullet_runs:  # each run re-fetched: tab inserts shift what follows
-        batch(doc_id, r)
+    # Two rounds. A paragraph the text pass left un-headed is made a heading again by round one, and
+    # Docs gives it a new heading id only then, after round one's links were computed; round two
+    # links to it (seen 9 Dec 2026: a renamed "4.4" heading's two links were unlinked). Round two
+    # normally sends nothing; only its warnings are kept, since it re-emits whatever is still true.
+    style_reqs, bullet_runs = [], []
+    first_mark = len(WARNINGS)
+    for rnd in range(2):
+        mark = len(WARNINGS)
+        reqs, runs = fix_requests(live, scratch, links, img_live, img_new)
+        if rnd == 1:
+            del WARNINGS[first_mark:mark]
+        first_mark = mark
+        style_reqs += reqs
+        bullet_runs += runs
+        batch(doc_id, reqs, live["revisionId"])
+        for r in runs:
+            batch(doc_id, r)
+        if rnd == 0:
+            live = get_doc(doc_id)
+            if ensure_heading_ids(doc_id, live, targets):
+                live = get_doc(doc_id)
     live = get_doc(doc_id)
     probs = verify(live, scratch, links, {**img_live}, img_new, fresh)
-    return {"regions": sum(1 for _, rs in plans if rs), "text_requests": len(text_reqs),
+    return {"structure_requests": len(structure), "regions": sum(1 for _, rs in plans if rs), "text_requests": len(text_reqs),
             "style_requests": len(style_reqs), "bullet_runs": len(bullet_runs),
             "links_mapped": links.ok, "warnings": list(WARNINGS), "problems": probs}
