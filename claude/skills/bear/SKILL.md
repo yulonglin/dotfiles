@@ -370,6 +370,7 @@ Use them sparingly, for the one line a reader must not miss, not as a substitute
 
 - Put a correction of something the note said before in a `WARNING` callout, giving the old claim and the new one, led by the same **Updated** label.
 - **Lead every comment, proposal or answer Claude writes into a note with a bold label**: `**Updated <date>, <time> (<exact model>):**`, `**Proposed (<date>):**`, or `**Answer (<exact model>, <date>):**`. `bear2gdoc.py` finds model comments only by that label, so unlabelled model text reaches the collaborators' Google Doc (Yulong, 2026-12-09: "model comments shouldn't be included").
+- **Never name Yulong or write "you" in his own note**: write the decision or status itself ("Open: a second seed", "we waived"), and search the note for "Yulong" before finishing an edit. The rule and its examples: `~/.claude/checklists/writing.md`, paragraph "Never name the author in the author's own document".
 - For a single changed phrase inside a line, a `==🟢…==` highlight is enough.
 - At the next round of edits, fold the previous update callout back into the plain text, so only the latest round stands out. The folded text states the finding and drops the label and date: "Reverse test result, 8 Dec: models that evade…" becomes "Models that evade…" (`checklists/writing.md`, "State a finding, not its log entry").
 - Artifact pages use the same alert syntax, plus their own `[!NEW]` and `[!CORRECTED]` (`artifact-writing`).
