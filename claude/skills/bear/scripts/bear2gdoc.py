@@ -572,16 +572,28 @@ def trash(doc_id: str) -> None:
     gws_json("drive", "files", "update", "--params", json.dumps({"fileId": doc_id, "fields": "id"}), body={"trashed": True})
 
 
+def links_by_label(page: str) -> dict[str, list[str]]:
+    out: dict[str, list[str]] = {}
+    for href, label in re.findall(r'<a href="#([^"]+)">(.*?)</a>', page, re.S):
+        out.setdefault(re.sub(r"<[^>]+>", "", label).strip(), []).append(href)
+    return out
+
+
+def moved_targets(retargets: dict[str, tuple[list[str], list[str]]], page: str) -> set[str]:
+    """The hrefs the patch may unlink when it cannot write them: new targets of a retargeted label,
+    minus any that an unchanged label also points at, since unlinking works per target and would
+    strip that valid link too (a figure bookmark cannot be written back)."""
+    stable = {h for label, hs in links_by_label(page).items() if label not in retargets for h in hs}
+    for h in sorted({h for _, new in retargets.values() for h in new} & stable):
+        print(f"warning: a retargeted link to #{h} may keep its old target; another link to it is kept", file=sys.stderr)
+    return {h for _, new in retargets.values() for h in new} - stable
+
+
 def link_retargets(old_page: str, new_page: str) -> dict[str, tuple[list[str], list[str]]]:
     """In-doc links whose label stayed but whose target changed since the last upload, as
     {label: (old hrefs, new hrefs)}. A link to a heading is rewritten in place by the patch; one to a
     figure caption cannot be written, so the patch unlinks it rather than leave it on the old target."""
-    def by_label(page: str) -> dict[str, list[str]]:
-        out: dict[str, list[str]] = {}
-        for href, label in re.findall(r'<a href="#([^"]+)">(.*?)</a>', page, re.S):
-            out.setdefault(re.sub(r"<[^>]+>", "", label).strip(), []).append(href)
-        return out
-    old, new = by_label(old_page), by_label(new_page)
+    old, new = links_by_label(old_page), links_by_label(new_page)
     # compare each label's targets as a multiset: reordering paragraphs that share a label is not a retarget
     return {label: (sorted(old[label]), sorted(new[label])) for label in new.keys() & old.keys()
             if len(new[label]) == len(old[label]) and sorted(new[label]) != sorted(old[label])}
@@ -603,7 +615,7 @@ def patch_in_place(a, page: str, title: str, sources: list[str], comments: list[
     retargets = link_retargets(last.read_text(), page) if last.exists() else {}
     for label, (old, new) in retargets.items():
         print(f"in-doc link {label!r} retargeted {old} -> {new}; patching it in place", file=sys.stderr)
-    moved = {h for _, new in retargets.values() for h in new}
+    moved = moved_targets(retargets, page)
 
     hrefs = re.findall(r'<a href="#([^"]+)"', page)
     targets = {m.group(2): html.unescape(re.sub(r"<[^>]+>", "", m.group(3))).strip()

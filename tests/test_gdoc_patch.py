@@ -159,14 +159,33 @@ def test_removed_middle_column_is_deleted_alone():
         {"deleteTableColumn": {"tableCellLocation": {"tableStartLocation": {"index": t}, "rowIndex": 0, "columnIndex": 1}}}]
 
 
-def test_changed_rows_and_columns_replaces_that_table_and_warns():
+def test_changed_rows_and_columns_take_rows_first_and_never_replace_the_table():
+    # rows are aligned on the columns both versions have; patch() runs the pass again for columns
     live = build(["Title", "Intro", [["a", "b"]], "End"])
     new = build(["Title", "Intro", [["a", "b", "c"], ["d", "e", "f"]], "End"])
-    intro, t = live["body"]["content"][1], live["body"]["content"][2]
+    t = live["body"]["content"][2]["startIndex"]
     assert gp.plan_structure(flat(live), flat(new)) == [
-        {"deleteContentRange": {"range": {"startIndex": t["startIndex"], "endIndex": t["endIndex"]}}},
-        {"insertTable": {"rows": 2, "columns": 3, "location": {"index": intro["endIndex"] - 1}}}]
-    assert any("replaced whole" in w for w in gp.WARNINGS)
+        {"insertTableRow": {"tableCellLocation": {"tableStartLocation": {"index": t}, "rowIndex": 0, "columnIndex": 0},
+                            "insertBelow": True}}]
+    after_rows = build(["Title", "Intro", [["a", "b"], ["", ""]], "End"])
+    assert [next(iter(r)) for r in gp.plan_structure(flat(after_rows), flat(new))] == ["insertTableColumn"]
+
+
+def test_column_change_in_a_table_with_merged_cells_is_refused_not_crashed():
+    live = build(["Title", [["a", "b"], ["c", "d"]], "End"])
+    new = build(["Title", [["a", "b", "x"], ["c", "d", "y"]], "End"])
+    li = flat(live)
+    li[1].cells[0] = li[1].cells[0][:1]  # a header row with one merged cell spanning both columns
+    with pytest.raises(gp.NeedRebuild):
+        gp.plan_structure(li, flat(new))
+
+
+def test_table_added_after_a_paragraph_that_also_changed_goes_before_it():
+    live = build(["Title", [["a"]], "Signed by Jo"])
+    new = build(["Title", [["a"]], "", [["b"]], "Signed by Jo!"])
+    signed = live["body"]["content"][2]
+    assert gp.plan_structure(flat(live), flat(new)) == [
+        {"insertTable": {"rows": 1, "columns": 1, "location": {"index": signed["startIndex"]}}}]
 
 
 def test_table_added_right_after_a_table_goes_before_the_next_paragraph_not_after_it():
@@ -235,16 +254,20 @@ def test_black_shading_is_not_mistaken_for_no_shading():
 
 # ---------------------------------------------------------------- writes
 
-def test_large_batches_are_split_and_only_the_first_chunk_checks_the_revision(monkeypatch):
+def test_large_batches_are_split_and_each_chunk_requires_the_revision_the_last_left(monkeypatch):
     sent = []
-    monkeypatch.setattr(gp, "gws", lambda *a, body=None: sent.append(body) or {})
+
+    def gws(*a, body=None):
+        sent.append(body)
+        return {"writeControl": {"requiredRevisionId": f"rev{len(sent) + 1}"}}
+
+    monkeypatch.setattr(gp, "gws", gws)
     monkeypatch.setattr(gp, "CHUNK_BYTES", 200)
     reqs = [{"insertText": {"location": {"index": i}, "text": "x" * 50}} for i in range(10, 0, -1)]
     gp.batch("DOC", reqs, "rev1")
     assert len(sent) > 1
     assert [r for b in sent for r in b["requests"]] == reqs  # same order, nothing lost
-    assert sent[0]["writeControl"] == {"requiredRevisionId": "rev1"}
-    assert all("writeControl" not in b for b in sent[1:])
+    assert [b["writeControl"]["requiredRevisionId"] for b in sent] == [f"rev{n + 1}" for n in range(len(sent))]
 
 
 def test_patch_writes_nothing_when_the_live_doc_moved_past_the_rehearsal(monkeypatch):
@@ -338,3 +361,10 @@ def test_link_retargets_reports_old_and_new_targets():
     old = '<p><a href="#h-4-1-old">Section 4.1</a> and <a href="#fig-2">Figure 2</a></p>'
     new = '<p><a href="#h-4-1-new">Section 4.1</a> and <a href="#fig-2">Figure 2</a></p>'
     assert b2g.link_retargets(old, new) == {"Section 4.1": (["h-4-1-old"], ["h-4-1-new"])}
+
+
+def test_a_retargeted_link_never_unlinks_a_target_an_unchanged_label_still_uses(capsys):
+    page = '<p><a href="#fig-2">details</a> and <a href="#fig-2">Figure 2</a> and <a href="#fig-5">more</a></p>'
+    retargets = {"details": (["fig-1"], ["fig-2"]), "more": (["fig-4"], ["fig-5"])}
+    assert b2g.moved_targets(retargets, page) == {"fig-5"}
+    assert "fig-2" in capsys.readouterr().err
