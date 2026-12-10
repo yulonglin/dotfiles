@@ -58,6 +58,7 @@ import json
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import markdown
@@ -488,8 +489,21 @@ def main() -> int:
 
 def gws_json(*args: str, body: dict | None = None) -> dict:
     cmd = ["gws", *args] + (["--json", json.dumps(body)] if body is not None else [])
-    out = run(cmd, text=True).stdout
+    try:
+        out = run(cmd, text=True).stdout
+    except subprocess.CalledProcessError as e:  # put the API's own error in the log, not just the exit status
+        print(f"gws {' '.join(args[:3])} failed: {(e.stdout or '')[-600:]}{(e.stderr or '')[-300:]}", file=sys.stderr)
+        raise
     return json.loads(out[out.find("{"):]) if "{" in out else {}
+
+
+TRANSIENT = ("error sending request", "connection reset", "connection error", "close_notify", "timed out")
+
+
+def transient(res: subprocess.CompletedProcess) -> bool:
+    """A transport failure (the request never completed), worth retrying; an API error is not."""
+    text = f"{res.stdout}{res.stderr}".lower()
+    return res.returncode != 0 and any(t in text for t in TRANSIENT)
 
 
 def upload(out: Path, doc_id: str | None, title: str) -> subprocess.CompletedProcess:
@@ -500,9 +514,14 @@ def upload(out: Path, doc_id: str | None, title: str) -> subprocess.CompletedPro
         cmd = ["gws", "drive", "files", "create", "--params", json.dumps({"fields": "id,webViewLink"}),
                "--json", json.dumps({"name": title, "mimeType": "application/vnd.google-apps.document"})]
     cmd += ["--upload", "share-copy.html", "--upload-content-type", "text/html"]
-    res = subprocess.run(cmd, cwd=out, capture_output=True, text=True)
-    print(res.stdout[-400:], res.stderr[-400:] if res.returncode else "")
-    return res
+    for wait in (5, 20, None):  # Drive's upload endpoint sometimes resets the connection: retry twice
+        res = subprocess.run(cmd, cwd=out, capture_output=True, text=True)
+        print(res.stdout[-400:], res.stderr[-400:] if res.returncode else "")
+        if wait is None or not transient(res):
+            return res
+        print(f"upload connection failed; retrying in {wait}s", file=sys.stderr)
+        time.sleep(wait)
+    raise AssertionError
 
 
 def open_comments(doc_id: str) -> list[str]:
