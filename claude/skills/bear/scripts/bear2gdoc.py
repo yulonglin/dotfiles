@@ -58,6 +58,7 @@ import json
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import markdown
@@ -488,8 +489,21 @@ def main() -> int:
 
 def gws_json(*args: str, body: dict | None = None) -> dict:
     cmd = ["gws", *args] + (["--json", json.dumps(body)] if body is not None else [])
-    out = run(cmd, text=True).stdout
+    try:
+        out = run(cmd, text=True).stdout
+    except subprocess.CalledProcessError as e:  # put the API's own error in the log, not just the exit status
+        print(f"gws {' '.join(args[:3])} failed: {(e.stdout or '')[-600:]}{(e.stderr or '')[-300:]}", file=sys.stderr)
+        raise
     return json.loads(out[out.find("{"):]) if "{" in out else {}
+
+
+TRANSIENT = ("error sending request", "connection reset", "connection error", "close_notify", "timed out")
+
+
+def transient(res: subprocess.CompletedProcess) -> bool:
+    """A transport failure (the request never completed), worth retrying; an API error is not."""
+    text = f"{res.stdout}{res.stderr}".lower()
+    return res.returncode != 0 and any(t in text for t in TRANSIENT)
 
 
 def upload(out: Path, doc_id: str | None, title: str) -> subprocess.CompletedProcess:
@@ -500,9 +514,14 @@ def upload(out: Path, doc_id: str | None, title: str) -> subprocess.CompletedPro
         cmd = ["gws", "drive", "files", "create", "--params", json.dumps({"fields": "id,webViewLink"}),
                "--json", json.dumps({"name": title, "mimeType": "application/vnd.google-apps.document"})]
     cmd += ["--upload", "share-copy.html", "--upload-content-type", "text/html"]
-    res = subprocess.run(cmd, cwd=out, capture_output=True, text=True)
-    print(res.stdout[-400:], res.stderr[-400:] if res.returncode else "")
-    return res
+    for wait in (5, 20, None):  # Drive's upload endpoint sometimes resets the connection: retry twice
+        res = subprocess.run(cmd, cwd=out, capture_output=True, text=True)
+        print(res.stdout[-400:], res.stderr[-400:] if res.returncode else "")
+        if wait is None or not transient(res):
+            return res
+        print(f"upload connection failed; retrying in {wait}s", file=sys.stderr)
+        time.sleep(wait)
+    raise AssertionError
 
 
 def open_comments(doc_id: str) -> list[str]:
@@ -528,17 +547,57 @@ def source_hashes(page: str) -> list[str]:
             for m in re.findall(r'<img src="data:[^;]+;base64,([^"]+)"', page)]
 
 
-def read_manifest(doc_id: str) -> list[str] | None:
-    props = gws_json("drive", "files", "get", "--params", json.dumps({"fileId": doc_id, "fields": "appProperties"})).get("appProperties", {})
-    n = props.get("b2g_img_n")
+# The manifest lives in the doc's private Drive properties, which Drive caps at 30 per app per file
+# and 124 bytes per key plus value. One key per figure broke at 30 figures (10 Dec 2026: 403
+# propertyCountLimitExceeded), so the fixed-width hashes are packed 7 to a key: b2g_mn holds the count,
+# b2g_m0, b2g_m1, ... the hashes. The old layout (b2g_img_n, b2g_img_0, ...) is still read, and every
+# write deletes it.
+HASH_WIDTH = 16  # "s" + 15 hex digits, from source_hashes
+PER_KEY = 7  # "b2g_m28" + 7 * 16 = 119 bytes, under the 124-byte cap
+MAX_KEYS = 29  # plus b2g_mn: 30, Drive's per-app cap
+
+
+def unpack_manifest(props: dict[str, str]) -> list[str] | None:
+    """The figure hashes held in a doc's appProperties, in page order, or None if there are none."""
+    n = props.get("b2g_mn")
+    if n is not None:
+        packed = "".join(props.get(f"b2g_m{k}", "") for k in range(-(-int(n) // PER_KEY)))
+        hashes = [packed[i:i + HASH_WIDTH] for i in range(0, len(packed), HASH_WIDTH)]
+        return hashes if len(hashes) == int(n) else None  # a truncated manifest is no manifest
+    n = props.get("b2g_img_n")  # the layout before 10 Dec 2026
     if n is None:
         return None
     return [props.get(f"b2g_img_{i}", "") for i in range(int(n))]
 
 
+def pack_manifest(sources: list[str], current: dict[str, str]) -> dict[str, str | None]:
+    """The appProperties update that stores `sources` and deletes every other b2g_ key (a None value
+    deletes a key; Drive applies the deletions before counting, measured 10 Dec 2026). Past
+    PER_KEY * MAX_KEYS figures, it stores nothing, and the patch compares Google's image bytes instead."""
+    update: dict[str, str | None] = {k: None for k in current if k.startswith("b2g_")}
+    if any(len(h) != HASH_WIDTH for h in sources):
+        raise ValueError(f"figure hashes must be {HASH_WIDTH} characters: {sources}")
+    if len(sources) > PER_KEY * MAX_KEYS:
+        print(f"warning: {len(sources)} figures exceed the manifest's {PER_KEY * MAX_KEYS}; figures are compared "
+              "by Google's image bytes instead", file=sys.stderr)
+        return update
+    update["b2g_mn"] = str(len(sources))
+    for k in range(0, len(sources), PER_KEY):
+        update[f"b2g_m{k // PER_KEY}"] = "".join(sources[k:k + PER_KEY])
+    return update
+
+
+def doc_props(doc_id: str) -> dict[str, str]:
+    return gws_json("drive", "files", "get", "--params", json.dumps({"fileId": doc_id, "fields": "appProperties"})).get("appProperties", {})
+
+
+def read_manifest(doc_id: str) -> list[str] | None:
+    return unpack_manifest(doc_props(doc_id))
+
+
 def write_manifest(doc_id: str, sources: list[str]) -> None:
-    props = {"b2g_img_n": str(len(sources)), **{f"b2g_img_{i}": h for i, h in enumerate(sources)}}
-    gws_json("drive", "files", "update", "--params", json.dumps({"fileId": doc_id, "fields": "id"}), body={"appProperties": props})
+    body = {"appProperties": pack_manifest(sources, doc_props(doc_id))}
+    gws_json("drive", "files", "update", "--params", json.dumps({"fileId": doc_id, "fields": "id"}), body=body)
 
 
 def box_pass(doc_id: str) -> None:
