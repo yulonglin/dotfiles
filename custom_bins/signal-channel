@@ -1,0 +1,494 @@
+#!/usr/bin/env python3
+"""signal-channel — run the Signal daemon for Claude Code and manage who may reach Claude.
+
+The daemon (signal-cli, linked as a device on the owner's main Signal account)
+runs as the hidden macOS user _signalcli, from an AES-256 encrypted APFS sparse
+bundle. Its passphrase lives only in Bitwarden Secrets Manager
+(SIGNAL_VAULT_PASSPHRASE), so after every reboot the owner runs
+`signal-channel unlock`. The owner's account, and every Claude session, reach
+the daemon only through a Unix socket that the _signalcli group may open; none
+of them can read Signal's keys.
+
+Commands:
+  setup             one-time: service user, encrypted vault, device link (QR code)
+  unlock            mount the vault (passphrase from BWS) and start the daemon
+  lock              stop the daemon and unmount the vault
+  status            vault, daemon, socket and access summary
+  pair [--label L] [--ttl MIN]
+                    mint a one-time code; the contact sends it to the owner on Signal
+  list              paired contacts and live codes
+  revoke ID         unpair a contact by ACI, number or name
+  ping              exit 0 if the daemon answers, 3 if not
+  launch-args       claude arguments that load the channel (used by claude-signal)
+
+Start a channel session with `claude-signal` (config/aliases/claude.sh).
+Run setup, unlock and lock in a terminal: they call sudo.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import getpass
+import json
+import os
+import re
+import secrets as pysecrets
+import shutil
+import socket
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+SVC = "_signalcli"
+LABEL = "com.dotfiles.signal-cli"
+ROOT = Path("/Library/Application Support/signal-channel")
+IMAGE = ROOT / "vault.sparsebundle"
+PLIST = ROOT / f"{LABEL}.plist"
+VAR = Path("/private/var/signal-channel")
+MNT = VAR / "vault"
+RUN = VAR / "run"
+SOCK = RUN / "signal-cli.sock"
+DATA = MNT / "data"
+SVC_HOME = MNT / "home"
+DAEMON_LOG = MNT / "daemon.log"
+BWS_KEY = "SIGNAL_VAULT_PASSPHRASE"
+STATE = Path(os.environ.get("SIGNAL_STATE_DIR", Path.home() / ".claude" / "channels" / "signal"))
+ACCESS = STATE / "access.json"
+ACCOUNT_FILE = STATE / "account"
+REPO = Path(__file__).resolve().parent.parent
+SERVER_DIR = REPO / "tools" / "signal-channel"
+ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+
+COLOUR = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
+
+
+def paint(s: str, code: str) -> str:
+    return f"\033[{code}m{s}\033[0m" if COLOUR else s
+
+
+def ok(s: str) -> None:
+    print(f"{paint('ok', '32')}    {s}")
+
+
+def warn(s: str) -> None:
+    print(f"{paint('warn', '33')}  {s}")
+
+
+def die(s: str, code: int = 1) -> None:
+    print(f"{paint('error', '31')} {s}", file=sys.stderr)
+    sys.exit(code)
+
+
+def run(cmd: list[str], *, input: str | None = None, check: bool = True, capture: bool = True) -> subprocess.CompletedProcess:
+    # cwd "/": commands run as _signalcli cannot read the owner's working directory.
+    res = subprocess.run(cmd, input=input, text=True, capture_output=capture, cwd="/")
+    if check and res.returncode != 0:
+        detail = (res.stderr or res.stdout or "").strip() if capture else ""
+        die(f"{' '.join(cmd[:4])}… failed ({res.returncode}): {detail[:400]}")
+    return res
+
+
+def sudo(cmd: list[str], **kw) -> subprocess.CompletedProcess:
+    return run(["sudo", *cmd], **kw)
+
+
+def need(binary: str, hint: str) -> str:
+    path = shutil.which(binary)
+    if not path:
+        die(f"{binary} not found: {hint}")
+    return path
+
+
+# --- secrets -----------------------------------------------------------------
+
+def passphrase(create: bool = False) -> str:
+    need("secrets", "the dotfiles `secrets` command must be on PATH")
+    res = run(["secrets", "get", BWS_KEY], check=False)
+    value = res.stdout.strip()
+    if res.returncode == 0 and value:
+        return value
+    if not create or IMAGE.exists():
+        # Never mint a new passphrase once a vault exists: that would orphan it.
+        die(f"cannot read {BWS_KEY} from BWS ({(res.stderr or '').strip()[:200]}); check `secrets doctor`")
+    value = pysecrets.token_urlsafe(32)
+    run(["secrets", "set", BWS_KEY, "--note", "Passphrase of the encrypted Signal vault (signal-channel)"], input=value + "\n")
+    check = run(["secrets", "get", BWS_KEY], check=False).stdout.strip()
+    if check != value:
+        die(f"stored {BWS_KEY} in BWS but could not read the same value back; stopping before creating the vault")
+    ok(f"generated a vault passphrase and stored it in BWS as {BWS_KEY}")
+    return value
+
+
+# --- service user ------------------------------------------------------------
+
+def dscl_ids(kind: str, attr: str) -> set[int]:
+    out = run(["dscl", ".", "-list", f"/{kind}", attr]).stdout
+    ids = set()
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) >= 2 and parts[-1].lstrip("-").isdigit():
+            ids.add(int(parts[-1]))
+    return ids
+
+
+def ensure_service_user() -> None:
+    exists = run(["dscl", ".", "-read", f"/Users/{SVC}"], check=False).returncode == 0
+    if not exists:
+        used = dscl_ids("Users", "UniqueID") | dscl_ids("Groups", "PrimaryGroupID")
+        free = next((i for i in range(450, 500) if i not in used), None)
+        if free is None:
+            die("no free id in 450-499 for the service user")
+        sudo(["dscl", ".", "-create", f"/Groups/{SVC}"])
+        sudo(["dscl", ".", "-create", f"/Groups/{SVC}", "PrimaryGroupID", str(free)])
+        sudo(["dscl", ".", "-create", f"/Groups/{SVC}", "RealName", "Signal channel daemon"])
+        for k, v in [
+            ("UniqueID", str(free)), ("PrimaryGroupID", str(free)), ("UserShell", "/usr/bin/false"),
+            ("NFSHomeDirectory", "/var/empty"), ("RealName", "Signal channel daemon"), ("IsHidden", "1"),
+        ]:
+            sudo(["dscl", ".", "-create", f"/Users/{SVC}", k, v])
+        sudo(["dscl", ".", "-create", f"/Users/{SVC}", "Password", "*"])
+        ok(f"created hidden service user {SVC} (uid/gid {free})")
+    else:
+        ok(f"service user {SVC} exists")
+    me = getpass.getuser()
+    if run(["dseditgroup", "-o", "checkmember", "-m", me, SVC], check=False).returncode != 0:
+        sudo(["dseditgroup", "-o", "edit", "-a", me, "-t", "user", SVC])
+        ok(f"added {me} to group {SVC} (socket access only)")
+
+
+# --- vault -------------------------------------------------------------------
+
+def mounted() -> bool:
+    return str(MNT) in run(["mount"]).stdout
+
+
+def ensure_dirs() -> None:
+    sudo(["mkdir", "-p", str(ROOT), str(MNT), str(RUN)])
+    sudo(["chown", "root:wheel", str(ROOT), str(VAR)])
+    sudo(["chmod", "755", str(ROOT), str(VAR)])
+    if not mounted():
+        # Only the bare mount point: once mounted, MNT is the volume root, owned by _signalcli.
+        sudo(["chown", "root:wheel", str(MNT)])
+        sudo(["chmod", "700", str(MNT)])
+    sudo(["chown", f"{SVC}:{SVC}", str(RUN)])
+    sudo(["chmod", "750", str(RUN)])
+
+
+def create_image(pw: str) -> None:
+    if IMAGE.exists():
+        ok(f"vault image exists at {IMAGE}")
+        return
+    sudo([
+        "hdiutil", "create", "-size", "4g", "-type", "SPARSEBUNDLE", "-fs", "APFS",
+        "-encryption", "AES-256", "-stdinpass", "-volname", "SignalChannel", str(IMAGE),
+    ], input=pw)
+    sudo(["chmod", "-R", "go-rwx", str(IMAGE)])
+    ok(f"created AES-256 encrypted vault {IMAGE}")
+
+
+def attach(pw: str) -> None:
+    if mounted():
+        ok(f"vault already mounted at {MNT}")
+    else:
+        sudo(["hdiutil", "attach", "-stdinpass", "-nobrowse", "-owners", "on", "-mountpoint", str(MNT), str(IMAGE)], input=pw)
+        # Spotlight would otherwise index decrypted message files.
+        sudo(["mdutil", "-i", "off", str(MNT)], check=False)
+    # Idempotent: a re-run of setup must leave the volume root with _signalcli.
+    sudo(["chown", f"{SVC}:{SVC}", str(MNT)])
+    sudo(["chmod", "700", str(MNT)])
+    for d in (DATA, SVC_HOME):
+        sudo(["install", "-d", "-o", SVC, "-g", SVC, "-m", "700", str(d)])
+    ok(f"vault mounted at {MNT}, owned by {SVC}")
+
+
+def detach() -> None:
+    if not mounted():
+        ok("vault not mounted")
+        return
+    sudo(["hdiutil", "detach", str(MNT)], check=False)
+    if mounted():
+        sudo(["hdiutil", "detach", "-force", str(MNT)])
+    ok("vault unmounted")
+
+
+# --- daemon ------------------------------------------------------------------
+
+def signal_cli() -> str:
+    return need("signal-cli", "brew install signal-cli")
+
+
+def as_svc(args: list[str]) -> list[str]:
+    return ["sudo", "-u", SVC, "env", f"HOME={SVC_HOME}", "PATH=/opt/homebrew/bin:/usr/bin:/bin", signal_cli(), "--config", str(DATA), *args]
+
+
+def write_plist(account: str) -> None:
+    import plistlib
+
+    plist = {
+        "Label": LABEL,
+        "UserName": SVC,
+        "GroupName": SVC,
+        "Umask": 0o007,
+        "ProgramArguments": [
+            signal_cli(), "--config", str(DATA), "-a", account, "daemon",
+            "--socket", str(SOCK), "--receive-mode", "on-start", "--no-receive-stdout",
+            "--ignore-stories", "--ignore-avatars", "--ignore-stickers",
+        ],
+        "EnvironmentVariables": {"HOME": str(SVC_HOME), "PATH": "/opt/homebrew/bin:/usr/bin:/bin"},
+        "StandardOutPath": str(DAEMON_LOG),
+        "StandardErrorPath": str(DAEMON_LOG),
+        "KeepAlive": {"SuccessfulExit": False},
+        "ThrottleInterval": 10,
+        "ProcessType": "Background",
+    }
+    import tempfile
+
+    fd, name = tempfile.mkstemp(suffix=".plist")
+    with os.fdopen(fd, "wb") as f:
+        f.write(plistlib.dumps(plist))
+    sudo(["install", "-o", "root", "-g", "wheel", "-m", "644", name, str(PLIST)])
+    os.unlink(name)
+    ok(f"wrote launchd job {PLIST} (not in LaunchDaemons: it starts only on unlock)")
+
+
+def start_daemon() -> None:
+    sudo(["rm", "-f", str(SOCK)])
+    if run(["sudo", "launchctl", "print", f"system/{LABEL}"], check=False).returncode == 0:
+        sudo(["launchctl", "kickstart", "-k", f"system/{LABEL}"])
+    else:
+        sudo(["launchctl", "bootstrap", "system", str(PLIST)])
+    for _ in range(60):
+        if socket_alive():
+            ok(f"daemon answering on {SOCK}")
+            return
+        time.sleep(1)
+    warn(f"daemon started but the socket did not answer within 60 s; see `sudo tail {DAEMON_LOG}`")
+
+
+def stop_daemon() -> None:
+    if run(["sudo", "launchctl", "print", f"system/{LABEL}"], check=False).returncode == 0:
+        sudo(["launchctl", "bootout", f"system/{LABEL}"], check=False)
+        ok("daemon stopped")
+    sudo(["rm", "-f", str(SOCK)])
+
+
+def socket_alive() -> bool:
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(5)
+            s.connect(str(SOCK))
+            s.sendall(b'{"jsonrpc":"2.0","id":"status","method":"version"}\n')
+            buf = b""
+            while b"\n" not in buf:
+                chunk = s.recv(4096)
+                if not chunk:
+                    return False
+                buf += chunk
+            return b'"status"' in buf
+    except OSError:
+        return False
+
+
+# --- link --------------------------------------------------------------------
+
+def link() -> str:
+    qrencode = need("qrencode", "brew install qrencode")
+    name = f"Claude Code on {socket.gethostname().split('.')[0]}"
+    print("\nOn the phone: Signal > Settings > Linked devices > Link new device, then scan:\n")
+    proc = subprocess.Popen(as_svc(["link", "-n", name]), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, cwd="/")
+    number = ""
+    assert proc.stdout
+    for line in proc.stdout:
+        line = line.strip()
+        if line.startswith("sgnl://"):
+            subprocess.run([qrencode, "-t", "ANSIUTF8", "-m", "2", line])
+            print("Waiting for the phone to confirm…")
+        elif m := re.search(r"(\+\d{7,15})", line):
+            number = m.group(1)
+        elif line:
+            print(paint(line, "2"))
+    if proc.wait() != 0 or not number:
+        die("linking did not finish; run `signal-channel setup` again for a fresh code")
+    ok(f"linked as a device of {number}")
+    return number
+
+
+def saved_account() -> str:
+    try:
+        return ACCOUNT_FILE.read_text().strip()
+    except FileNotFoundError:
+        return ""
+
+
+def save_account(number: str) -> None:
+    STATE.mkdir(parents=True, exist_ok=True, mode=0o700)
+    ACCOUNT_FILE.write_text(number + "\n")
+    ACCOUNT_FILE.chmod(0o600)
+
+
+# --- access ------------------------------------------------------------------
+
+def read_access() -> dict:
+    try:
+        a = json.loads(ACCESS.read_text())
+    except FileNotFoundError:
+        a = {}
+    a.setdefault("allowFrom", [])
+    a.setdefault("pending", {})
+    return a
+
+
+def write_access(a: dict) -> None:
+    STATE.mkdir(parents=True, exist_ok=True, mode=0o700)
+    tmp = ACCESS.with_suffix(f".tmp-{os.getpid()}")
+    tmp.write_text(json.dumps(a, indent=2) + "\n")
+    tmp.chmod(0o600)
+    tmp.replace(ACCESS)
+
+
+def prune(a: dict) -> None:
+    now = int(time.time() * 1000)
+    a["pending"] = {k: v for k, v in a["pending"].items() if v.get("expiresAt", 0) >= now}
+
+
+# --- commands ----------------------------------------------------------------
+
+def cmd_setup(_: argparse.Namespace) -> None:
+    if sys.platform != "darwin":
+        die("setup is macOS-only")
+    signal_cli()
+    need("qrencode", "brew install qrencode")
+    print("This needs sudo for: a hidden service user, an encrypted disk image, and a launchd job.")
+    run(["sudo", "-v"], capture=False)
+    ensure_service_user()
+    pw = passphrase(create=True)
+    ensure_dirs()
+    create_image(pw)
+    attach(pw)
+    stop_daemon()  # signal-cli locks the account; link and listAccounts need it free
+    number = saved_account()
+    registered = run(as_svc(["listAccounts"]), check=False).stdout
+    if not number or number not in registered:
+        number = link()
+    else:
+        ok(f"already linked as a device of {number}")
+    save_account(number)
+    write_plist(number)
+    start_daemon()
+    print(f"\nDone. Start a channel session with: {paint('claude-signal', '1')}")
+    print("After a reboot, run `signal-channel unlock` before using it.")
+
+
+def cmd_unlock(_: argparse.Namespace) -> None:
+    if not IMAGE.exists() or not PLIST.exists():
+        die("not set up yet: run `signal-channel setup`")
+    pw = passphrase()
+    run(["sudo", "-v"], capture=False)
+    attach(pw)
+    start_daemon()
+
+
+def cmd_lock(_: argparse.Namespace) -> None:
+    run(["sudo", "-v"], capture=False)
+    stop_daemon()
+    detach()
+
+
+def cmd_status(_: argparse.Namespace) -> None:
+    acct = saved_account()
+    print(f"account   {acct or paint('not linked', '33')}")
+    print(f"vault     {paint('mounted', '32') if mounted() else paint('locked', '33')}  ({IMAGE})")
+    alive = socket_alive()
+    sock_state = paint("answering", "32") if alive else paint("not answering", "33")
+    print(f"daemon    {sock_state}  ({SOCK})")
+    if not alive and SOCK.exists():
+        groups = run(["id", "-Gn"]).stdout.split()
+        if SVC not in groups:
+            print(paint(f"          this shell is not yet in group {SVC}; open a new terminal", "2"))
+    a = read_access()
+    prune(a)
+    print(f"contacts  {len(a['allowFrom'])} paired, {len(a['pending'])} live code(s)  ({ACCESS})")
+
+
+def cmd_pair(args: argparse.Namespace) -> None:
+    a = read_access()
+    prune(a)
+    code = "".join(ALPHABET[pysecrets.randbelow(len(ALPHABET))] for _ in range(8))
+    now = int(time.time() * 1000)
+    entry = {"createdAt": now, "expiresAt": now + args.ttl * 60_000}
+    if args.label:
+        entry["label"] = args.label
+    a["pending"][code] = entry
+    write_access(a)
+    pretty = f"{code[:4]}-{code[4:]}"
+    print(f"Pairing code {paint(pretty, '1')}  (valid {args.ttl} min, single use)")
+    print("Give it to the contact out of band; they send it as a Signal message to this account.")
+    print("The first sender of the code is paired. Nobody gets an automatic reply otherwise.")
+
+
+def cmd_list(_: argparse.Namespace) -> None:
+    a = read_access()
+    prune(a)
+    if not a["allowFrom"]:
+        print("no paired contacts")
+    for c in a["allowFrom"]:
+        print(f"{paint(c.get('name') or '(no name)', '1')}  {c.get('number') or ''}  {c['uuid']}  paired {c.get('pairedAt', '?')[:10]}")
+    for code, p in a["pending"].items():
+        left = int((p["expiresAt"] - time.time() * 1000) / 60000)
+        print(paint(f"live code {code[:4]}-{code[4:]}  {p.get('label', '')}  {left} min left", "2"))
+
+
+def cmd_revoke(args: argparse.Namespace) -> None:
+    a = read_access()
+    needle = args.id.strip().lower()
+    keep, gone = [], []
+    for c in a["allowFrom"]:
+        hit = needle in {c["uuid"].lower(), (c.get("number") or "").lower(), (c.get("name") or "").lower()}
+        (gone if hit else keep).append(c)
+    if not gone:
+        die(f"no paired contact matches {args.id!r}; see `signal-channel list`")
+    a["allowFrom"] = keep
+    write_access(a)
+    for c in gone:
+        ok(f"revoked {c.get('name') or c.get('number') or c['uuid']}")
+
+
+def launch_args() -> list[str]:
+    server = {"mcpServers": {"signal": {"command": "bun", "args": ["run", "--cwd", str(SERVER_DIR), "--silent", "start"]}}}
+    return ["--mcp-config", json.dumps(server), "--dangerously-load-development-channels", "server:signal"]
+
+
+def cmd_launch_args(_: argparse.Namespace) -> None:
+    """One argument per line, for the claude() wrapper in config/aliases/claude.sh."""
+    print("\n".join(launch_args()))
+
+
+def cmd_ping(_: argparse.Namespace) -> None:
+    sys.exit(0 if socket_alive() else 3)
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(prog="signal-channel", description=__doc__.split("\n\n")[0])
+    sub = p.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("setup", help="one-time setup: service user, encrypted vault, device link")
+    sub.add_parser("unlock", help="mount the vault and start the daemon")
+    sub.add_parser("lock", help="stop the daemon and unmount the vault")
+    sub.add_parser("status", help="vault, daemon and access summary")
+    sp = sub.add_parser("pair", help="mint a one-time pairing code")
+    sp.add_argument("--label", help="who the code is for (shown in `list`)")
+    sp.add_argument("--ttl", type=int, default=60, help="minutes the code stays valid (default 60)")
+    sub.add_parser("list", help="paired contacts and live codes")
+    sr = sub.add_parser("revoke", help="unpair a contact")
+    sr.add_argument("id", help="ACI, number or name")
+    sub.add_parser("ping", help="exit 0 if the daemon answers on its socket, 3 if not")
+    sub.add_parser("launch-args", help="print the claude arguments that load the channel, one per line")
+    args = p.parse_args()
+    {
+        "setup": cmd_setup, "unlock": cmd_unlock, "lock": cmd_lock, "status": cmd_status, "pair": cmd_pair,
+        "list": cmd_list, "revoke": cmd_revoke, "ping": cmd_ping, "launch-args": cmd_launch_args,
+    }[args.cmd](args)
+
+
+if __name__ == "__main__":
+    main()

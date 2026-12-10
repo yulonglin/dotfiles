@@ -188,6 +188,36 @@ else
   ok "bare -t refuses instead of launching"
 fi
 
+# claude-signal: CLAUDE_SIGNAL=1 adds the Signal channel's arguments, one per
+# line from `signal-channel launch-args`. The --mcp-config value is JSON with
+# spaces, so it must arrive as ONE argument, before the terminator, next to the
+# auto-detected telegram channel.
+{
+  printf '#!/usr/bin/env bash\n'
+  printf 'printf "%%s\\n" --mcp-config '"'"'{"mcpServers": {"signal": {"command": "bun"}}}'"'"' --dangerously-load-development-channels server:signal\n'
+} >"$d/bin/signal-channel"
+chmod +x "$d/bin/signal-channel"
+: >"$d/argv.txt"
+printf 'activate_venv() { :; }\nsource %s\nCLAUDE_SIGNAL=1 claude -- "hello there"\n' "$WRAPPER" >"$d/sig-case.zsh"
+run_limited 10 zsh "$d/sig-case.zsh" >/dev/null 2>&1
+got5=$(cat "$d/argv.txt" 2>/dev/null || echo "")
+if [[ "$got5" == *'ARG:--mcp-config'$'\n''ARG:{"mcpServers": {"signal": {"command": "bun"}}}'$'\n''ARG:--dangerously-load-development-channels'$'\n''ARG:server:signal'$'\n''ARG:--'$'\n''ARG:hello there'* ]]; then
+  ok "CLAUDE_SIGNAL adds the signal channel as whole arguments before --"
+else
+  bad "CLAUDE_SIGNAL adds the signal channel as whole arguments before --" "argv was:"$'\n'"$got5"
+fi
+case "$got5" in
+  *"ARG:--channels"*) ok "the signal channel composes with auto-detected channels" ;;
+  *) bad "the signal channel composes with auto-detected channels" "argv was:"$'\n'"$got5" ;;
+esac
+: >"$d/argv.txt"
+printf 'activate_venv() { :; }\nsource %s\nclaude -- "hello there"\n' "$WRAPPER" >"$d/nosig-case.zsh"
+run_limited 10 zsh "$d/nosig-case.zsh" >/dev/null 2>&1
+case "$(cat "$d/argv.txt" 2>/dev/null)" in
+  *"server:signal"*) bad "no signal channel without CLAUDE_SIGNAL" "signal args present" ;;
+  *) ok "no signal channel without CLAUDE_SIGNAL" ;;
+esac
+
 cd / || true
 rm -rf "$d"
 

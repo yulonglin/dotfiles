@@ -177,7 +177,29 @@ claude() {
             unset IMESSAGE_STATE_DIR
             channels+=(plugin:imessage@claude-plugins-official)
         fi
+        local -a _chan_args
         if [[ ${#channels[@]} -gt 0 ]]; then
+            _chan_args+=(--channels "${channels[@]}")
+        fi
+        # Signal channel (tools/signal-channel): opt-in per session via
+        # claude-signal, since it reaches the owner's personal account.
+        # CLAUDE_SIGNAL is stripped from the launched process (_strip_env), so a
+        # `claude -p` or claude-spawn child of this session never loads the
+        # server and steals its channel; print mode ignores channels anyway.
+        local _sig_print=false _sig_a
+        for _sig_a in "${args[@]}"; do
+            [[ "$_sig_a" == "--" ]] && break
+            [[ "$_sig_a" == "-p" || "$_sig_a" == "--print" ]] && _sig_print=true
+        done
+        if [[ "${CLAUDE_SIGNAL:-}" == 1 && "$_sig_print" == false ]]; then
+            # One argument per line; this file is also sourced by bash, so no zsh-only expansions.
+            local _sig_out _sig_l
+            _sig_out=$(signal-channel launch-args) || return 1
+            while IFS= read -r _sig_l; do
+                [[ -n "$_sig_l" ]] && _chan_args+=("$_sig_l")
+            done <<< "$_sig_out"
+        fi
+        if [[ ${#_chan_args[@]} -gt 0 ]]; then
             # Insert BEFORE a `--` terminator when the caller supplied one.
             # Appending unconditionally put these flags AFTER `--`, where they
             # stop being options and become prompt text — silently: the session
@@ -197,7 +219,7 @@ claude() {
                     _pre+=("$_a")
                 fi
             done
-            args=("${_pre[@]}" --channels "${channels[@]}" "${_post[@]}")
+            args=("${_pre[@]}" "${_chan_args[@]}" "${_post[@]}")
         fi
     fi
 
@@ -308,14 +330,14 @@ claude() {
     # (claude/hooks/with-anthropic-key.sh). The model-router path (--model
     # gpt-5.6-sol) was not exercised with the key stripped; rc-direct sessions
     # blank the base URL anyway, so RC sessions never touched the router.
-    local -a _strip_env=(-u CLAUDE_CODE_TASK_LIST_ID -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN)
+    local -a _strip_env=(-u CLAUDE_CODE_TASK_LIST_ID -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u CLAUDE_SIGNAL)
     if [[ -n "$task_name" ]]; then
         local _tl_timestamp
         _tl_timestamp=$(date -u +%Y%m%d_%H%M%S)
         # Function-local, so zsh and bash both unwind it on every exit
         # including a Ctrl-C mid-launch; nothing is left for the next launch.
         local -x CLAUDE_CODE_TASK_LIST_ID="${_tl_timestamp}_UTC_${task_name}"
-        _strip_env=(-u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN)
+        _strip_env=(-u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u CLAUDE_SIGNAL)
     fi
     local -a _tl_launch=(env "${_strip_env[@]}")
 
@@ -344,6 +366,13 @@ claude() {
     else
         "${_tl_launch[@]}" claude "${args[@]}"
     fi
+}
+# Claude Code with the Signal channel: Note to Self plus paired contacts reach this
+# session. Setup, unlock after reboot, pairing: `signal-channel --help`.
+claude-signal() {
+    signal-channel ping \
+        || echo "claude-signal: the Signal daemon is not answering; run \`signal-channel unlock\` (starting anyway)" >&2
+    CLAUDE_SIGNAL=1 claude "$@"
 }
 # Shadows /usr/bin/cc only when typed interactively; make and build scripts
 # still find the C compiler on PATH. Use `command cc` for the compiler by hand.
