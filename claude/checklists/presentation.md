@@ -75,6 +75,8 @@ Bold follows the same genre split. In papers, bold is scarce: defined terms at f
 
 A review, audit or backlog handed to Yulong rates each item on **value, risk and effort** (H/M/L) and recommends fix now, follow up, or drop. Effort is coding-agent wall-clock plus Yulong's review time; risk is the chance the change breaks something, adds a bug or slows experiment iteration. Past about eight items, plot them — value against effort, risk as colour — so the quick wins and the costly low-value tail show at a glance. There is almost always something left to address, and each fix can bring a new bug, so another review round is itself an item with a cost: run it only when the last round found something that changes a real output (`coding-conventions.md`).
 
+**A list of decisions or todos handed to Yulong is ranked before he sees it**, most urgent first, in a status note, a session-sweep note, a closing summary or a question bundle alike. Rank by what is lost by waiting: something with a deadline, money accruing or another session blocked on it goes first; then what unblocks other work; then the rest; optional items go last. Never present items in the order they were found or by session. Say what drives the top items' rank in a few words ("blocks the 27B run") (Yulong, 2026-12-10: "rank the TODOs before presenting to me").
+
 ## Manage attention deliberately
 
 Callouts, bolding and colour draw the eye to what matters; syntax highlighting on code. Show the high-level takeaway first; collapse transcripts, prompts, logs and JSON by default, expandable on demand. Progressive disclosure is the default — full transparency without cognitive overload.

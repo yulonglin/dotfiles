@@ -90,6 +90,7 @@ Updated Wed 9 Dec, 09:41 ET by sweep job d67d699e. Answer the questions in it: `
 ```
 
 - **Decisions** are the questions from Step 4, one `- [ ]` line each: the session or PR, the question, the lean. **Hand actions** are things only Yulong can do (a sign-in, an approval in a web UI, a physical step), each with its exact command or link. Nothing else goes in: what was removed and kept, disk freed and the archive path stay in the sweep's own closing report.
+- **Rank both lists, most urgent first**, as `presentation.md` ("A list of decisions or todos handed to Yulong is ranked") sets out: a deadline, accruing cost or a blocked session goes first, optional items last, never session order. The `AskUserQuestion` bundle asks in the same order.
 - An empty list is written too, as one line: `Nothing needs you (checked <time>).` A stale list that looks current is the failure (`communication.md`).
 - **Before rewriting, read the note** (`read_note_content`, keep the `hash`). A ticked `- [ ]` is Yulong saying it is done: check it against live state and drop it if so, or keep it unticked with a one-line reason. Copy `## Yulong's notes` across verbatim, never edited. Then `overwrite_note` with that `baseHash`.
 - **Push once**, with `PushNotification`, only when the list has something new since the last run: one line naming the count and the note, such as `3 need you (2 decisions, 1 sign-in): Bear "Claude sessions: needs you"`. No push for an unchanged or empty list.
