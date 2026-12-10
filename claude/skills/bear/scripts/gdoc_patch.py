@@ -878,10 +878,26 @@ def patch(doc_id: str, scratch_id: str, hrefs: list[str], targets: dict[str, str
         live = get_doc(doc_id)
     fresh = set(live.get("inlineObjects", {})) - before_objs
     img_live = {**{o: img_live[o] for o in img_live if o in live.get("inlineObjects", {})}, **{o: "fresh" for o in fresh}}
-    style_reqs, bullet_runs = fix_requests(live, scratch, links, img_live, img_new)
-    batch(doc_id, style_reqs, live["revisionId"])
-    for r in bullet_runs:  # each run re-fetched: tab inserts shift what follows
-        batch(doc_id, r)
+    # Two rounds. A paragraph the text pass left un-headed is made a heading again by round one, and
+    # Docs gives it a new heading id only then, after round one's links were computed; round two
+    # links to it (seen 9 Dec 2026: a renamed "4.4" heading's two links were unlinked). Round two
+    # normally sends nothing; only its warnings are kept, since it re-emits whatever is still true.
+    style_reqs, bullet_runs = [], []
+    for rnd in range(2):
+        mark = len(WARNINGS)
+        reqs, runs = fix_requests(live, scratch, links, img_live, img_new)
+        if rnd == 1:
+            del WARNINGS[first_mark:mark]
+        first_mark = mark
+        style_reqs += reqs
+        bullet_runs += runs
+        batch(doc_id, reqs, live["revisionId"])
+        for r in runs:
+            batch(doc_id, r)
+        if rnd == 0:
+            live = get_doc(doc_id)
+            if ensure_heading_ids(doc_id, live, targets):
+                live = get_doc(doc_id)
     live = get_doc(doc_id)
     probs = verify(live, scratch, links, {**img_live}, img_new, fresh)
     return {"structure_requests": len(structure), "regions": sum(1 for _, rs in plans if rs), "text_requests": len(text_reqs),

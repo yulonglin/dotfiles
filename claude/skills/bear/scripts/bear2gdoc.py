@@ -33,7 +33,7 @@ Usage:
   bear2gdoc.py NOTE_ID --out DIR [--doc-id ID [--rebuild]] [--title T] [--drop-section REGEX] [--dry-run] [--strict] [--if-changed]
 
 --if-changed skips the upload when share-copy.html matches what the last successful upload or patch
-from this --out dir left in the doc (DIR/uploaded-DOC_ID.html), so a scheduled rebuild adds no Drive
+from this --out dir left in the doc (DIR/uploaded-DOC_ID.html), so a scheduled patch adds no Drive
 revision for an unchanged note. bear2gdoc-sync uses it.
 
 Needs `bearcli` (outside the Claude Code sandbox) and `gws` with Drive access.
