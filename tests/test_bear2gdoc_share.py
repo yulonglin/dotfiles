@@ -25,7 +25,7 @@ _loader.exec_module(b2g)
 
 KEYS = ["tag_lines", "inline_tags", "model_comments", "quote_comments", "struck_items", "callouts_flattened",
         "wikilink_pointers", "vault_pointers", "wikilinks_unlinked", "owner_asides", "local_paths",
-        "placeholders", "heading_links", "working_notes"]
+        "placeholders", "heading_links", "working_notes", "scratch"]
 
 
 def share(text: str) -> str:
@@ -73,3 +73,39 @@ def test_ordinary_words_and_callouts_survive():
 @pytest.mark.parametrize("text", ["#FIXME/x leftover", "a TODO here", "- [ ] open", "Band#QUESTION/why", "XXX: later"])
 def test_any_surviving_working_note_is_a_leftover(text):
     assert b2g.leftovers(text)
+
+
+def test_scratch_callout_is_dropped_whole():
+    """The ICML note opens with a scratch callout of links to earlier notes (Yulong, 10 Dec 2026)."""
+    note = ("# ICML Updates\n#projects/x\n\n> [!NOTE] Scratch (to be excluded from exports)\n> - previously: \n"
+            ">   - [[Project Status 16 Nov 2026]] \n>   - [[Project Status 6 Dec 2026]]\n\n"
+            "> [!WARNING] A few things\n> 1. This doc covers the J-lens.\n")
+    out = share(note)
+    assert "Scratch" not in out and "previously" not in out and "Project Status" not in out
+    assert "A few things" in out and "J-lens" in out
+
+
+@pytest.mark.parametrize("label", ["Scratch", "**Scratch:** notes", "Links (not for export)", "Kept out of the share copy"])
+def test_any_scratch_callout_label_is_dropped(label):
+    out = share(f"# Note\n> [!TIP] {label}\n> private bit\n\nPublic text.\n")
+    assert "private bit" not in out and "Public text." in out
+
+
+def test_scratch_heading_goes_with_its_subsections_whatever_drop_section_is():
+    note = "# Note\n## Results\nkept\n## Scratch\nprivate\n### Sub\nalso private\n## Next\nkept too\n"
+    out = b2g.share_filter(note, r"logistics", dict.fromkeys(KEYS, 0), "Yulong")
+    assert "private" not in out and "kept" in out and "kept too" in out
+
+
+def test_scratch_list_item_goes_with_children():
+    out = share("# Note\n- Scratch: earlier notes\n  - old link\n- Real point.\n")
+    assert "old link" not in out and "Real point." in out
+
+
+def test_from_scratch_in_prose_is_kept():
+    out = share("# Note\nWe trained the probe from scratch.\n- Built from scratch, it fails.\n")
+    assert "from scratch." in out and "Built from scratch" in out
+
+
+def test_surviving_exclusion_label_is_a_leftover():
+    assert b2g.leftovers("Some text (to be excluded from exports) here")

@@ -21,6 +21,9 @@ What the share copy does to the note (see the bear skill, "Export to Google Docs
     items written by a model, as an update or as a proposal ("**Updated ...", "**Update ...",
     "**Proposed ...", "**Claude ...", "**Answer (Claude Opus ...):**"); and a list item whose
     first child is such a model answer
+  - drops scratch: a callout, heading (with its subsections) or list item (with its children) whose
+    label starts "Scratch" or says it is excluded from exports ("> [!NOTE] Scratch (to be excluded
+    from exports)"), whatever --drop-section is
   - drops struck-through (cancelled) list items and sections matching --drop-section
   - wikilinks: a trailing pointer ("... text. [[note|Scoping]]") is removed; inline ones keep their
     alias text, unlinked, because collaborators cannot open Bear notes
@@ -78,6 +81,11 @@ TAG = r"(?<![\w&/])(?<!\]\()#[A-Za-z][\w/-]*#?"  # not a Markdown link target "]
 WORK_TAG = r"(?<!\]\()#(?:FIXME|TODO|QUESTION|NOTE|XXX|HACK)(?![A-Za-z0-9])[\w/-]*#?"
 WORK_TEXT = r"\b(?:TODO|FIXME|XXX)\s*:"
 WORK = rf"(?:{WORK_TAG}|{WORK_TEXT})"
+# Scratch the author keeps in the note but never shares (Yulong, 10 Dec 2026): a callout, heading or
+# list item labelled "Scratch", or one that says it stays out of exports. Matched on the label alone,
+# so "from scratch" in prose is kept.
+SCRATCH_RE = r"^[\W_]*scratch\b|\b(?:excluded?|kept|left) (?:out )?(?:from|of) (?:the )?(?:exports?|share cop(?:y|ies)|google docs?)\b|\bnot for (?:export|sharing)\b"
+SCRATCH = re.compile(SCRATCH_RE, re.I)
 
 
 def run(cmd: list[str], **kw) -> subprocess.CompletedProcess:
@@ -135,7 +143,10 @@ def strip_sections(lines: list[str], pattern: str | None) -> list[str]:
 
 
 def share_filter(text: str, drop_section: str | None, log: dict, owner: str) -> str:
-    lines = strip_sections(text.splitlines(), drop_section)
+    lines = text.splitlines()
+    log["scratch"] += sum(1 for ln in lines if re.match(r"#{1,6}\s", ln) and SCRATCH.search(re.sub(r"^#+\s*", "", ln)))
+    lines = strip_sections(lines, rf"^#{{1,6}}\s+(?:{SCRATCH_RE.replace('^', '', 1)})")
+    lines = strip_sections(lines, drop_section)
     out: list[str] = []
     i = 0
     while i < len(lines):
@@ -166,7 +177,9 @@ def share_filter(text: str, drop_section: str | None, log: dict, owner: str) -> 
                 body.append(re.sub(r"^\s*>\s?", "", lines[j]))
                 j += 1
             first = next((b for b in body if b.strip()), "")
-            if MODEL_MARK.match(first.strip()):
+            if SCRATCH.search(m.group(2) or first.strip()):
+                log["scratch"] += 1
+            elif MODEL_MARK.match(first.strip()):
                 log["model_comments"] += 1
             else:
                 label = CALLOUT_LABEL.get(m.group(1).upper(), m.group(1).title())
@@ -212,6 +225,10 @@ def share_filter(text: str, drop_section: str | None, log: dict, owner: str) -> 
             child_is_model = is_item(nxt) and indent_of(nxt) > indent_of(ln) and MODEL_MARK.match(item_body(nxt))
             if body.startswith(">") or MODEL_MARK.match(body) or child_is_model:
                 log["model_comments" if not body.startswith(">") else "quote_comments"] += 1
+                i = drop_block(lines, i)
+                continue
+            if SCRATCH.search(re.sub(r"^\[[ xX]\]\s*", "", body).split(":")[0]):
+                log["scratch"] += 1
                 i = drop_block(lines, i)
                 continue
             if re.fullmatch(r"(?:\[[ xX]\]\s*)?~~.*~~\s*", body):
@@ -401,7 +418,8 @@ def to_html(md: str, note_id: str, out: Path) -> str:
 def leftovers(text: str) -> list[str]:
     checks = {"tag": r"(?<![\w&/])(?<!\]\()#[A-Za-z]", "wikilink": r"\[\[", "vault pointer": r"\(vault: `", "local path": r"/Users/|~/",
               "FIXME": r"(?i)FIXME", "TODO": r"(?i)\bTODO\b", "working tag": rf"(?i){WORK_TAG}", "working marker": rf"(?i){WORK_TEXT}",
-              "open task": r"(?m)^\s*(?:[-*+]|\d+\.)\s+\[ \]", "callout": r"\[!\w+\]"}
+              "open task": r"(?m)^\s*(?:[-*+]|\d+\.)\s+\[ \]", "callout": r"\[!\w+\]",
+              "scratch": r"(?i)\b(?:excluded?|kept|left) (?:out )?(?:from|of) (?:the )?exports?\b"}
     return [f"{k}: {m.group(0)!r} near {text[max(0, m.start() - 40):m.end() + 20]!r}" for k, p in checks.items() for m in re.finditer(p, text)]
 
 
@@ -426,7 +444,7 @@ def main() -> int:
         print(f"bearcli failed: {e}", file=sys.stderr)
         return 2
     (a.out / "note-snapshot.md").write_text(raw)
-    log = dict.fromkeys(["tag_lines", "inline_tags", "model_comments", "quote_comments", "struck_items", "callouts_flattened", "wikilink_pointers", "vault_pointers", "wikilinks_unlinked", "owner_asides", "local_paths", "placeholders", "heading_links", "working_notes"], 0)
+    log = dict.fromkeys(["tag_lines", "inline_tags", "model_comments", "quote_comments", "struck_items", "callouts_flattened", "wikilink_pointers", "vault_pointers", "wikilinks_unlinked", "owner_asides", "local_paths", "placeholders", "heading_links", "working_notes", "scratch"], 0)
     shared = share_filter(raw, a.drop_section, log, a.owner)
     (a.out / "share-copy.md").write_text(shared)
     left = leftovers(shared)
