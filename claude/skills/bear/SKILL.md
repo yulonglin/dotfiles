@@ -78,6 +78,8 @@ Yulong edits his notes while agents write to them, so any write that carries his
 - **Attachments are two writes, so keep them back to back.** `bearcli attachments add` appends a link at the end of the note (one write). Move it with a single `edit_note` (delete the appended line and insert it at the target in the same `edits` array) immediately after, with no other work in between.
 - **Check after writing.** `edit_note` reports the sections it touched and the changed length; if the length moved by more than your inserted text, he edited concurrently — re-read the section and confirm his lines are intact before the next write.
 
+**A FIXME is a question to answer and a request to update the note.** Resolving one means changing the body text, figures and diagrams so they state the answer; the reply under the FIXME then shrinks to one labelled line that points at what changed. Replies never pile up in threads: move a settled thread verbatim to a record file in the run directory and leave one pointer line in its place. The insert-only rule above protects Yulong's concurrent edits; it is not a reason to leave stale body text, so editing his prose to resolve a FIXME is allowed, with one atomic `edit_note` per section, a snapshot of the section first, and a fresh read right before the write. Two tags narrow this: `#FIXME/question-only` means answer only, and `#FIXME/ask-before-editing` means propose the edit first. Why: on 9 Dec 2026, 8 FIXMEs drew long reply blocks while the body stayed stale, and Yulong called the result "lots of bloated points, with little to no update to the main text".
+
 ## Surgical-edit playbook (the default workflow)
 
 This mirrors how `Edit` works on source files. Use this for almost every modification.
@@ -239,6 +241,8 @@ Pass `includeContent: true` on either to also pull each note's raw Markdown body
 ## Export to Google Docs: a share copy with `scripts/bear2gdoc.py`
 
 The Bear note stays the one home; the Google Doc is a collaborator-facing copy built from it on every run and never edited back (`rules/safety.md`, one copy of each document). What may go into that copy is in `checklists/writing.md` ("A copy shared with collaborators carries only what they can use"); this section is the mechanics.
+
+**Before any export or `bear2gdoc-sync add`, turn bare internal references into Bear heading links.** Scan the note for section numbers ("4.3", often in table cells), "Appendix C.1", milestone labels ("M1") and figure numbers, and replace each with `[[/Heading|label]]` (write `\|` inside a table cell), taking the heading text from `read_note_outline` (Yulong, 2026-12-09: "check for things that should be internal links and add them! Before exporting").
 
 ```
 # 1. Dry run: writes note-snapshot.md, share-copy.md and share-copy.html to --out, uploads nothing
