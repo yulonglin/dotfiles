@@ -529,9 +529,24 @@ def source_hashes(page: str) -> list[str]:
 
 
 # Drive allows 30 app properties per file and 124 bytes per key plus value (probed 10 Dec 2026: the
-# old one-key-per-image manifest broke at 30 images with propertyCountLimitExceeded). So hashes are
-# packed, comma-joined, 6 to a key: "b2g_imgs_0" .. under a "b2g_imgs_n" count, room for 174 images.
-MANIFEST_PER_KEY = 6
+# old one-key-per-image manifest broke at 30 images with propertyCountLimitExceeded). So each 60-bit
+# hash is written as 10 base64 characters, 11 to a key with no separator: "b2gm0" .. "b2gm28" under a
+# "b2gm_n" count, room for 319 images. Two older layouts are still read, and deleted on the next write.
+B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+MANIFEST_PER_KEY = 11
+MANIFEST_KEYS = 29
+
+
+def pack_hash(h: str) -> str:
+    v = int(h[1:], 16)  # "s" + 15 hex digits = 60 bits = 10 characters of 6 bits
+    return "".join(B64[(v >> (6 * (9 - i))) & 63] for i in range(10))
+
+
+def unpack_hash(c: str) -> str:
+    v = 0
+    for ch in c:
+        v = (v << 6) | B64.index(ch)
+    return "s%015x" % v
 
 
 def read_manifest(doc_id: str) -> list[str] | None:
@@ -540,21 +555,28 @@ def read_manifest(doc_id: str) -> list[str] | None:
 
 
 def parse_manifest(props: dict) -> list[str] | None:
-    if "b2g_imgs_n" in props:
-        n = int(props["b2g_imgs_n"])
-        keys = (n + MANIFEST_PER_KEY - 1) // MANIFEST_PER_KEY
-        hashes = [h for k in range(keys) for h in props.get(f"b2g_imgs_{k}", "").split(",") if h]
+    if "b2gm_n" in props:
+        n = int(props["b2gm_n"])
+        packed = "".join(props.get(f"b2gm{k}", "") for k in range(-(-n // MANIFEST_PER_KEY)))
+        hashes = [unpack_hash(packed[i:i + 10]) for i in range(0, len(packed) - 9, 10)]
         return (hashes + [""] * n)[:n]
-    if "b2g_img_n" in props:  # the old layout, one key per image
+    if "b2g_imgs_n" in props:  # 10 Dec 2026 layout: 6 comma-joined hashes per key
+        n = int(props["b2g_imgs_n"])
+        hashes = [h for k in range(-(-n // 6)) for h in props.get(f"b2g_imgs_{k}", "").split(",") if h]
+        return (hashes + [""] * n)[:n]
+    if "b2g_img_n" in props:  # the first layout, one key per image
         return [props.get(f"b2g_img_{i}", "") for i in range(int(props["b2g_img_n"]))]
     return None
 
 
 def manifest_props(sources: list[str], old: dict) -> dict:
-    props: dict = {k: None for k in old if k.startswith("b2g_img")}  # null deletes a key
-    props["b2g_imgs_n"] = str(len(sources))
-    for k in range(0, len(sources), MANIFEST_PER_KEY):
-        props[f"b2g_imgs_{k // MANIFEST_PER_KEY}"] = ",".join(sources[k:k + MANIFEST_PER_KEY])
+    if len(sources) > MANIFEST_PER_KEY * MANIFEST_KEYS:
+        raise SystemExit(f"bear2gdoc: {len(sources)} figures exceed the {MANIFEST_PER_KEY * MANIFEST_KEYS} the Drive manifest holds")
+    props: dict = {k: None for k in old if k.startswith(("b2g_img", "b2gm"))}  # null deletes a key
+    props["b2gm_n"] = str(len(sources))
+    packed = [pack_hash(h) for h in sources]
+    for k in range(0, len(packed), MANIFEST_PER_KEY):
+        props[f"b2gm{k // MANIFEST_PER_KEY}"] = "".join(packed[k:k + MANIFEST_PER_KEY])
     return props
 
 

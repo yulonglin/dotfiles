@@ -112,12 +112,17 @@ def test_surviving_exclusion_label_is_a_leftover():
 
 
 def test_image_manifest_fits_drive_property_limits():
-    """Drive caps a file at 30 app properties of at most 124 bytes each; 30 images broke the old layout."""
-    old = {"b2g_img_n": "2", "b2g_img_0": "sa", "b2g_img_1": "sb", "other": "keep"}
-    srcs = [b2g.source_hashes(f'<img src="data:image/png;base64,{__import__("base64").b64encode(bytes([i])).decode()}">')[0] for i in range(100)]
+    """Drive caps a file at 30 app properties of at most 124 bytes each; 30 images broke the first layout."""
+    import base64
+    old = {"b2g_img_n": "2", "b2g_img_0": "sa", "b2g_img_1": "sb", "b2g_imgs_n": "1", "b2g_imgs_0": "sc", "other": "keep"}
+    srcs = [b2g.source_hashes(f'<img src="data:image/png;base64,{base64.b64encode(i.to_bytes(2, "big")).decode()}">')[0] for i in range(319)]
     props = b2g.manifest_props(srcs, old)
-    assert props["b2g_img_n"] is None and props["b2g_img_0"] is None and "other" not in props
+    assert all(props[k] is None for k in old if k != "other") and "other" not in props
     live = {k: v for k, v in props.items() if v is not None}
     assert len(live) <= 30 and all(len(k.encode()) + len(v.encode()) <= 124 for k, v in live.items())
     assert b2g.parse_manifest(live) == srcs
-    assert b2g.parse_manifest(old) == ["sa", "sb"] and b2g.parse_manifest({}) is None
+    assert b2g.parse_manifest({"b2g_img_n": "2", "b2g_img_0": "sa", "b2g_img_1": "sb"}) == ["sa", "sb"]
+    assert b2g.parse_manifest({"b2g_imgs_n": "2", "b2g_imgs_0": "sa,sb"}) == ["sa", "sb"]
+    assert b2g.parse_manifest({}) is None
+    with pytest.raises(SystemExit):
+        b2g.manifest_props(srcs + srcs[:1], {})
