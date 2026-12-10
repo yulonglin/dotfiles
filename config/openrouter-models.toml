@@ -150,7 +150,7 @@ review_days = 14
 
 # Stamped by `council refresh --apply`. A date in the past by more than
 # `review_days` is what makes the nudge fire.
-reviewed = "2026-11-21"
+reviewed = "2026-12-07"
 
 # Everything between the markers is REWRITTEN mechanically by
 # `openrouter-cli council refresh --apply`. Edit by hand only to force a seat;
@@ -158,9 +158,9 @@ reviewed = "2026-11-21"
 # is why the commentary in this file survives an automated update.
 #
 # `basis` records why a seat was chosen, and it is not decoration: "eci" means
-# Epoch scored the model (with Artificial Analysis averaged in when it has a
-# score too), "aa-only" means only Artificial Analysis has scored it so far,
-# because Epoch lags releases by weeks, "aa-estimated" means even AA has only
+# Epoch scored the model and the score is Epoch's alone, "aa-only" means only
+# Artificial Analysis has scored it so far, because Epoch lags releases by
+# weeks, and the score is AA's mapped into Epoch points, "aa-estimated" means even AA has only
 # estimated it (a measured AA score always replaces the estimate), "newest-in-line" means it is seated on
 # recency alone because no index has reached it yet, and "newest-within-ci"
 # means a newer checkpoint in the same line was seated over a higher point
@@ -170,14 +170,14 @@ reviewed = "2026-11-21"
 #
 # BEGIN council-auto
 seats = [
-  { alias = "opus", slug = "anthropic/claude-fable-5.2", family = "anthropic", score = 173.4, basis = "eci" },
-  { alias = "gpt", slug = "openai/gpt-6.2-astra", family = "openai", score = 172.82, basis = "eci" },
-  { alias = "muse", slug = "meta/muse-wonder", family = "meta", score = 161.74, basis = "eci" },
-  { alias = "kimi", slug = "moonshotai/kimi-k3.1-pro", family = "moonshotai", score = 161.2, basis = "eci" },
-  { alias = "glm", slug = "z-ai/glm-5.3", family = "z-ai", score = 157.1, basis = "eci" },
-  { alias = "grok", slug = "x-ai/grok-4.7", family = "x-ai", score = 156.43, basis = "newest-within-ci" },
+  { alias = "opus", slug = "anthropic/claude-fable-5.2", family = "anthropic", score = 172.87, basis = "eci" },
+  { alias = "gpt", slug = "openai/gpt-6.2-astra", family = "openai", score = 171.38, basis = "eci" },
+  { alias = "muse", slug = "meta/muse-wonder", family = "meta", score = 161.66, basis = "eci" },
+  { alias = "glm", slug = "z-ai/glm-5.4", family = "z-ai", score = 161.56, basis = "aa-only" },
+  { alias = "kimi", slug = "moonshotai/kimi-k3.1-pro", family = "moonshotai", score = 160.92, basis = "eci" },
+  { alias = "qwen", slug = "qwen/qwen4-max", family = "qwen", score = 159.8, basis = "eci" },
+  { alias = "grok", slug = "x-ai/grok-4.7", family = "x-ai", score = 156.21, basis = "newest-within-ci" },
   { alias = "gemini", slug = "google/gemini-4-neon", family = "google", score = 0.0, basis = "pinned" },
-  { alias = "qwen", slug = "qwen/qwen4-max", family = "qwen", score = 0.0, basis = "newest-in-line" },
 ]
 # END council-auto
 
@@ -299,7 +299,10 @@ alias = "gpt55pro"
 #     model pages, looking up each candidate the current-models list omits.
 #     Their licence REQUIRES attribution to artificialanalysis.ai wherever
 #     these numbers are shown.
-# When both are available the seat score is the mean of the per-index scores,
-# each min-max normalised over the candidate models (so 0-1, not Epoch
-# points); with only Epoch present it is the Epoch score, and the roster table
-# says so. The Epoch points quoted in comments above are Epoch's alone.
+# Epoch first: a model Epoch has scored keeps its Epoch score. AA fills only
+# the models Epoch has not reached, mapped into Epoch points by a least-squares
+# line fitted on the candidates both indices score (at least 5, else AA is left
+# out). So every seat score is in Epoch points. Until 2026-12-07 the two were
+# min-max normalised and averaged, which let AA coverage reorder two models
+# Epoch had both scored (Epoch-only Kimi K3 over K3.1 Pro); `index_scores` in
+# openrouter-cli has the full reasoning.

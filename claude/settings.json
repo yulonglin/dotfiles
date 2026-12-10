@@ -161,7 +161,6 @@
     ],
     "defaultMode": "auto"
   },
-  "model": "opus",
   "modelPicker": {
     "options": [
       {
@@ -201,7 +200,7 @@
       },
       {
         "model": "glm",
-        "label": "GLM 5.3",
+        "label": "GLM 5.4",
         "description": "OpenRouter, pay per token"
       },
       {
@@ -645,6 +644,11 @@
           },
           {
             "type": "command",
+            "command": "bash $HOME/.claude/hooks/hook_feature.sh run nudges.claude-accounts -- $HOME/.claude/hooks/nudge_claude_accounts.sh",
+            "timeout": 5
+          },
+          {
+            "type": "command",
             "command": "$HOME/.claude/hooks/sync_claude_config_vault.sh",
             "timeout": 10
           }
@@ -960,6 +964,7 @@
       "gemini",
       "tmux:*",
       "tmux-cli",
+      "rex:*",
       "trash",
       "pueue:*",
       "systemctl:*",
@@ -1103,10 +1108,13 @@
     "deepseek": {
       "autoCompactWindow": 262144
     },
-    "glm-5.3": {
+    "glm-5.4": {
       "autoCompactWindow": 262124
     },
     "glm": {
+      "autoCompactWindow": 262124
+    },
+    "glm-5.3": {
       "autoCompactWindow": 262124
     },
     "kimi-k3.1-pro": {

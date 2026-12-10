@@ -16,6 +16,7 @@ Maintained per `~/.claude/skills/artifacts-sync/SKILL.md` — rows are written a
 
 | Artifact | Org | Status | Source | Public | Updated |
 |---|---|---|---|---|---|
+| [Compute Credits](https://claude.ai/artifact/Fv9BVqgQfo2Cby3gF4zQgU) — Data-type dashboard of credit left per billing account, the action each needs (top up now, top up soon, add balance, OK) and a Thursday top-up banner. Data is an uploaded snapshot of `llm-billing.py --credits --json`; the snapshot lives in the private vault (~/vault/tooling/dotfiles/assets/compute-credits/), never in this public repo. | personal (lin.yulong claude.ai) | live | `artifacts/compute-credits/` | no | 2026-12-07 |
 | [clear-mac-apps moves to Swift behind the same command](https://claude.ai/artifact/Rqh5mT1Mzs7coECK2yPivP) — draft spec for replacing the 1,155-line zsh clear-mac-apps with a Swift binary that calls the macOS APIs directly, behind the same command, flags, config and exit codes. The main risk is Accessibility permission across rebuilds, which a pilot settles first. Nothing is built or measured yet | lin.yulong@gmail.com's Organization | live | `artifacts/clear-mac-apps-swift/` | no | 2026-11-23 |
 | [Cold Turkey Wake-Up](https://claude.ai/artifact/LPsVraJ4Fc3bKWhSmrLESN) — why focus switches failed: Cold Turkey's CLI leaves one command in a preference that the agent reads only when it becomes the active app, how a brief activation cut `focus deep` from a failure to about 0.5 s, a bug report to send, and why not to rebuild the app | lin.yulong@gmail.com's Organization | live | `artifacts/focus-cold-turkey-wake/` | no | 2026-11-06 |
 | [Focus Sync Failures](https://claude.ai/artifact/PFYyPomW6Gy2UGvfw6y2Wv) — why `focus sync` stopped at Cold Turkey's "isn't responding" error whether or not the change had landed, what PR 319 fixed, and the one site the CLI really dropped, with the real runs and what one more run would decide | lin.yulong@gmail.com's Organization | live | `artifacts/focus-sync-failures/` | no | 2026-11-05 |
@@ -62,7 +63,7 @@ Maintained per `~/.claude/skills/artifacts-sync/SKILL.md` — rows are written a
 | [Alias Audit](https://claude.ai/code/artifact/739598b0-362d-4aaa-a8c2-c77775be5eb4) — alias files fight over names by source order; the set was cut 161 → ~110 against two months of shell history | see note | done | — | no | 2026-08-18 |
 | [Tool-Backed Agents](https://claude.ai/code/artifact/4c124679-7346-4dc5-9cb4-75889320aaf4) — which agents actually invoke their CLI rather than answering from their own reasoning | see note | done | — | no | 2026-08-18 |
 
-45 rows: 27 live, 15 done, 2 archived, 1 superseded.
+46 rows: 28 live, 15 done, 2 archived, 1 superseded.
 
 [//]: # (END GENERATED ARTIFACTS TABLE)
 

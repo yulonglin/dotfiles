@@ -433,15 +433,6 @@
       "title": "bear-note-recompute-diagrams-experiments"
     },
     {
-      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-drop-codex-plugin/9621f402-8744-42b9-92d4-f099467b5a5f.jsonl",
-      "content_sha256": "16a5caae9a988d041bdd2b78d631b5040afe25a828667dc13d24f5d131ef0579",
-      "imported_thread_id": "01a20a9d-a47f-7cb0-867e-1f67cf419e42",
-      "imported_at": 1795543588,
-      "source_modified_at": 1795540555288000000,
-      "connector_names": [],
-      "title": "sessionstart-codex-setup-message"
-    },
-    {
       "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/0ceb260a-6c5c-4379-93ad-e875bd02d97d.jsonl",
       "content_sha256": "833d8c74b0cfa40d9a96590c7ae79baaa1dd351399fcb9eda482f69df23c4810",
       "imported_thread_id": "01a20ebc-e14c-7892-b917-5541a0ac46d3",
@@ -656,6 +647,1977 @@
       "source_modified_at": 1795060789500022833,
       "connector_names": [],
       "title": "cold-turkey-hand-edit"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-drop-codex-plugin/9621f402-8744-42b9-92d4-f099467b5a5f.jsonl",
+      "content_sha256": "16a5caae9a988d041bdd2b78d631b5040afe25a828667dc13d24f5d131ef0579",
+      "imported_thread_id": "01a20a9d-a47f-7cb0-867e-1f67cf419e42",
+      "imported_at": 1795621755,
+      "source_modified_at": 1795619755183000000,
+      "connector_names": [],
+      "title": "sessionstart-codex-setup-message"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/18e83c70-ca4c-424a-bfb0-4426125a71f1.jsonl",
+      "content_sha256": "5a76577d9ebcafd9b16fb70efa873ae2c726b43ad06ef19ea9959801b27c31f6",
+      "imported_thread_id": "01a21365-9e1d-7a31-8545-3d095f0f2246",
+      "imported_at": 1795621756,
+      "source_modified_at": 1795620590233000000,
+      "connector_names": [],
+      "title": "verify-agents-paper-author-affiliations"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/18cd2ad9-efda-42b3-ad1f-e09a61dc72ed.jsonl",
+      "content_sha256": "b96429b5591895c9ba4420083fd5abf1016675b3043c96145abe3721ed4069c1",
+      "imported_thread_id": "01a21365-9e17-7bb0-bb33-dbdd1cdfd4c5",
+      "imported_at": 1795621756,
+      "source_modified_at": 1795619183074000000,
+      "connector_names": [],
+      "title": "dotfiles/Lettera Hotkey Debug Session"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/52957276-f619-4ddc-a740-7f0df378304e.jsonl",
+      "content_sha256": "9e249b8ed49f31ab74d8b2f349d8039d724b60a911a7df94b2d4a68f411f3239",
+      "imported_thread_id": "01a21365-9e39-7931-a648-f46d8f7c89cf",
+      "imported_at": 1795621756,
+      "source_modified_at": 1795619704459000000,
+      "connector_names": [],
+      "title": "NeurIPS 2026 Handover Review"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-obs-start/111ea18f-4f50-4f4e-886e-df8fecca74b6.jsonl",
+      "content_sha256": "f04080779828d8cce80900309878d2699b3038cc48e4e6f5acad24c9a97a88ec",
+      "imported_thread_id": "01a21365-9e23-7d42-9ba0-45b7f8c7b74c",
+      "imported_at": 1795621756,
+      "source_modified_at": 1795608515739421573,
+      "connector_names": [],
+      "title": "obs-start/OBS Hidden Setup Automation"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/097072d7-096a-431c-8f4b-0e9a9931b8ec.jsonl",
+      "content_sha256": "81cf99cc6525cb19e7192d0ef49aa02765685c35bb9fd0fbe306db7f96b8b50f",
+      "imported_thread_id": "01a21365-9e38-7a02-836a-c2a76bb326fd",
+      "imported_at": 1795621756,
+      "source_modified_at": 1795601495661498341,
+      "connector_names": [],
+      "title": "focus-admin-discord-allowlist"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/0da1fd06-06b9-43c8-8cc4-530a66f5e73c.jsonl",
+      "content_sha256": "4e6073eb7690a6b4b2e5ccda22a967c1a70554e21149df5679eac4a3043edd1a",
+      "imported_thread_id": "01a21365-9e7f-7d63-a3b3-1dbc79ca94b7",
+      "imported_at": 1795621756,
+      "source_modified_at": 1795580999837164641,
+      "connector_names": [],
+      "title": "fix that?"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/f26a98cd-4033-41f9-8e4d-7eb49b5391e5.jsonl",
+      "content_sha256": "85542eb9c60783da1efa2209f0376cf648a1b5df7e2a8357b7400bfbf9cca843",
+      "imported_thread_id": "01a21365-9e93-7c52-88df-175abf92e07c",
+      "imported_at": 1795621756,
+      "source_modified_at": 1795571376267167887,
+      "connector_names": [],
+      "title": "focus admin should allow discord"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-nordvpn-app-lifecycle/9613ee32-6f7e-4092-9959-7ef18ac8ff48.jsonl",
+      "content_sha256": "ad30563f43fe65d9398f4bd3bdb4526c4a068c6ceb67cfc61ce98cf8ab1b519e",
+      "imported_thread_id": "01a21365-9e6a-7803-95e8-78c316721a2e",
+      "imported_at": 1795621756,
+      "source_modified_at": 1795586875450692972,
+      "connector_names": [],
+      "title": "clear-mac-apps-quit-behavior"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-deconflict-ship-skill/91da5708-d220-493f-8b7c-1abbda5fde46.jsonl",
+      "content_sha256": "83c1425ee528347007cb0c8871f03ea72dca01e2c0d789100086eae7cbc31dab",
+      "imported_thread_id": "01a21365-9e76-7980-9d53-d2eeb17df64e",
+      "imported_at": 1795621756,
+      "source_modified_at": 1795586874325772925,
+      "connector_names": [],
+      "title": "deconflict-ship-skill/Ship Navigation Conflict Resolution"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/01b09f82-7118-487d-b98f-0bb2dd9f30b5.jsonl",
+      "content_sha256": "0931ae4c726bdbfd37b6ad472f4991143d4019b067bdd360913f43d3c4e53b05",
+      "imported_thread_id": "01a21365-9e85-7ba2-bb71-20b7a7a2bcc6",
+      "imported_at": 1795621756,
+      "source_modified_at": 1795575914029107746,
+      "connector_names": [],
+      "title": "obs-macos-background-replacement"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/fd3771ad-531b-431f-b83e-65f1908d289d.jsonl",
+      "content_sha256": "c92199a61d806c12b646c1246fc5a7be192a7c6e4620dde4e48f2da6c28755e2",
+      "imported_thread_id": "01a21365-9e87-7d41-a8a6-eb83d8cd16fc",
+      "imported_at": 1795621756,
+      "source_modified_at": 1795578668469889505,
+      "connector_names": [],
+      "title": "dotfiles/Browser Crash Debugging Session"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/910717ee-8b30-4540-8d76-ffa19d36e914.jsonl",
+      "content_sha256": "87c92ae3ba21219969eb2085e12bde2ccd81f6cbf8501d19b7b5b35a7e308981",
+      "imported_thread_id": "01a21365-9ea6-7993-b225-f1c1f191f24c",
+      "imported_at": 1795621756,
+      "source_modified_at": 1795568562591788024,
+      "connector_names": [],
+      "title": "focus remove blocking for discord"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/78eb9dc0-aae8-4a63-b119-ccb16d0a5db1.jsonl",
+      "content_sha256": "f0f87a81c883b3e13db22463968ea89e12e95755f3e68de21e5d4bca3b4ce486",
+      "imported_thread_id": "01a21365-9ebc-73d0-a1d8-eeceb288ae72",
+      "imported_at": 1795621756,
+      "source_modified_at": 1795556743503595720,
+      "connector_names": [],
+      "title": "Imported session"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/304058dc-654f-47f5-95e8-061cc4c8a949.jsonl",
+      "content_sha256": "82198ebd8efb2091410101f0a17a4acb61522d9437c6ca210dcdc6436962ed45",
+      "imported_thread_id": "01a21365-9f06-7950-81a9-e0326a28777c",
+      "imported_at": 1795621756,
+      "source_modified_at": 1795047556798054372,
+      "connector_names": [],
+      "title": "dotfiles-sync-precommit"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/2904912d-b607-4aa0-a18d-4f421a597195.jsonl",
+      "content_sha256": "7e033eb592168dab747eb9b33b5dc001038782d879973320535e3ebfccd173bc",
+      "imported_thread_id": "01a21365-9f08-7c23-a6e0-42c19ec75b9d",
+      "imported_at": 1795621756,
+      "source_modified_at": 1795047755815919505,
+      "connector_names": [],
+      "title": "screenshot-yeah-or-nah"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-obs-focusmate-dotfiles/b453a0d9-2067-4ae4-a355-018ad2009c7e.jsonl",
+      "content_sha256": "18e2f426d12db056ee3163d7b0d1be90da744259b658ed708e135e90c092d906",
+      "imported_thread_id": "01a21365-9eec-7ff3-b9bb-c2dcb895d477",
+      "imported_at": 1795621756,
+      "source_modified_at": 1795556679787694531,
+      "connector_names": [],
+      "title": "dotfiles/Blurring Background on macOS"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-bold-color-cues/6b3c61e4-d4b7-4e9e-954b-97c084669d4a.jsonl",
+      "content_sha256": "9ef5c34357affc16f04a754f14687a486abf309310e24b066dcddb8a06b5c512",
+      "imported_thread_id": "01a21365-9f3b-7320-9f48-560b53ec7b7b",
+      "imported_at": 1795621756,
+      "source_modified_at": 1795057469772473846,
+      "connector_names": [],
+      "title": "bold-color-cues/Terminal Text Styling Options"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/0f49c19a-e99a-4701-b2b8-a03fb7350a8d.jsonl",
+      "content_sha256": "d915729ce3dc6226b744c9658c3234e5128275b14cb03e8744ed925c5afb6b15",
+      "imported_thread_id": "01a21365-9f6a-76d3-8ac6-c42cb5e12b60",
+      "imported_at": 1795621756,
+      "source_modified_at": 1795032597355659581,
+      "connector_names": [],
+      "title": "signalcaptchas-focus-allow"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-focus-alfred-commit/b21e0a85-9280-4870-96ed-cbd67612a9b1.jsonl",
+      "content_sha256": "8e5a23e0c6dcd8885adf60d095ad866158990b738a0d44a9c9c9bbeeac502079",
+      "imported_thread_id": "01a21365-9f34-7683-9a63-f9572364f33d",
+      "imported_at": 1795621756,
+      "source_modified_at": 1795051297725764777,
+      "connector_names": [],
+      "title": "dotfiles/Digital Distraction Blocking System"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-av-prefer/b41b01b2-6bd8-4ec9-a9cd-ba1190261937.jsonl",
+      "content_sha256": "7b5fae5b5208c2f987900eb983efe145a201f9e3ef52c5dedaedce43429b8250",
+      "imported_thread_id": "01a21365-9f75-78f0-8b29-08e0e61639b2",
+      "imported_at": 1795621756,
+      "source_modified_at": 1795034004895319749,
+      "connector_names": [],
+      "title": "default-camera-studio-builtin"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-effort-per-call/2b7cfeaa-1231-4ab6-a5b8-506c0ca4fa38.jsonl",
+      "content_sha256": "b77dbb43226051aea2a98355c14b61bd55d0b082a88f80aad2fccab1ec503e9b",
+      "imported_thread_id": "01a21365-9f79-7411-902f-2bd15ee3d81f",
+      "imported_at": 1795621756,
+      "source_modified_at": 1795038138494915166,
+      "connector_names": [],
+      "title": "effort-per-call/Router Effort Configuration Strategy"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/f2fbd684-fcd3-4e22-896e-165841f8329c.jsonl",
+      "content_sha256": "9a90873cd81329a8d24b0749507161f6c557aac4b744f92a0d8d11a3078a6c5d",
+      "imported_thread_id": "01a21365-9fb9-7c23-85d8-5368126d2e19",
+      "imported_at": 1795621756,
+      "source_modified_at": 1795029623299907493,
+      "connector_names": [],
+      "title": "codex-code-mode-host-verification"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/358e7e7f-1a7b-42af-a997-951dfd471ac6.jsonl",
+      "content_sha256": "03530ce9caac13fa3d7cf55e863ed85bc3cb3f5a278d8b0ccd42e004aea63b0b",
+      "imported_thread_id": "01a21365-9fe8-75c3-95fa-f607fd60a19b",
+      "imported_at": 1795621756,
+      "source_modified_at": 1795018007153951501,
+      "connector_names": [],
+      "title": "dotfiles-pull-local-edits"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-builtin-display/f3dcb22b-2714-42e3-bf15-588da2e6ac7d.jsonl",
+      "content_sha256": "4cc4356b585128ae0320a01b9302600d6e4d2650725bdfe852d3c2f005e84665",
+      "imported_thread_id": "01a21365-9fe0-7c21-9cba-f8d82abe61ff",
+      "imported_at": 1795621756,
+      "source_modified_at": 1795028822667800422,
+      "connector_names": [],
+      "title": "dotfiles/MacBook Display Off Setup"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/ee15f24b-4719-4a58-a21b-7c45fa3763b1.jsonl",
+      "content_sha256": "801a93bab46ee6c7337ca7e1babbb175e504c5e367767a6ac07ec9a965be0062",
+      "imported_thread_id": "01a21661-c331-7b00-a614-c287ccea0719",
+      "imported_at": 1795671835,
+      "source_modified_at": 1795670668601664066,
+      "connector_names": [],
+      "title": "singpass 94-r403 trust device error"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/e2fb189c-12b2-4e0c-815c-4bb2f70bebb3.jsonl",
+      "content_sha256": "cb98a5673515fc50bec71e7c7ba021f4ea98eee5a2e2a04f4d6fca2a938d52d3",
+      "imported_thread_id": "01a21661-c33c-7eb2-92a3-33c1e2d2dc99",
+      "imported_at": 1795671835,
+      "source_modified_at": 1795670205464346133,
+      "connector_names": [],
+      "title": "Bear Notes Quick Reference"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/ce36f606-666a-4184-ab5a-85cd0c352085.jsonl",
+      "content_sha256": "0b3df819f57c4d4b1e18fe20290c582728b5ec04e110a6ff581a3c87a4853146",
+      "imported_thread_id": "01a21661-c34a-7d71-85d9-b9ee13f8656e",
+      "imported_at": 1795780914,
+      "source_modified_at": 1795745176847067514,
+      "connector_names": [],
+      "title": "Aiscik v4 Continuation"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-attention-analyser/9fadf23c-5e85-493c-a771-f9691cce2111.jsonl",
+      "content_sha256": "7f5dff5f9ffaf3f722958650231b3eacb6698bc58e107472ccb764daaeb5ddcd",
+      "imported_thread_id": "01a21661-c33d-7ed1-a071-8902f08d9d84",
+      "imported_at": 1795671835,
+      "source_modified_at": 1795670101218000000,
+      "connector_names": [],
+      "title": "attention-analyser/Slack Messages & Email Drafts"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/11ee6f2d-ed8e-49a2-9677-c0dd6ff36f46.jsonl",
+      "content_sha256": "358a5d6f5de74d1df03d277353cef223e1d5dd51cc142e050038ce78b5f55f7d",
+      "imported_thread_id": "01a21661-c356-7a72-ba33-479ca3b2966e",
+      "imported_at": 1795671835,
+      "source_modified_at": 1795668329708157191,
+      "connector_names": [],
+      "title": "dotfiles/iCloud Account Consolidation Guide"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/97ef9938-7518-44c0-852c-9cd620c1c5fb.jsonl",
+      "content_sha256": "e4bd5b716ff114442a4245f98e352f1b164adb57f6058b3c0d3031fa4b92e38d",
+      "imported_thread_id": "01a21661-c37f-7d21-80d8-9f56acc22c8f",
+      "imported_at": 1795671835,
+      "source_modified_at": 1795662314744428762,
+      "connector_names": [],
+      "title": "tomek j-lens update"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/8ea67a5c-fea6-46b8-a488-c441520bbfbc.jsonl",
+      "content_sha256": "63a5e71eed523c8410cd9aa0bf5d0eb6addf6f25b492a0164f4a9788653c629d",
+      "imported_thread_id": "01a21661-c389-7a41-84cb-d608f782756a",
+      "imported_at": 1795671835,
+      "source_modified_at": 1795662307193435374,
+      "connector_names": [],
+      "title": "neurips-workshop-acceptance-lookup"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-obs-watchdog/d6d1a863-5020-4fb2-b270-2e128f9221cd.jsonl",
+      "content_sha256": "1d45a30e76f13b281069d767638d45cc4d87b47a46ef18fa000be29bbb7e5afd",
+      "imported_thread_id": "01a21661-c35f-7273-a444-9b9173c307ef",
+      "imported_at": 1795671835,
+      "source_modified_at": 1795668742172000000,
+      "connector_names": [],
+      "title": "obs-watchdog/OBS Freezing Troubleshooting"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/bb286062-7eaf-4fb0-b2c2-2d8f1fc5b6dc.jsonl",
+      "content_sha256": "adc12d47bb921ad5fb3f2df0550723f149938b66daf0cd1238db5d69c33f59b8",
+      "imported_thread_id": "01a21661-c374-7343-b24b-9321a4155c30",
+      "imported_at": 1795671835,
+      "source_modified_at": 1795665012917707245,
+      "connector_names": [],
+      "title": "bear-note-1a502391"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/1263acb9-af25-41e5-9d31-88067d5b8b7e.jsonl",
+      "content_sha256": "4abb13875b3d2a24cb70baceb0d95c22a045b5a9adaf7885aa41f27f64600d8a",
+      "imported_thread_id": "01a21661-c394-7dc0-9394-814fbe1e30dc",
+      "imported_at": 1795671835,
+      "source_modified_at": 1795662157619705883,
+      "connector_names": [],
+      "title": "obs-virtual-camera-frozen"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/46767d73-08af-436b-b5ba-2dc9c9a8a60b.jsonl",
+      "content_sha256": "4dbd9a7a89fc32d9a622844eea71cf57a6caa5990d75a67668b0e032ab070976",
+      "imported_thread_id": "01a21661-c3e0-7fb1-9257-0b94f4d9a6f8",
+      "imported_at": 1795671835,
+      "source_modified_at": 1795003577779855191,
+      "connector_names": [],
+      "title": "admin-session-smoke-test"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/5d34613d-f1d4-4ef2-ae19-937394e02f2e.jsonl",
+      "content_sha256": "6334e6fa1bc7f5c33641f9bab1a67823e8efa7fd8bda070c3f9ac3af869bceaa",
+      "imported_thread_id": "01a21661-c3de-7043-a772-88f6e7133d01",
+      "imported_at": 1795671835,
+      "source_modified_at": 1795018002147624276,
+      "connector_names": [],
+      "title": "dotfiles-sync-status"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-focus-sync-committed/d7baad8e-f1e8-425c-a30c-4fa19cbc8371.jsonl",
+      "content_sha256": "f42f2a039ae58ab429d4532774967ac8423b50922d92eb2db6cf33be4dca9ec2",
+      "imported_thread_id": "01a21661-c3fa-7fc0-b0a6-0da862c133af",
+      "imported_at": 1795671835,
+      "source_modified_at": 1794978319293962943,
+      "connector_names": [],
+      "title": "focus-sync-committed/OpenRouter AI Whitelisting"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/edb46fb5-3080-46a3-987b-ff5728076f50.jsonl",
+      "content_sha256": "73f3ae40c051a4014098d65777ba5ffefaf932a214be186b57f8f5d7b5599118",
+      "imported_thread_id": "01a21661-c3f4-7dd1-9c31-ce3e5ef2ce0c",
+      "imported_at": 1795671835,
+      "source_modified_at": 1795003517777984664,
+      "connector_names": [],
+      "title": "dotfiles/Gemini 4 Carbon Integration"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/f382c37e-4abb-426b-8f63-b1bff6aa5115.jsonl",
+      "content_sha256": "cf4084d50ca93d71d7ef7d435e6d4c035d719787ee87a0573b6e92def671e53a",
+      "imported_thread_id": "01a21661-c3f5-75c0-8b6e-b7e9f6108efa",
+      "imported_at": 1795671835,
+      "source_modified_at": 1794978919309157246,
+      "connector_names": [],
+      "title": "model-router-roster-astra-upgrade"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-rc-proxy-wiring/cfbffa6f-707d-4eb3-ab51-d931bcaede7f.jsonl",
+      "content_sha256": "303257f1a73c0b5fe017561f4b1873752202ba3c3441a0beb326ad87f08f6675",
+      "imported_thread_id": "01a21661-c3f8-7371-ab0f-038607a2fb5c",
+      "imported_at": 1795671835,
+      "source_modified_at": 1795003517778005789,
+      "connector_names": [],
+      "title": "rc-proxy-wiring/Model Router Setup"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/e3670866-0b0b-4b8f-8abd-6f7095a3fdf2.jsonl",
+      "content_sha256": "addbd0e837b4752bfa4a7a4edf713807af84aa95308c514a6d8eee9cd6125d41",
+      "imported_thread_id": "01a21661-c34d-7a33-9eca-b38b4cbdf687",
+      "imported_at": 1795737713,
+      "source_modified_at": 1795734427857000000,
+      "connector_names": [],
+      "title": "pasted-24ee0dd489ce image"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/bfacaec8-0460-410f-bd08-371e598354a5.jsonl",
+      "content_sha256": "270204585dcff72ffd1abd50dfb196ce7d6b69fb31037546c4a9087dbe63cfab",
+      "imported_thread_id": "01a21a4e-fe70-7be2-8e25-06d488053bff",
+      "imported_at": 1795780914,
+      "source_modified_at": 1795772708224450757,
+      "connector_names": [],
+      "title": "unblock-chromewebstore-safari-extensions"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-focus-admin-allow/350887e0-33b3-4092-9eb1-33bf6ead019f.jsonl",
+      "content_sha256": "2eb2cf71ed9f541651f55f797bbb08eb528bab9b5fd0b0958735f67ff72074b9",
+      "imported_thread_id": "01a21a4e-fe76-7273-bce8-cc4f40634099",
+      "imported_at": 1795737714,
+      "source_modified_at": 1795736173017000000,
+      "connector_names": [],
+      "title": "cold-turkey-import-validation"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/7b70ab82-fe77-4ad4-b180-8560ff6dce7c.jsonl",
+      "content_sha256": "5883c81eeb84fbfde4971d8e1f41e95f52282e5047b91607391d744c86fb3fad",
+      "imported_thread_id": "01a21a4e-fe87-7261-b7b5-cd953b8231e3",
+      "imported_at": 1795737714,
+      "source_modified_at": 1795721774364258498,
+      "connector_names": [],
+      "title": "decode-block-reason-x-oauth"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-attention-analyser--claude-worktrees-aw-watchdog-claude-snap/9fadf23c-5e85-493c-a771-f9691cce2111.jsonl",
+      "content_sha256": "e0dcfd79dc482061871b9a30db0ec2ca4726f91a10faeb7102468f16b06be768",
+      "imported_thread_id": "01a21a4e-fe7d-7e03-bc5f-70f1bab45c7e",
+      "imported_at": 1795737714,
+      "source_modified_at": 1795726567376182303,
+      "connector_names": [],
+      "title": "attention-analyser/Slack Messages & Email Drafts"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/fe8cdc8e-936d-4d44-ba72-674cb8ff2e95.jsonl",
+      "content_sha256": "0ace44780ed28588a53e5dcfd06744f357dcdff2d6176fdd1557ca26b7753d63",
+      "imported_thread_id": "01a21ce2-2e08-7531-b416-7741fc176a27",
+      "imported_at": 1795780914,
+      "source_modified_at": 1795780868404029337,
+      "connector_names": [],
+      "title": "Kiwi Baggage Refund Strategy"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-focus-notify-once/c3cfa261-b240-448a-8eae-484c26970f1a.jsonl",
+      "content_sha256": "680012e99e3364d52aae58c2c00d49e333241b80c2c67f2e544cc7eced6e2b0b",
+      "imported_thread_id": "01a21ce2-2e0d-72a2-9e39-b359b096a331",
+      "imported_at": 1795780914,
+      "source_modified_at": 1795780174785000000,
+      "connector_names": [],
+      "title": "focus-retry-triggers/Debugging scheduled block sync"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-key-priority-fallback/b72576e4-6bd2-4dfd-9557-cde1dd9eb396.jsonl",
+      "content_sha256": "465b6b4dc938335d457772346183019e9a07af44ebd2a7e6e61ae5b20925646d",
+      "imported_thread_id": "01a21ce2-2e10-7e30-99dd-61b63586337a",
+      "imported_at": 1795780914,
+      "source_modified_at": 1795780311014000000,
+      "connector_names": [],
+      "title": "secrets-fallback-mats-personal"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/d96cb008-158d-48c9-a0d5-8cf298d3e315.jsonl",
+      "content_sha256": "32c718a25cfdfdfad0bef5204837a64c76f37eff21585f44df70f27057f7a9c6",
+      "imported_thread_id": "01a21ce2-2e3d-7590-886e-98c493b82436",
+      "imported_at": 1795780914,
+      "source_modified_at": 1795780585063000000,
+      "connector_names": [],
+      "title": "AISCIK Round 8 Session"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/5d2577fb-98af-4122-b8cb-92e0804b65ac.jsonl",
+      "content_sha256": "6b7603b918bb0d780136c916b2d930c3634fb643e0e7c033d752778562083da1",
+      "imported_thread_id": "01a21ce2-2e54-7863-baa0-8fb09cb190c7",
+      "imported_at": 1795908361,
+      "source_modified_at": 1795870062437949113,
+      "connector_names": [],
+      "title": "gha-pr-review-automation"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/9a634b18-7134-44f1-b8c2-85d761f2f4ad.jsonl",
+      "content_sha256": "c86e752190628485d1bc07e7dca8b82e5cb6ce797f3f49e7404f60d83a7e188e",
+      "imported_thread_id": "01a21ce2-2e87-7a30-a07b-cacf9b2a0808",
+      "imported_at": 1795780914,
+      "source_modified_at": 1795759869243745847,
+      "connector_names": [],
+      "title": "bear-note-open-callback"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/e6dce595-98f1-4ae4-9713-78f71b394163.jsonl",
+      "content_sha256": "2255faadfbd6e8f4edd1f10251bbd6fc3c02422ab1a410207d4c3523507a4924",
+      "imported_thread_id": "01a21ce2-2e9c-7501-ba6e-5ebf4fcd7940",
+      "imported_at": 1795780914,
+      "source_modified_at": 1795752832706798584,
+      "connector_names": [],
+      "title": "OpenRouter 20k Refund Request"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-focus-avoid-using-rule/350887e0-33b3-4092-9eb1-33bf6ead019f.jsonl",
+      "content_sha256": "97b99d091e254e9ca616418253148a01b4ebe7a043d2ddc3d411198eca93832e",
+      "imported_thread_id": "01a21ce2-2e78-7461-827e-78a80ab63206",
+      "imported_at": 1795780914,
+      "source_modified_at": 1795759869894690757,
+      "connector_names": [],
+      "title": "cold-turkey-import-validation"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-focus-commit-text-150/9a9ef326-9692-4191-abd7-76690646c829.jsonl",
+      "content_sha256": "4310c1d5d80de86206b5f4b77761d3f6d6c061d102d7eea518d9c210c9fe77f6",
+      "imported_thread_id": "01a21ce2-2e75-7d23-bb59-29cb3989c942",
+      "imported_at": 1795780914,
+      "source_modified_at": 1795759871377129931,
+      "connector_names": [],
+      "title": "focus-emergency-break/Quick Focus Break Session"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/b051c1f4-2d26-4313-af89-5d1f489bfbe3.jsonl",
+      "content_sha256": "398b2b25e09d17dfed0bb0c62ce4d8f9e57d7725f88afefa95dd33621db510db",
+      "imported_thread_id": "01a21ce2-2e97-7db3-b9c9-b2c566c7272b",
+      "imported_at": 1795780914,
+      "source_modified_at": 1795748128134803403,
+      "connector_names": [],
+      "title": "Spark thread 50168 review"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/b31614b8-ac49-436d-a59f-e26ebcabff32.jsonl",
+      "content_sha256": "b4a94017864148cce203edff1b97e43e495f62435605a513d207b018cdcb1f92",
+      "imported_thread_id": "01a21ce2-2ec0-7453-9fe7-19c093749276",
+      "imported_at": 1795780914,
+      "source_modified_at": 1795743442186063901,
+      "connector_names": [],
+      "title": "Bear Notes Session Management"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault/050cfc66-2b39-4bae-8e8b-29bc74dc03d5.jsonl",
+      "content_sha256": "9a39a07aacf78ea9d0ca00345a249345bbf4c41409a4efedce29ca6ce649f7b9",
+      "imported_thread_id": "01a21f75-5c19-7653-b89f-6a3958b38e5a",
+      "imported_at": 1796151503,
+      "source_modified_at": 1796075255507870199,
+      "connector_names": [],
+      "title": "Interp Methods Use Cases"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/c865f6f6-a7cd-4e8a-8bcf-4a8f23ddaa0e.jsonl",
+      "content_sha256": "90c85b62118205c09ae2ca7a7814f759cca92de0c64e7b3f0f7bdada5a9f9003",
+      "imported_thread_id": "01a21f75-5c06-7e73-941d-fb89c1f9412d",
+      "imported_at": 1795824114,
+      "source_modified_at": 1795822105286000000,
+      "connector_names": [],
+      "title": "focus-block repo access limits"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/a6836acc-bc5b-4915-99cc-204766c7386f.jsonl",
+      "content_sha256": "762aa6fac8a316d1778ef5f013600040bbdc5f2c730cb70ef37972d3e3a23f8e",
+      "imported_thread_id": "01a21f75-5c0f-7052-a097-1335b5e9b0c3",
+      "imported_at": 1795824114,
+      "source_modified_at": 1795821833288000000,
+      "connector_names": [],
+      "title": "dotfiles/Messaging apps categorization"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/3b6d5292-59e3-451c-b074-c71769f93dc1.jsonl",
+      "content_sha256": "00231a56df2e200871fcd1d839cae37fc585926a9e7cac852842275838f7db46",
+      "imported_thread_id": "01a21f75-5c4a-72a3-9b1d-488cb1e5cfe8",
+      "imported_at": 1795824114,
+      "source_modified_at": 1795810275693803848,
+      "connector_names": [],
+      "title": "mats tax id slack followup"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/61fa9e52-cb5d-4b1d-909c-0b39fcc059ef.jsonl",
+      "content_sha256": "ee9a0bfd7f337fda8f07684e5ac591c7ede51e0de2be2d56e5a5705d3345543f",
+      "imported_thread_id": "01a21f75-5c26-7961-98be-02d502eed04b",
+      "imported_at": 1796151502,
+      "source_modified_at": 1796149347124681756,
+      "connector_names": [],
+      "title": "dotfiles/Verify Agents NeurIPS Workshop"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/72fe0025-fc31-4f55-a508-6ed2fd2140b2.jsonl",
+      "content_sha256": "432140ff3fdc6d7f3c1144728b599558bf653eb137ccd34575819f337123bc85",
+      "imported_thread_id": "01a21f75-5c50-7063-8b49-84cc8ffb074c",
+      "imported_at": 1795824114,
+      "source_modified_at": 1795800467542130807,
+      "connector_names": [],
+      "title": "dotfiles/Signal Access Setup"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/b55c69c2-9cbe-4b73-8137-deb5f26587d5.jsonl",
+      "content_sha256": "6e2e606381c963c405aeafced5319c5ddca0fa93f1295eb6458079cca63b4f70",
+      "imported_thread_id": "01a21f75-5c70-7533-b93e-c29ac3de143d",
+      "imported_at": 1795824114,
+      "source_modified_at": 1795800267262825168,
+      "connector_names": [],
+      "title": "signal-cli banner origin"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/6a9e25c2-7a79-439f-aae0-c3f7f7f96495.jsonl",
+      "content_sha256": "ded63cb0f57eacb3c31127fca0063f6c9ecf3a9e6374d62aa6c1228f36d84132",
+      "imported_thread_id": "01a2247a-dd6c-74c3-994a-fa364f45cbf8",
+      "imported_at": 1795908361,
+      "source_modified_at": 1795906053155000000,
+      "connector_names": [],
+      "title": "bear-notes-conflict-merge"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/aff67558-b46d-4827-9419-782c6927ba08.jsonl",
+      "content_sha256": "0d150034c16b174bdc4b998b96ac615275f0e9707e9c0190ed8682f65d0ebc74",
+      "imported_thread_id": "01a2247a-dd78-7201-a852-ea4020b7ce5c",
+      "imported_at": 1796065143,
+      "source_modified_at": 1796061600966000000,
+      "connector_names": [],
+      "title": "ADHD Childhood Referral Forms"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-secrets-set-hint/46fd0baa-2147-4766-b20f-e8b1d6004313.jsonl",
+      "content_sha256": "be345e66528d90c8ae183adc56507d05e3c55b1901c6818aab90e440debd0df4",
+      "imported_thread_id": "01a2247a-dd71-77f1-bfc4-dc43483dc136",
+      "imported_at": 1795974737,
+      "source_modified_at": 1795921716402884671,
+      "connector_names": [],
+      "title": "openrouter key fallback chain"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/df099ee6-fae2-4c0d-bf2c-0235af020566.jsonl",
+      "content_sha256": "f2b91fb809794a9d04569b0fb81fef6b6cb6b96447fa1b61e37d6ea0284d3eeb",
+      "imported_thread_id": "01a2247a-dd84-7480-bd54-6425da637009",
+      "imported_at": 1795908361,
+      "source_modified_at": 1795897400999976776,
+      "connector_names": [],
+      "title": "ghostty window padding dock strip"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/2a42e670-8ece-489c-be59-0abd25f0d85a.jsonl",
+      "content_sha256": "90b1dc1d45074ec695ecf97f7916fe4bc2e07a3a8c04169c20b5b5c9422df7e1",
+      "imported_thread_id": "01a2286f-aee6-7410-8241-88684b6dba80",
+      "imported_at": 1795974737,
+      "source_modified_at": 1795972982219000000,
+      "connector_names": [],
+      "title": "Phone Booking AI Comparison"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/646a0075-f113-4b9e-ad35-45d2af578208.jsonl",
+      "content_sha256": "2f1ea82072b90a68b2f6b374faf4824d24aa8f6d4a96f9467d1650aa49184982",
+      "imported_thread_id": "01a2286f-af00-7281-9c57-2fe4c086429c",
+      "imported_at": 1796065143,
+      "source_modified_at": 1796063818093268347,
+      "connector_names": [],
+      "title": "Australian Train Pricing Comparison"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/3a1a878e-abae-446e-8edd-e758ece18b22.jsonl",
+      "content_sha256": "8b1c69f181e980e73f681be07f98b73780d1518e7f936967b1925c48efc2fea4",
+      "imported_thread_id": "01a2286f-aedc-7201-bb5b-ff438dc34281",
+      "imported_at": 1796065141,
+      "source_modified_at": 1796061600968000000,
+      "connector_names": [],
+      "title": "hn-monitorability-jlens-experiments"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/9f9e3600-198f-43bb-8170-b5a23eb2e3c8.jsonl",
+      "content_sha256": "d427a565e7f876f71d7c1c5d4ed255b80b44381c8388e84fb5d43460325a49a3",
+      "imported_thread_id": "01a22dd3-28f1-7a00-b9a4-84c805c77061",
+      "imported_at": 1796065143,
+      "source_modified_at": 1796064439463539568,
+      "connector_names": [],
+      "title": "tomek-korbka-slack-followup"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/825426f6-06ed-4210-b83e-fc12237dab42.jsonl",
+      "content_sha256": "1600f3f2e9c1d99417c83b6dbd03d3855d64c0fed9488ca21ab132754391ddb7",
+      "imported_thread_id": "01a22dd3-28fa-74f3-b1df-a70dada84c7a",
+      "imported_at": 1796227456,
+      "source_modified_at": 1796215024016392086,
+      "connector_names": [],
+      "title": "mats-openai-invite-check"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-focus-show-windows/c04f1478-79f8-401c-b6a0-490efc66da69.jsonl",
+      "content_sha256": "0092d44aa93624b8616a3dc31c5db3a3c7c47df767774e65436ac0f1f08c789a",
+      "imported_thread_id": "01a22dd3-2902-74b3-aefc-bf454499f7fd",
+      "imported_at": 1796065143,
+      "source_modified_at": 1796064080338162366,
+      "connector_names": [],
+      "title": "focus-show-windows/Transition Time Optimization"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-focus-cleanup/1bfbf1bc-2a4a-4d93-b33f-98c88edfedbf.jsonl",
+      "content_sha256": "27e9744a8c15bb4cfd5c76e66d351e29ddfceda4efb50b881d57568c9042aa0c",
+      "imported_thread_id": "01a22dd3-2918-7e90-a5b9-b41907e814c2",
+      "imported_at": 1796065143,
+      "source_modified_at": 1796062194214412943,
+      "connector_names": [],
+      "title": "focus-cleanup/Focus Cleanup Sprint"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-clear-mac-apps-screenzen/3c28c3b4-ca1d-4bbd-b51b-fc772434fbcb.jsonl",
+      "content_sha256": "5ab0e2ca0d7c8e57c210c35724053a60cc121bb9dbf875f0e7cad28aaf11344d",
+      "imported_thread_id": "01a22dd3-2943-7502-9f19-a559481b728a",
+      "imported_at": 1796065143,
+      "source_modified_at": 1796009400707633301,
+      "connector_names": [],
+      "title": "app-lifecycle yaml screenzen"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/5143781f-976f-40c7-9b5d-a4ea85c56e0f.jsonl",
+      "content_sha256": "96593bfcc15b2652c21b0904b23553cf78248a9d7dab78219c08646c80b7d704",
+      "imported_thread_id": "01a232f8-e7ad-7760-8bf4-55cb02145f6e",
+      "imported_at": 1796151503,
+      "source_modified_at": 1796149182302000000,
+      "connector_names": [],
+      "title": "bear-draft-john-yuqi"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault/b8d51b93-dccf-4f18-9d3a-9130ce84953a.jsonl",
+      "content_sha256": "2b7ca6b0b9eb54b991667b866885ea2e6158ca19a8227db20916c2b37a9dd974",
+      "imported_thread_id": "01a232f8-e7d2-74b3-8641-d8c6ecf1f490",
+      "imported_at": 1796151503,
+      "source_modified_at": 1796107127960901376,
+      "connector_names": [],
+      "title": "jlens-aos-intuition-tutor"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-attention-analyser/e3020a93-e302-41d8-9145-ec7b0b0a3950.jsonl",
+      "content_sha256": "8bd5288f03520c1b76fb1f9dffe70ddf6e0cf4a2803322108e8cd8244aab066f",
+      "imported_thread_id": "01a232f8-e7b3-7061-8b1a-6c0780869738",
+      "imported_at": 1796151503,
+      "source_modified_at": 1796146008893133171,
+      "connector_names": [],
+      "title": "attention-analyser/Aggressive App & Web Blockers"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/4dd5f10b-33ca-4723-a067-6f417869bfc1.jsonl",
+      "content_sha256": "60ddecd00111e00a0d18e60fce8e7ea49e420473c667011ca30ffc3da05eea30",
+      "imported_thread_id": "01a232f8-e7da-7ea1-b804-82005a2ab2c0",
+      "imported_at": 1796151503,
+      "source_modified_at": 1796107247963192096,
+      "connector_names": [],
+      "title": "dotfiles/Focus modes categorization system"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/03a0703b-d4e8-4eda-9f4c-c0d9b279eb72.jsonl",
+      "content_sha256": "f3530f78af14ad56e29b83b5b49335571fff4f68e468f0cab21328be71eed2c7",
+      "imported_thread_id": "01a232f8-e7f7-7392-b4a6-84ab77303897",
+      "imported_at": 1796151503,
+      "source_modified_at": 1796088478279415549,
+      "connector_names": [],
+      "title": "alfred 5 to 6 preferences"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault/e71173c9-9c08-4792-b03d-4a40f4071104.jsonl",
+      "content_sha256": "7fbb817ee96b1e0ed00cfe35a5607297a74820dee9b863089258b08ca99c15a6",
+      "imported_thread_id": "01a232f8-e7b2-70c3-a4b3-7ccf3a8653bb",
+      "imported_at": 1796281089,
+      "source_modified_at": 1796278713375731734,
+      "connector_names": [],
+      "title": "mon-coordinator"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault/b543fce5-ef35-4672-a39d-6bd9253d845b.jsonl",
+      "content_sha256": "d12721316c751ce5ff3f4e5dc0efa824930fe9ce9de0e53167879fd91396716e",
+      "imported_thread_id": "01a2377f-de30-7533-bf96-027cf9961766",
+      "imported_at": 1796227456,
+      "source_modified_at": 1796184754029769320,
+      "connector_names": [],
+      "title": "vivian-ytd-progress-dm"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault/963332f4-8024-4282-847b-bf061ba68191.jsonl",
+      "content_sha256": "b13824b17835d44b1ae9c2ff4cfd4d6405c21f908991cc609ca6379b3a0697f1",
+      "imported_thread_id": "01a2377f-de36-7303-a123-51d734aba7ee",
+      "imported_at": 1796281089,
+      "source_modified_at": 1796248304918503934,
+      "connector_names": [],
+      "title": "message clarity review"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/8bfea5c4-005d-4483-b91b-0d5a9fde1ede.jsonl",
+      "content_sha256": "0eac3f1f9bc5d838815adc81a9e5244a75c568fd9540e82e1d4190560be0305c",
+      "imported_thread_id": "01a2377f-de53-7753-8569-7a0600d39bc7",
+      "imported_at": 1796227456,
+      "source_modified_at": 1796182153322419593,
+      "connector_names": [],
+      "title": "yuqi-john-drafts-bear-cleanup"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/27862b71-8abf-4638-a47a-0767785ba5c1.jsonl",
+      "content_sha256": "279b0b53dd6173b2fbd62a24423025a7126636d17bf7e5f7f33baf6542fb394c",
+      "imported_thread_id": "01a23ab2-3e3d-7953-b9a6-393210fd64ea",
+      "imported_at": 1796281089,
+      "source_modified_at": 1796278348291000000,
+      "connector_names": [],
+      "title": "rex-accepted-bold-text-colour-request"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault/3decfaca-9816-48ba-bd55-1c360eac74b5.jsonl",
+      "content_sha256": "06265012ceda216a5d95ccc13f6073f7bbd89ff48447f34fb1c1cadf217adb9a",
+      "imported_thread_id": "01a23ab2-3e40-7710-b7e7-f7b7f3ea311b",
+      "imported_at": 1796281089,
+      "source_modified_at": 1796278561029000000,
+      "connector_names": [],
+      "title": "global-claude-md-comms-scope"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/f82b539e-c2ea-4c04-9de1-efcdffdfcd17.jsonl",
+      "content_sha256": "6e6794f010bd5b026469674f599e69884ae836beb501f8a0ffd1797653ed66ac",
+      "imported_thread_id": "01a23ab2-3e6a-7423-ad27-59f9ec338dde",
+      "imported_at": 1796281089,
+      "source_modified_at": 1796267142236128096,
+      "connector_names": [],
+      "title": "vivian standup dm edit"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-attention-analyser/9ac9d3aa-bf50-49d9-9c68-e45f211b399d.jsonl",
+      "content_sha256": "f2f82c764c0b4561910362962f434fc98bdd15b695dc3d25ce82b544a07f73d3",
+      "imported_thread_id": "01a23ab2-3e6b-74b3-9e8f-79d786b77b79",
+      "imported_at": 1796281089,
+      "source_modified_at": 1796275374713426083,
+      "connector_names": [],
+      "title": "telegram-focus-allowlist"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/311a08c9-ccde-42b2-a5cc-4af1d3c94c89.jsonl",
+      "content_sha256": "3b0482b1c331c47c8b2ddfc3cec40c52ac6d2139fdf471e116f8e5740b67bec1",
+      "imported_thread_id": "01a21f75-5c55-70d2-81f3-d77c9b122857",
+      "imported_at": 1796332282,
+      "source_modified_at": 1796331684952000000,
+      "connector_names": [],
+      "title": "California Tax Form Resubmission"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/362b175f-2e16-4f6c-b96e-38880ce99832.jsonl",
+      "content_sha256": "a756202200fe3bca49e98ec98c91a835d2fd261f42505f02b062cfd63dbb3054",
+      "imported_thread_id": "01a2377f-de3f-7143-8292-dcb61a7bda38",
+      "imported_at": 1796332282,
+      "source_modified_at": 1796331684943000000,
+      "connector_names": [],
+      "title": "Paperwork List Review"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault/e0ddee6a-48d1-48be-838e-2e84186f13ae.jsonl",
+      "content_sha256": "fcdc614ba242feb6f9a84efc3db4408f93a1860da6da71145712a1d4af11e1cb",
+      "imported_thread_id": "01a23ab2-3e4e-7482-a225-b10fcf65b0b6",
+      "imported_at": 1796332282,
+      "source_modified_at": 1796329463235000000,
+      "connector_names": [],
+      "title": "Bear Notes Read/Edit"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-comms/9e70901e-1251-4593-b2da-da34ed00364c.jsonl",
+      "content_sha256": "e64d15299a223029647cb1d377ffba7247cc0f9a71d74c0f664f828691173b1b",
+      "imported_thread_id": "01a24242-9944-7572-be23-23b3477b228e",
+      "imported_at": 1796407990,
+      "source_modified_at": 1796406680955000000,
+      "connector_names": [],
+      "title": "Outline + Examples + LessWrong Style"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-agent-view-modes/fabf589a-5f07-4c45-b6a4-63d239695646.jsonl",
+      "content_sha256": "1a88c9255a78f9f088debe459b2466f29631754e1a53e31853e5f2ca10498dd3",
+      "imported_thread_id": "01a24242-9958-76d0-bd6c-4550781ad74a",
+      "imported_at": 1796407990,
+      "source_modified_at": 1796391296950848764,
+      "connector_names": [],
+      "title": "agent-view-modes/Organizing Workflow by Mode"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault/09150955-8a4a-41f2-bae8-92d27861d255.jsonl",
+      "content_sha256": "4bf3ee20180bf9d30f7d02a29ccd060f44418c06e856907da641c020e9a392af",
+      "imported_thread_id": "01a24242-9999-7c92-afb6-f49ee62145e3",
+      "imported_at": 1796407990,
+      "source_modified_at": 1796354663129790631,
+      "connector_names": [],
+      "title": "vault-organisation-cleanup"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-things-coding-optim/fd61826f-ed76-4571-9318-aa7a59bf6c99.jsonl",
+      "content_sha256": "bc312635f8b75e3dbfaf7d4fdae3cac6f9ef7123faa9300ec9af276d01a2dabc",
+      "imported_thread_id": "01a24242-9974-74c2-bdd8-db16ddbba1ed",
+      "imported_at": 1796407990,
+      "source_modified_at": 1796384960976206312,
+      "connector_names": [],
+      "title": "things-coding-optim/Coding Optimisations Review"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-focus-add-apps-autofill/9bcffb2d-813a-401b-81b6-6e36f6a699b2.jsonl",
+      "content_sha256": "8e5d2e860e4bf974a26cbe9ecebbe23ae2b82d2afcf9edfaa86d5e306a82aacf",
+      "imported_thread_id": "01a24242-9983-77b2-bc26-4160ebfdaa41",
+      "imported_at": 1796407990,
+      "source_modified_at": 1796380826961966014,
+      "connector_names": [],
+      "title": "focus-add-apps-autofill/iMessage Overlord Allowlist Integration"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-context-ablation/33ce2376-735d-4584-ba60-5fa084a3bdd0.jsonl",
+      "content_sha256": "efb2edf5d700b3e3448f15bebf7a3526f4db3ea5101d3b4e49f7e69622a18143",
+      "imported_thread_id": "01a24242-99b8-74f2-92a3-e9bec21eb47e",
+      "imported_at": 1796407990,
+      "source_modified_at": 1796340658563987677,
+      "connector_names": [],
+      "title": "vault-session-takeover"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault/2ddc73c9-406d-4c47-a7ee-3ae8881614f1.jsonl",
+      "content_sha256": "3525040fea36dfc8921d89b5df672ef2edb34956184cbd9c4bdd22d910f3c5bc",
+      "imported_thread_id": "01a23ab2-3e4c-7452-9439-d1d3b3cd4c95",
+      "imported_at": 1796468055,
+      "source_modified_at": 1796466746974000000,
+      "connector_names": [],
+      "title": "monitorability/CoT Monitoring Token Selection"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-md2artifact-remove-highlights/ccb72075-8ef1-47b0-afc6-1410b1622eba.jsonl",
+      "content_sha256": "33e98794f3b72a773b860f72d9b5a35279ed88cfda76bd8319734fa60864428b",
+      "imported_thread_id": "01a232f8-e7c4-7321-8d71-0d1801450f21",
+      "imported_at": 1796468055,
+      "source_modified_at": 1796466746903000000,
+      "connector_names": [],
+      "title": "artifacts-handover"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/05a24152-e6b1-4112-ab83-2c66fd912875.jsonl",
+      "content_sha256": "5b7691cb00ff8e60c22f25b2848e9fc9c4544daa49f0ace38ab32c22d4461183",
+      "imported_thread_id": "01a24242-993d-7a91-8b0e-d9a539743808",
+      "imported_at": 1796468055,
+      "source_modified_at": 1796464747930000000,
+      "connector_names": [],
+      "title": "screenshots-to-photos-icloud-sync"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/545dad21-6312-4c97-b048-700a98bba42e.jsonl",
+      "content_sha256": "23f46f28ac6465a787356323a88d49567c8eca26b193b528a84a43e4dc4fa92e",
+      "imported_thread_id": "01a245d7-242e-7e01-bb0f-d3b80a06092c",
+      "imported_at": 1796468057,
+      "source_modified_at": 1796465169610000000,
+      "connector_names": [],
+      "title": "hide-my-email-alfred-settings-link"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-comms/9ce05223-e458-4c60-ab41-33582945c2cb.jsonl",
+      "content_sha256": "f97fa022d10a1e2b0b15265d0f224e0ffc91e63109a19fd23fb9cbd60670019e",
+      "imported_thread_id": "01a245d7-2437-7372-b9bd-c5ab3a7eb72c",
+      "imported_at": 1796468057,
+      "source_modified_at": 1796467335903000000,
+      "connector_names": [],
+      "title": "monitorability/Project Status Stocktake"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/a0bb7072-6747-468a-9e0f-b41554767ac8.jsonl",
+      "content_sha256": "689d44beffa4f1a65dc01b21c80ccc73ec2c5e135be9be102d60598d59754c35",
+      "imported_thread_id": "01a21ce2-2e2a-7663-92a9-d80c00107058",
+      "imported_at": 1796575079,
+      "source_modified_at": 1796572662824000000,
+      "connector_names": [],
+      "title": "dotfiles/Session Sweep Audit"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault/9849239f-2c9b-46cb-ae8e-85b2f1fe82cc.jsonl",
+      "content_sha256": "44cc2276fcc09c9c37cede9d793b6ba13f0cbf7f2829051fb4c5adbfa9f64fef",
+      "imported_thread_id": "01a24c38-2f70-7922-8b6d-7a454c61ffd4",
+      "imported_at": 1796618281,
+      "source_modified_at": 1796616416233183382,
+      "connector_names": [],
+      "title": "Scaling Intervention Sampling Methods"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/b6f5b766-9510-41bb-a971-6073d86bd78a.jsonl",
+      "content_sha256": "8d80455722270093cb310d64a65643fe64dfe08cba5b23d3b9a051dab4b28d95",
+      "imported_thread_id": "01a24c38-2f95-75b0-927f-23a2ff4f52c5",
+      "imported_at": 1796575080,
+      "source_modified_at": 1796552467903660445,
+      "connector_names": [],
+      "title": "terminal-bold-text-rendering-test"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault/04fb9094-8cda-4f1b-98a3-07835d802c20.jsonl",
+      "content_sha256": "1b9619af3aafeb5d954155701215daec0140c79caaf6b1700ee3d7812ab48681",
+      "imported_thread_id": "01a24c38-2fb7-7551-bf99-f74b44649a93",
+      "imported_at": 1796575080,
+      "source_modified_at": 1796519073557016464,
+      "connector_names": [],
+      "title": "NeurIPS AIWILD Camera Ready"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/96f7e99a-3f80-491b-a55c-322d6cd7250e.jsonl",
+      "content_sha256": "14c8a9fe9209e2e1d3a17a36018a6ed63d1d368f223d96479a8c410e905591ca",
+      "imported_thread_id": "01a24c38-2fa0-7b11-8885-1f3aba2bced8",
+      "imported_at": 1796575080,
+      "source_modified_at": 1796528701110766821,
+      "connector_names": [],
+      "title": "github-invite-accept"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-screenshots-to-photos/05a24152-e6b1-4112-ab83-2c66fd912875.jsonl",
+      "content_sha256": "71e7ad43a98a866407a52ab5b8e6e9c77824145e968c71fd844f8524c3dab520",
+      "imported_thread_id": "01a24c38-2fa6-7ff3-b0be-7debdec91f5c",
+      "imported_at": 1796575080,
+      "source_modified_at": 1796543637937678961,
+      "connector_names": [],
+      "title": "screenshots-to-photos-icloud-sync"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-comms-alias/7068610b-f769-4050-9a8e-0d8e39ea0f45.jsonl",
+      "content_sha256": "aac8bf64530c5f1cd97ea0558b26b0160745fd55a57e0ee1ce4c2f45759ef07e",
+      "imported_thread_id": "01a24c38-2fd3-75f2-9c99-38e1a83d547c",
+      "imported_at": 1796575080,
+      "source_modified_at": 1796518762946881599,
+      "connector_names": [],
+      "title": "comms-alias-documents"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/5601eda8-4701-48b2-9363-a7aabd5385b8.jsonl",
+      "content_sha256": "40f0e1c3fa507d33a9c519a28920155c36ef67c8eebf627b3da74a51f9b40523",
+      "imported_thread_id": "01a24c38-2fd8-7441-891b-0d38164cc6ac",
+      "imported_at": 1796575080,
+      "source_modified_at": 1796518652630155756,
+      "connector_names": [],
+      "title": "session-startup-hooks-test"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/e3809a6f-bfc3-49ce-99ba-3a7e1b60450f.jsonl",
+      "content_sha256": "070e1d117ffaff5ae3da4999c4004216cd4258cea938b6f6a809b69871b32b3b",
+      "imported_thread_id": "01a24c38-2fe1-7ca0-aaaa-802dd437229b",
+      "imported_at": 1796575080,
+      "source_modified_at": 1796518648110182529,
+      "connector_names": [],
+      "title": "dotfiles-sync-failure-triage"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/6ed7a4bb-1345-41e3-8058-908b890fca6c.jsonl",
+      "content_sha256": "9e651ff0a8b8cff9482f8b6141ea34f6638c93533137500e7273e679e96ef13f",
+      "imported_thread_id": "01a24c38-2fe6-7e71-a240-2d8fcd90f089",
+      "imported_at": 1796575080,
+      "source_modified_at": 1796518644169877776,
+      "connector_names": [],
+      "title": "dotfiles-sync-startup-check"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/ba00a382-2fd0-420a-9cbf-2682f229f0b1.jsonl",
+      "content_sha256": "cf2b37d5e9d1ced40103103839a6605aa1ab72f8bd2b6125331d47223c69a6f9",
+      "imported_thread_id": "01a24c38-3029-7c03-8a3a-6a223a1978ba",
+      "imported_at": 1796575080,
+      "source_modified_at": 1796505895253269632,
+      "connector_names": [],
+      "title": "Markdown rendering test formatting"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/40eff31c-0896-4a8e-ab3a-ce0c28ae1d3c.jsonl",
+      "content_sha256": "38b622ded7972091078a439ced8ec13439e274f92a656367e3b9b0b73c0267f9",
+      "imported_thread_id": "01a24c38-302c-7d13-b480-0aeb5010b20e",
+      "imported_at": 1796575080,
+      "source_modified_at": 1796505895172567487,
+      "connector_names": [],
+      "title": "Markdown formatting test with emphasis and code"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/189857f6-db87-4496-b457-18290a148cfd.jsonl",
+      "content_sha256": "0c503e34a0ce1b31ed0a2a3c0472b7d0d934df4f64206536847a30c67e02a11f",
+      "imported_thread_id": "01a24c38-2fdb-7e63-882c-e5b90599eafe",
+      "imported_at": 1796575080,
+      "source_modified_at": 1796523418481775558,
+      "connector_names": [],
+      "title": "bold-color-mod/Claude Code Bold Text Mods"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/70f05fb2-f23e-4ce0-8a27-72c0462685b5.jsonl",
+      "content_sha256": "15bb24338ae007ea73907270905f43ce4ceb1518c9eaf5fcdcef87170ed64ef5",
+      "imported_thread_id": "01a24c38-3044-7132-8555-93e017c6e905",
+      "imported_at": 1796575080,
+      "source_modified_at": 1796505894635153162,
+      "connector_names": [],
+      "title": "Markdown formatting test output"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/e501b350-cb1c-4035-9c8a-432598524f43.jsonl",
+      "content_sha256": "fd1bf4ea64aedd8de95a1faf589e1329b2627e0bc53bf16911c0408d09bd6d0e",
+      "imported_thread_id": "01a24c38-3041-78a2-bc7a-8dd480e08f14",
+      "imported_at": 1796575080,
+      "source_modified_at": 1796505895073614591,
+      "connector_names": [],
+      "title": "Markdown rendering test formatting"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/8e7e5a6f-2c0e-4e21-b972-888277b4be56.jsonl",
+      "content_sha256": "09ae31a988f9885658223f5de83abdaeb136046d859f57d8fb74dba09d52a1f7",
+      "imported_thread_id": "01a24c38-3090-79c0-b0f3-d17d4dd5cb55",
+      "imported_at": 1796575080,
+      "source_modified_at": 1796505894114767958,
+      "connector_names": [],
+      "title": "Markdown rendering test formatting"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/5dfd8bfc-5f63-4e24-b1df-c9caae97c94f.jsonl",
+      "content_sha256": "d418d993607dabad6f2af077d11e8d932c52f0c5e7e59fc2c8bb97e2ee1f08fb",
+      "imported_thread_id": "01a24c38-3096-7073-96cd-163adc2aa3bf",
+      "imported_at": 1796575080,
+      "source_modified_at": 1796505894057768243,
+      "connector_names": [],
+      "title": "Markdown rendering test formatting"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/24a0062f-99b0-4bab-a1c1-99cb94eecf85.jsonl",
+      "content_sha256": "3615f70c03395a8f1680d27ecb6ae19339a4806473b36ea00e33378081621bff",
+      "imported_thread_id": "01a24c38-30a6-7013-bfb7-08a895d7eed2",
+      "imported_at": 1796575080,
+      "source_modified_at": 1796505893470975053,
+      "connector_names": [],
+      "title": "Markdown rendering test formatting"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/19df695d-7353-4284-a6f0-bb5747c825ea.jsonl",
+      "content_sha256": "132648d15b2d8c7261fbefca0ae99261618052ed207ebf2d7e002d15ffd043fd",
+      "imported_thread_id": "01a24c38-30b8-7140-bd04-57135c0973ab",
+      "imported_at": 1796575080,
+      "source_modified_at": 1796505788290687634,
+      "connector_names": [],
+      "title": "Markdown formatting test output"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/65cb70f2-ce6c-419b-a95e-8c6ab7642c4b.jsonl",
+      "content_sha256": "35241817d081d45b41294b443f774adda5d4babb563b9789933cb830b7089d01",
+      "imported_thread_id": "01a24c38-30b6-7af1-9fa4-a43500b0c9b7",
+      "imported_at": 1796575080,
+      "source_modified_at": 1796505892570239261,
+      "connector_names": [],
+      "title": "Markdown rendering test formatting"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/58a97c30-8155-41a6-8039-cf129dda4b51.jsonl",
+      "content_sha256": "249665c6ad5054cc366972adfeced848684d035d65e5c8084c7f9a78b4491c71",
+      "imported_thread_id": "01a24c38-30ea-7f32-befc-1c33b20f8f2b",
+      "imported_at": 1796575080,
+      "source_modified_at": 1796505748164931350,
+      "connector_names": [],
+      "title": "Markdown rendering test formatting"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/9f12ad03-f5ff-4f3a-8724-fb30ace7bdb6.jsonl",
+      "content_sha256": "29d9984342a3fa10aa63c2451db79ef75a2e1a309fc96cb25b82d0f9eba43338",
+      "imported_thread_id": "01a24c38-30ef-7d91-a5ea-6325adc5f2f7",
+      "imported_at": 1796575080,
+      "source_modified_at": 1796505747998162339,
+      "connector_names": [],
+      "title": "Markdown rendering test formatting"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/4e5b18ef-6c80-40bc-8fd7-69739e894587.jsonl",
+      "content_sha256": "d6990d818c4db9131ae2a37a0e4c31ed4b69661350aac0b7938ebd06ae0b8eff",
+      "imported_thread_id": "01a24c38-30fd-7071-94b5-08e7e5ae84f7",
+      "imported_at": 1796575080,
+      "source_modified_at": 1796505747179706363,
+      "connector_names": [],
+      "title": "Markdown formatting test with emphasis and code"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/6fa40117-8fd7-491e-a37b-0ed5e58ce289.jsonl",
+      "content_sha256": "ee5ff98bf66bc23c8ad6572366a299810b56a7cf2622e416738dbdd87a98e574",
+      "imported_thread_id": "01a24c38-310c-7eb0-9805-6f74a40a1f3e",
+      "imported_at": 1796575080,
+      "source_modified_at": 1796505746987184793,
+      "connector_names": [],
+      "title": "Markdown rendering test formatting"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/45dcdb77-bf40-4344-b5c5-ea0f82f786bb.jsonl",
+      "content_sha256": "61690ba9ebd2019ebfb14c9e7d1f8ce5bbf0386dee76f4ef72a451dedefa9c32",
+      "imported_thread_id": "01a24c38-310e-72e3-9945-277162c01717",
+      "imported_at": 1796575080,
+      "source_modified_at": 1796505746946819908,
+      "connector_names": [],
+      "title": "Markdown rendering test formatting"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/fdb5ff83-51a4-42c0-89ca-590454ff5b7f.jsonl",
+      "content_sha256": "473547d018c7ba0c5a093d81c81377c849a127077cd08a4d4077421d77b595d5",
+      "imported_thread_id": "01a24c38-3137-7572-82d2-641ac0410c36",
+      "imported_at": 1796575080,
+      "source_modified_at": 1796505746835976736,
+      "connector_names": [],
+      "title": "Markdown rendering test formatting"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/3dfba156-046c-40ff-811d-b572d9da442d.jsonl",
+      "content_sha256": "f750ce790bceb34c698edd1ca8b083f71cbd6f33a10372f19834b7b263cc945a",
+      "imported_thread_id": "01a24c38-313c-78c1-b54b-12189c65604b",
+      "imported_at": 1796575080,
+      "source_modified_at": 1796505745398225078,
+      "connector_names": [],
+      "title": "Markdown rendering test formatting"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/dce8c048-b4c8-41f1-affa-1b19500ced6d.jsonl",
+      "content_sha256": "39ae07a84c2f59e491259bcde1e3c4224d014741da4d1e16c40830d63e52dff4",
+      "imported_thread_id": "01a24c38-3149-7871-a8f9-44ba04006797",
+      "imported_at": 1796575080,
+      "source_modified_at": 1796505745349801633,
+      "connector_names": [],
+      "title": "Reply with exactly the markdown inside the <md> tags, verbatim, as your normal markdown answer: do not output the <md..."
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/12618304-aab8-47e9-8eb8-4a6460388df1.jsonl",
+      "content_sha256": "6f60d56aa42ea5e2a16a71135ab6eb0c809f0240b3258a6e0938cb849724569f",
+      "imported_thread_id": "01a24c38-3159-7b32-911a-0cd6bb8ba4bd",
+      "imported_at": 1796575080,
+      "source_modified_at": 1796505636745611806,
+      "connector_names": [],
+      "title": "Markdown rendering test"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/0ba45883-ec0f-45bb-9375-30d473812a32.jsonl",
+      "content_sha256": "5b8591f716170529962c9762809a5533196cbba3a5b9554530c5e5877f4ef605",
+      "imported_thread_id": "01a24c38-315b-7283-954e-21d8a8fab36e",
+      "imported_at": 1796575080,
+      "source_modified_at": 1796505625812802733,
+      "connector_names": [],
+      "title": "Markdown rendering test"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/96ef62a7-1251-4f71-ba81-5fa7ae3159ff.jsonl",
+      "content_sha256": "f4a5bf57e82402dbc1dbe45b300c6ba0a41861fb87a844c5ac62534137361ba4",
+      "imported_thread_id": "01a24c38-3185-7b01-9765-2978507d1694",
+      "imported_at": 1796575080,
+      "source_modified_at": 1796505625789483717,
+      "connector_names": [],
+      "title": "Markdown formatting test output"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/6d082452-7ae2-4cef-b9e4-9a49f27ca4d5.jsonl",
+      "content_sha256": "4c4d7d4e30336655ce2ca73340c6b6897794b1bc134bb42660bc10ca7c6d0d84",
+      "imported_thread_id": "01a24c38-3188-7d73-84ac-ce93d1ff7e4a",
+      "imported_at": 1796575080,
+      "source_modified_at": 1796505625713641735,
+      "connector_names": [],
+      "title": "Markdown rendering test formatting"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/f25b14fb-fc24-453e-bc36-2d77cd8a3b78.jsonl",
+      "content_sha256": "faeea2d241d780df3a9b1725d90281fc60e4aba85a88d45c978da9aebc11586c",
+      "imported_thread_id": "01a24c38-3196-7241-8386-803d1f241d57",
+      "imported_at": 1796575080,
+      "source_modified_at": 1796505625712916900,
+      "connector_names": [],
+      "title": "Markdown rendering test formatting"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/b7817cbb-2bb2-43dc-9c7e-62a1adcfea57.jsonl",
+      "content_sha256": "a5bd6b34d66e08ff247f7cd76b3a11db7fa748b4775f4f74ee58f601479ff860",
+      "imported_thread_id": "01a24c38-31a9-7070-856d-a2157dc22f42",
+      "imported_at": 1796575080,
+      "source_modified_at": 1796505625712916692,
+      "connector_names": [],
+      "title": "Markdown rendering test formatting"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/3637ecb7-de11-4161-a056-4bbbe44c5a21.jsonl",
+      "content_sha256": "3853bd0d9462095874c30525d2c68fdffc1794e82578aa51c0d0a1ff7f5ea3b1",
+      "imported_thread_id": "01a24c38-31ab-79c1-8c2f-e5b9074ab652",
+      "imported_at": 1796575080,
+      "source_modified_at": 1796505623440475521,
+      "connector_names": [],
+      "title": "Markdown rendering test formatting"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/41ecdb6e-fc2b-419c-a4f8-1a881a63e6da.jsonl",
+      "content_sha256": "278f3245ee47191c8eb61fbc844333539788a5cdf8a9a7377637f8f49de8fb46",
+      "imported_thread_id": "01a24c38-31d1-7122-8ddf-3bbf5d6c3823",
+      "imported_at": 1796575080,
+      "source_modified_at": 1796505622801490070,
+      "connector_names": [],
+      "title": "Markdown formatting test output"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/30530a69-272d-40e9-9d45-d655cbb5569f.jsonl",
+      "content_sha256": "3eb918e019cd7a1d5eb6d03bcba1abce70fd5e6238b7e43a80ea1ede4b24dea9",
+      "imported_thread_id": "01a24c38-31d9-7a01-91b2-b4c21caf7b0c",
+      "imported_at": 1796575080,
+      "source_modified_at": 1796504416637518983,
+      "connector_names": [],
+      "title": "Markdown formatting reply test"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/6cdd540a-1c20-4a6f-996e-93bff05ef11e.jsonl",
+      "content_sha256": "1ea0f8192ea8aa19e6682cc869dc66639ad05efe7c879ebef2887c1987262473",
+      "imported_thread_id": "01a24c38-31e5-7162-a938-8630e64adbc7",
+      "imported_at": 1796575080,
+      "source_modified_at": 1796504413560460692,
+      "connector_names": [],
+      "title": "Markdown formatting reply test"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault/c58bef15-7d6c-4c16-a70f-0354343f4323.jsonl",
+      "content_sha256": "4da6c36549fa53db9655ea615e97da4427313fd7a8414ae822476a00db7ca34b",
+      "imported_thread_id": "01a24ecb-5f61-71a2-9fb4-8c848b0ab9e5",
+      "imported_at": 1796618281,
+      "source_modified_at": 1796618155692963657,
+      "connector_names": [],
+      "title": "spend tracking alerts"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault/9c455fb1-614b-4931-bdc3-a28ff182083e.jsonl",
+      "content_sha256": "41499d308d7028b92d7273a0a24e4a3c9bb7b10717b3e9fef47aaf1912cf7a7b",
+      "imported_thread_id": "01a24ecb-5f6d-7db3-b61b-84e32fdd9fc7",
+      "imported_at": 1796618281,
+      "source_modified_at": 1796618255892319733,
+      "connector_names": [],
+      "title": "monitorability/Bear Notes Read/Edit Playbook"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault/43150852-bce9-477e-939f-002dd91559c6.jsonl",
+      "content_sha256": "b3e5ecdb506180ffc8b39e333f38ef5f5293a67f23ece61b51fcba16d046182a",
+      "imported_thread_id": "01a24ecb-5f65-7aa0-a8f5-c33c243912c7",
+      "imported_at": 1796618281,
+      "source_modified_at": 1796618277274114701,
+      "connector_names": [],
+      "title": "Wen's NLA Token Batching"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault/801dd923-e83b-4f8c-8a25-14113246bb6c.jsonl",
+      "content_sha256": "5afbf9aa3e5f13e95b94bcc16de372193365290fc81bb2f9867de6f487b0f832",
+      "imported_thread_id": "01a24ecb-5f8b-7531-8991-fb35d3982581",
+      "imported_at": 1796618281,
+      "source_modified_at": 1796617419469318689,
+      "connector_names": [],
+      "title": "VLLM Container Startup Failure"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault/eca0d46e-ab79-40b8-a8d0-c1cfe00126c4.jsonl",
+      "content_sha256": "8d7d6325fbce3f54fee4290645a5359806d28bd347a705f55d87712d995f390f",
+      "imported_thread_id": "01a24ecb-5f9a-74c1-aa64-c73764794ddd",
+      "imported_at": 1796618281,
+      "source_modified_at": 1796617475059246706,
+      "connector_names": [],
+      "title": "Activation Reader Comparison Methods"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault/47a53005-44bc-4bdb-81a1-3ce9da76b56d.jsonl",
+      "content_sha256": "759cf070332a009a1f6bc96b922dfcb4b9ad9e599f25bf24c077ef0ef1e029e4",
+      "imported_thread_id": "01a24ecb-5f98-7b70-9227-3adc9864131a",
+      "imported_at": 1796618281,
+      "source_modified_at": 1796617718290914577,
+      "connector_names": [],
+      "title": "Multi-Agent Interpretability Experiments"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault/d15f2493-ef78-43c6-a3f2-aee06fc3e4c9.jsonl",
+      "content_sha256": "ecd479adbaa101de5924058a8ed546195843552b31556889941db68858c6ad4c",
+      "imported_thread_id": "01a24ecb-5f9e-7050-ae14-d54dff9b867e",
+      "imported_at": 1796618281,
+      "source_modified_at": 1796617459123000000,
+      "connector_names": [],
+      "title": "monitorability/Multi-Token Lens Comparison"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-bear-skill-remove-tags/435931fc-5d18-4862-9fd7-0601bfa80e6c.jsonl",
+      "content_sha256": "136032e605db2651b674f93467da187a4575c586e44be9ad1b2f5ad06316db71",
+      "imported_thread_id": "01a24ecb-5fd9-7d02-ac58-727c62e17d99",
+      "imported_at": 1796618281,
+      "source_modified_at": 1796615400328000000,
+      "connector_names": [],
+      "title": "dotfiles/Bear App Performance Troubleshooting"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-scratch/d4cd313e-71f7-4663-8f35-501a63bfafd1.jsonl",
+      "content_sha256": "5f1bb2276fc96fe47a41e3a5f5cb789c39f06e37aee301a5aaf268aabd18b200",
+      "imported_thread_id": "01a24ecb-6021-7d10-9b95-106104901ebb",
+      "imported_at": 1796618281,
+      "source_modified_at": 1796589794164597612,
+      "connector_names": [],
+      "title": "Native paragraph with links"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault/10311778-e126-4e44-a7a1-f0cf357d3b68.jsonl",
+      "content_sha256": "6f40a315a69dc923ccecdbdec3cd209dc1bb574019a453b5f24881c32d55a395",
+      "imported_thread_id": "01a24ecb-601c-7680-b845-110a5be36221",
+      "imported_at": 1796618281,
+      "source_modified_at": 1796590566353066546,
+      "connector_names": [],
+      "title": "MATS 10 Structure Review"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-scratch/0d7a6be3-7590-4e02-8c5e-b7c4eb8f772d.jsonl",
+      "content_sha256": "3049538339515bbc6bf3cb55d3501381bfb842da313866015072c77baab54fd4",
+      "imported_thread_id": "01a24ecb-602f-7d93-84bb-597a90305b25",
+      "imported_at": 1796618281,
+      "source_modified_at": 1796589760784048043,
+      "connector_names": [],
+      "title": "Markdown formatting test output"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-scratch/459a723a-21f1-4f29-8361-188f1725b8d8.jsonl",
+      "content_sha256": "0c70ca4b79506547b8953a4319a2f65f8067f4278f8b5942b5e5b3603af9707b",
+      "imported_thread_id": "01a24ecb-6038-7b02-8872-e07f494d971a",
+      "imported_at": 1796618281,
+      "source_modified_at": 1796589734860054560,
+      "connector_names": [],
+      "title": "Markdown formatting test output"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-scratch/8edcfdeb-80b4-463f-9921-836a21d8ccf3.jsonl",
+      "content_sha256": "802e8aadc78cddb7b2e0d93f96ae7d9bfadc63b378055af8a5d22084362c342b",
+      "imported_thread_id": "01a24ecb-6040-71f2-9736-391085239948",
+      "imported_at": 1796618281,
+      "source_modified_at": 1796589727637368752,
+      "connector_names": [],
+      "title": "Markdown formatting test text"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/e918ec96-60ae-46de-9799-9a02bb75d5d6.jsonl",
+      "content_sha256": "51981487263caac23f4575584444504c6b556e4a00d4632e9a234dc2cdd96aab",
+      "imported_thread_id": "01a24ecb-601f-7d12-9ef6-4f087067d6e8",
+      "imported_at": 1796618281,
+      "source_modified_at": 1796590350781799262,
+      "connector_names": [],
+      "title": "bold-color mod italics hyperlinks quotes"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault/d23ba2ac-2ee3-4074-8124-928b257b5aff.jsonl",
+      "content_sha256": "a12841de530a0891cc620e2aadf1ce275fb521baf38d775ad81b761c52ac953e",
+      "imported_thread_id": "01a24ecb-6048-78c3-ae99-18026689e5de",
+      "imported_at": 1796618281,
+      "source_modified_at": 1796587977635353868,
+      "connector_names": [],
+      "title": "Address Open Loops in Bear"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/202c5d20-9cfb-4ad6-8da0-27ca27462852.jsonl",
+      "content_sha256": "23818e5da0aa293bb29bc16c05ba6d7699c58737f04ad5f90762ba49047f1dc9",
+      "imported_thread_id": "01a24ecb-605e-7652-a0d8-35dc5f11ce44",
+      "imported_at": 1796618281,
+      "source_modified_at": 1796504150279262606,
+      "connector_names": [],
+      "title": "Markdown formatting test"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/0e5495e5-ef46-434e-84f3-b9ee874bde1c.jsonl",
+      "content_sha256": "b61f0d30c2464017c7484eef604b4b6803c771879466a7e7ed7460418b3082ca",
+      "imported_thread_id": "01a24ecb-6061-77e1-8198-a593955c3875",
+      "imported_at": 1796618281,
+      "source_modified_at": 1796504149026904079,
+      "connector_names": [],
+      "title": "Markdown rendering test"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/34943600-e54e-45e6-ad4e-f36f48fae6e5.jsonl",
+      "content_sha256": "0e12e610a788bbd5c8056617e294960437807d2cd4e205356bf8b1c7e190597b",
+      "imported_thread_id": "01a24ecb-6069-7f63-8939-87605a092aaa",
+      "imported_at": 1796618281,
+      "source_modified_at": 1796504123237141636,
+      "connector_names": [],
+      "title": "Markdown rendering test"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/5766123e-d979-4e76-8ce7-78e5a49d928a.jsonl",
+      "content_sha256": "7c35e0698b2b6c3ab58e77e50b5cf0a2015486c938dad63710eb52c828368ebf",
+      "imported_thread_id": "01a24ecb-606b-72e3-a459-b61f820c22ea",
+      "imported_at": 1796618281,
+      "source_modified_at": 1796504123236504260,
+      "connector_names": [],
+      "title": "Markdown formatting test"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/daa06bb1-d316-4c01-aaeb-b0279921632d.jsonl",
+      "content_sha256": "517d0c80a8cf905a4161723bc30dd6a1cb0ca65d08716b1669da90815a928936",
+      "imported_thread_id": "01a24ecb-6078-7971-a91a-6e0dabf17000",
+      "imported_at": 1796618281,
+      "source_modified_at": 1796503501360649120,
+      "connector_names": [],
+      "title": "session-readiness-check"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/5efd5ea6-9354-4564-9c0e-c819ca670fae.jsonl",
+      "content_sha256": "e0f6a0a38416ff3ac4fdbcdc9bf961760ec2974b53c97a46e135007775c975db",
+      "imported_thread_id": "01a24ecb-6099-7da3-a35b-8866a46828d6",
+      "imported_at": 1796618281,
+      "source_modified_at": 1796503369597398796,
+      "connector_names": [],
+      "title": "Markdown rendering test"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/f22ad632-9bac-4f72-b1f8-4df8dcc427df.jsonl",
+      "content_sha256": "0066f688fd70e4469aecf7bc3e7b3549de47942a2cf3ffccc0f6f5c0c9564cae",
+      "imported_thread_id": "01a24ecb-609b-7160-b4a3-b371f344f365",
+      "imported_at": 1796618281,
+      "source_modified_at": 1796502910391764629,
+      "connector_names": [],
+      "title": "Markdown rendering test"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/1529f918-cbd9-4ae0-befb-50994bbd57a1.jsonl",
+      "content_sha256": "65f0e3cd609ebdc3e7ccacac8703c8f84eff44375f30b7fa67226376df01afbc",
+      "imported_thread_id": "01a24ecb-60a5-7263-bf45-74094dea7c4f",
+      "imported_at": 1796618281,
+      "source_modified_at": 1796502607333999460,
+      "connector_names": [],
+      "title": "Markdown rendering test"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/3d8903e2-be5a-4cca-b446-6469e1070335.jsonl",
+      "content_sha256": "6fe30fe8c6d1699fd4c8b1840da162ec23fcd8d0df69b246157a719bcf67c487",
+      "imported_thread_id": "01a24ecb-60a8-7502-a1fe-6180cbac86f7",
+      "imported_at": 1796618281,
+      "source_modified_at": 1796501425618758172,
+      "connector_names": [],
+      "title": "Markdown rendering test"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/4e1cd62f-1439-46f5-a31f-27fff059c821.jsonl",
+      "content_sha256": "bed758eef6e9859a3caafb0ab8a378875ddfa70de951f41bdb6b2e51f304ad2c",
+      "imported_thread_id": "01a24ecb-60b3-7cf2-9446-fa00c9d1db07",
+      "imported_at": 1796618281,
+      "source_modified_at": 1796501227762871698,
+      "connector_names": [],
+      "title": "Markdown rendering test"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/d32b0ae0-356e-43c7-a069-a32e45fb12b4.jsonl",
+      "content_sha256": "edbb1e89e35d5c6405a6d670fecc88584f75a45d88ee3bddbaac0b4336944a2f",
+      "imported_thread_id": "01a24ecb-60d4-7f80-ab77-dbfa93df2071",
+      "imported_at": 1796618281,
+      "source_modified_at": 1796501225309264853,
+      "connector_names": [],
+      "title": "Markdown rendering test"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/e27e4868-8c3d-42e9-998d-33f1d63fce4d.jsonl",
+      "content_sha256": "fc92764d381229f60161f4f519e04652477e70750f3e9366bd9ebabf3b8e4de9",
+      "imported_thread_id": "01a24ecb-60d6-7d71-8a13-30b0865173a6",
+      "imported_at": 1796618281,
+      "source_modified_at": 1796501173345084064,
+      "connector_names": [],
+      "title": "Markdown rendering test"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/a43bdd59-11ec-4288-9cb5-223ed72335c4.jsonl",
+      "content_sha256": "7a71ab1bfc7fecea14456a61cd499012d6c6faf5378781ac8d3c5ce1b483cc9a",
+      "imported_thread_id": "01a24ecb-60e2-7f01-9b3b-9b9c9caf2206",
+      "imported_at": 1796618281,
+      "source_modified_at": 1796501173225991346,
+      "connector_names": [],
+      "title": "Markdown rendering test"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/933f2178-b5ca-45a8-9ddf-2782594cea60.jsonl",
+      "content_sha256": "a3bdb3a331a94bcf38dfd4731022d6afc2fd4bfaeeceec589451245121ba2837",
+      "imported_thread_id": "01a24ecb-60e5-7351-a5d7-5117dc0e2a6e",
+      "imported_at": 1796618281,
+      "source_modified_at": 1796500968502092974,
+      "connector_names": [],
+      "title": "Markdown formatting test"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/c49d2fdb-6f28-4fe9-9359-c948cd72f6a1.jsonl",
+      "content_sha256": "69b1021ba83ed8adb3be8fab828bc96ecb929a3a4aa4d8abc66466d8da58de9d",
+      "imported_thread_id": "01a24ecb-60f0-7820-aaaf-c7cab19fc126",
+      "imported_at": 1796618281,
+      "source_modified_at": 1796500921644721581,
+      "connector_names": [],
+      "title": "Markdown formatting test"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/a04121ca-0ec1-4c28-b135-eeb7c3c38f83.jsonl",
+      "content_sha256": "74bd9fb69c8dcc9ebc6c7c42dfab9fed2895b4da986ed2229ddfe551c9c62d2c",
+      "imported_thread_id": "01a24ecb-6111-7492-9633-50e8a6a212f9",
+      "imported_at": 1796618281,
+      "source_modified_at": 1796500891768027565,
+      "connector_names": [],
+      "title": "Markdown formatting test"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-comms/1d7ce8f1-b5e6-47e0-aa7d-daf66dbdb226.jsonl",
+      "content_sha256": "125ce6550fb00f3a4e59cde641c153f6e278034345243b8b8b18ef47279917a0",
+      "imported_thread_id": "01a24ecb-611f-74f0-ac00-62b393d6eeb2",
+      "imported_at": 1796618281,
+      "source_modified_at": 1796496580585392672,
+      "connector_names": [],
+      "title": "comms/Bear Notes Read/Edit Playbook"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault/67662771-a98b-451d-829c-4decb6c6e3d0.jsonl",
+      "content_sha256": "0e29c538473f51a909cb473b840e82759b0c2f75033baa188fe0ee9947ee79b7",
+      "imported_thread_id": "01a24c38-2f6c-7690-8e5c-22b5f339e8d2",
+      "imported_at": 1796681125,
+      "source_modified_at": 1796681012773000000,
+      "connector_names": [],
+      "title": "Research Data Experiments"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/b2139bf8-a6f3-4642-89ef-6e0cf9d30f25.jsonl",
+      "content_sha256": "128282b39c15aeb4678314c135474f021ee01be10d68191b3f332fb769b9296e",
+      "imported_thread_id": "01a22dd3-29cc-7e41-886a-b38a1a8887fe",
+      "imported_at": 1796681126,
+      "source_modified_at": 1796053679529999971,
+      "connector_names": [],
+      "title": "Help me copy data from the Xtreme Pro volume onto a location on this MacBook. Think about what makes sense to make it..."
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/f93138cb-f15f-453f-b079-fc11efd3657a.jsonl",
+      "content_sha256": "d4ef87b138e42e0e6613aa2d078ab714b825fb150f82d828214ff0039c9bfc86",
+      "imported_thread_id": "01a22dd3-29ca-7ab0-994f-5ff7999c2826",
+      "imported_at": 1796681126,
+      "source_modified_at": 1796053679529999971,
+      "connector_names": [],
+      "title": "Tailscale connection issue on macOS"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/ff4703b5-1167-4d27-ada2-75dc4f42c448.jsonl",
+      "content_sha256": "7235656af35913d398ea76ffb9944afb0f4541aa3bd9adeb4eb11b9511865a23",
+      "imported_thread_id": "01a22dd3-29d4-7092-9e24-57af21e7b8e2",
+      "imported_at": 1796681126,
+      "source_modified_at": 1796053679529999971,
+      "connector_names": [],
+      "title": "Poster first draft"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault-research-monitorability/d7a297a1-3a71-4bdb-bf63-8ff28a85ecf5.jsonl",
+      "content_sha256": "c7d543b3cd8dc0149445b96b1d9fa2303bd318c8406cf05a33c512751e05f670",
+      "imported_thread_id": "01a2528a-5dc5-7ef1-8e10-8307d48cbdb5",
+      "imported_at": 1796681129,
+      "source_modified_at": 1796677629804000000,
+      "connector_names": [],
+      "title": "bear note fix"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault-research-monitorability/5cc64c3e-d464-471f-abc7-674203a2c697.jsonl",
+      "content_sha256": "f5e160698e46ab73789fe033bdd1f54bf5c4f78ecbe1d642756a48128af443af",
+      "imported_thread_id": "01a2528a-5deb-7470-8989-b4a52525cbd4",
+      "imported_at": 1796727279,
+      "source_modified_at": 1796718267898567737,
+      "connector_names": [],
+      "title": "mentor-doc-writing"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-heading-style/2dd0dc61-3703-4dd3-bdf7-b4df0f3d379d.jsonl",
+      "content_sha256": "759969855b65aa4d7d5ca2c991e664a2bbdbb410a8e0012b738b2f8c13c04719",
+      "imported_thread_id": "01a2554a-8d29-77d3-adca-f5438c7f3c8e",
+      "imported_at": 1796727279,
+      "source_modified_at": 1796724744847000000,
+      "connector_names": [],
+      "title": "heading-style/Readout Families & Dataset Ablation"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/8e67063a-c75a-41fe-9325-0ec366f55163.jsonl",
+      "content_sha256": "74dd904ef36bb3fcaeec7030bf133a5ee31e367551c08df4ca5372c599b99a19",
+      "imported_thread_id": "01a2554a-8d6e-7bd3-ae28-ac34e216958f",
+      "imported_at": 1796727279,
+      "source_modified_at": 1796712684671344838,
+      "connector_names": [],
+      "title": "dotfiles/Auto Mode Safety Check Deadline---Regarding your questions:1"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-council-refresh-2026-12-07/e999ba97-9622-45af-a50a-b42eae5fb06d.jsonl",
+      "content_sha256": "e3438c1d0bed147490f8ecbcb1a8ccf2be2319fb16d9ccf6ce306b31b0c12fad",
+      "imported_thread_id": "01a2554a-8d8b-7ae2-9e37-4eb9658f65d8",
+      "imported_at": 1796727279,
+      "source_modified_at": 1796704349832865988,
+      "connector_names": [],
+      "title": "llm council roster"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-mentor-share-rules/072072f6-6d0e-4334-8e29-371cd613458c.jsonl",
+      "content_sha256": "8d832a5652e5721517e081627a0c839397c34b88886b74f39ed07397d141650f",
+      "imported_thread_id": "01a2554a-8cf0-7501-a833-d1350aa0cc42",
+      "imported_at": 1796773403,
+      "source_modified_at": 1796769479878000000,
+      "connector_names": [],
+      "title": "mentor-share-rules/Fix FIXMEs, upload, draft Slack"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-sampling-stop-rule/3def209b-848d-4b59-9f62-9878fdb370c9.jsonl",
+      "content_sha256": "727fdd142d50bdff40dbba4790065483859a988ec6353a9cd32f0fce331eb83f",
+      "imported_thread_id": "01a2554a-8d0e-7c12-9905-1ae3380e10b2",
+      "imported_at": 1796773403,
+      "source_modified_at": 1796768546137000000,
+      "connector_names": [],
+      "title": "sampling-stop-rule/Seed Selection and Stopping Rules"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/e4c70513-2812-4465-bfc5-e19fe7d11835.jsonl",
+      "content_sha256": "b75baf5c35c2c12a1e5f2be262690073df74d70ee50419d2c11559efc73816e3",
+      "imported_thread_id": "01a2554a-8d70-7911-acd8-0b1b3d82582e",
+      "imported_at": 1796773403,
+      "source_modified_at": 1796768546135000000,
+      "connector_names": [],
+      "title": "dotfiles/Monitorability Fraction Invalid Analysis"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-novel-lens-tokens/19883c25-b971-48ef-93af-a83022ac3ec1.jsonl",
+      "content_sha256": "5440b2f03d929f9eadafa9ed4e9c1778a6d50d10ca044bcdf8a064dc960c1da2",
+      "imported_thread_id": "01a2554a-8cf8-7a13-85c4-34cf6f790192",
+      "imported_at": 1796773403,
+      "source_modified_at": 1796767562092000000,
+      "connector_names": [],
+      "title": "novel-lens-tokens/Invisible Token Oracle Council"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/08675a43-c50d-492f-9b1a-bf3881280e45.jsonl",
+      "content_sha256": "1d47f155f130fe1b352d708a22ecd5174ac2e3ac4e350f02ac4889d58a6eef8b",
+      "imported_thread_id": "01a2554a-8cb8-76d1-a479-46e56817dc61",
+      "imported_at": 1796773403,
+      "source_modified_at": 1796767562090000000,
+      "connector_names": [],
+      "title": "dotfiles/Flaky Tools Error Correlation"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-credit-ledger/412d6662-2c8f-4757-861c-e26bc290f940.jsonl",
+      "content_sha256": "d4b777fdf6884ef2af95b000d7d295ceb1943cccc49a904bebdb8470468095e8",
+      "imported_thread_id": "01a24c38-2f53-7112-a0f9-854ddeb5991e",
+      "imported_at": 1796773403,
+      "source_modified_at": 1796766517486000000,
+      "connector_names": [],
+      "title": "api key credit tracking"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-no-compliance-notes/09708569-df1f-40cf-bafc-aa7c161ce522.jsonl",
+      "content_sha256": "5286bfd301bc028810ce4f561c3e05356f8a0ef1f096400fcb057ce8a2c7f09f",
+      "imported_thread_id": "01a2554a-8d0a-75e2-951b-dec9e3ea706a",
+      "imported_at": 1796773403,
+      "source_modified_at": 1796766516828000000,
+      "connector_names": [],
+      "title": "dotfiles/Bear Notes Session"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-bear-vault-links/29973e6b-0f49-4da0-8f8c-47e5a2f86f56.jsonl",
+      "content_sha256": "5a01a9f33e8c2f3bb7392d8222cff475b020d74a80048f4674de97cf813a8a77",
+      "imported_thread_id": "01a2580a-6590-7891-af36-e5d981bcb322",
+      "imported_at": 1796859121,
+      "source_modified_at": 1796855296531866742,
+      "connector_names": [],
+      "title": "bear-note-fixmes-gdoc-sync"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-claude-mode-cwd/d0855782-51f0-4ab2-b3be-ee850c49e5b6.jsonl",
+      "content_sha256": "cbf7b405baafcea4de2da820dfa3c3c9a1d9df8ae386ab9f26f40d803a4c436a",
+      "imported_thread_id": "01a25d26-4e58-7370-8be2-f07aba7e0fdf",
+      "imported_at": 1796859121,
+      "source_modified_at": 1796858990119403528,
+      "connector_names": [],
+      "title": "claude-mode-cwd/Claude Research Setup Discussion"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/d67d699e-4a17-44f6-bbc0-41bad291a899.jsonl",
+      "content_sha256": "604c0a172aa457143e8d7375e1bfbb2f5d786a12487df18c5a732b55253cfdcf",
+      "imported_thread_id": "01a25d26-4e5c-73f1-bec6-17e5d4509a54",
+      "imported_at": 1796859121,
+      "source_modified_at": 1796859115040000000,
+      "connector_names": [],
+      "title": "session-sweep-daily"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/da6d26c8-eb68-4e79-898f-a404033c5186.jsonl",
+      "content_sha256": "56d0c14a09accb20c67a51f92552539dbd03cdf151132fcd95e2ce74de63c0df",
+      "imported_thread_id": "01a25d26-4e5f-7453-9cec-751310ef5669",
+      "imported_at": 1796859121,
+      "source_modified_at": 1796858875505000000,
+      "connector_names": [],
+      "title": "dotfiles/Bear Auto-Sync Setup"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/56c77acb-7f79-4cf7-bff3-4733cf0ff308.jsonl",
+      "content_sha256": "5113bdd15112bc030ac97634747353b9240d815ff502100189432cd4c005ecbb",
+      "imported_thread_id": "01a25d26-4e63-7471-86c1-9ba97b1ce660",
+      "imported_at": 1796859121,
+      "source_modified_at": 1796858797630000000,
+      "connector_names": [],
+      "title": "dotfiles/Cleanup & Close Sessions"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-projects/7021b70a-16f2-4da5-bcd4-8003a983a0b2.jsonl",
+      "content_sha256": "c8eba83c4e342ecd6f2045f54e43b47d28d82b14a28d27f6e727c8fe98253099",
+      "imported_thread_id": "01a25d26-4ea5-7f73-a955-d2c3b6b78a3d",
+      "imported_at": 1796859121,
+      "source_modified_at": 1796857875671042911,
+      "connector_names": [],
+      "title": "test"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-signal-channel/72fe0025-fc31-4f55-a508-6ed2fd2140b2.jsonl",
+      "content_sha256": "4ab2d46bdedaf0c630c1fd7df1d922e6609dd3638d47f81fa23f49d88bcfe26b",
+      "imported_thread_id": "01a25d26-4e69-7002-91de-e07885eb1de6",
+      "imported_at": 1796859121,
+      "source_modified_at": 1796858934253249024,
+      "connector_names": [],
+      "title": "dotfiles/Signal Access Setup"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault-research-monitorability/b61f99ea-943f-4434-aa81-a82af99638bf.jsonl",
+      "content_sha256": "9b1420c7ab54262d49b8ee490953aae8df6a665a287504e37ec9b01e8da9e496",
+      "imported_thread_id": "01a25d26-4ebb-7c32-bb89-343f0553c208",
+      "imported_at": 1796859121,
+      "source_modified_at": 1796858510193685212,
+      "connector_names": [],
+      "title": "bear-note-fixmes"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-bear2gdoc-callouts/a3da9c73-14c6-4f1d-b36f-525d7d839f10.jsonl",
+      "content_sha256": "eb3a6f5fa64ec4b86bf905d8435d3e20547c53a897c9382583d6b84c38d8d896",
+      "imported_thread_id": "01a25d26-4ec8-7452-959e-1745104da462",
+      "imported_at": 1796859121,
+      "source_modified_at": 1796857794154535981,
+      "connector_names": [],
+      "title": "bear2gdoc-callouts/Bear to GDoc Formatting Preservation"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-claude-accounts/9aceb529-b45f-4ee4-91b6-fe061d10795c.jsonl",
+      "content_sha256": "4f7addec59683f45acf5c88e157d1002c93ba032cd1f5e3bd4383a7d910d61bb",
+      "imported_thread_id": "01a25d26-4f03-7380-b0ea-c7d61a0657e1",
+      "imported_at": 1796859121,
+      "source_modified_at": 1796855356593936585,
+      "connector_names": [],
+      "title": "claude-accounts/Multi-Account Usage Audit"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-rex-sandbox/8c8dd97c-9206-416e-8c22-60940d5453c5.jsonl",
+      "content_sha256": "453a9374b317f67a362687c75cd5cead3aae3640af2246dd6987b7a604ee0406",
+      "imported_thread_id": "01a25d26-4f52-7282-bae1-92509980a7b8",
+      "imported_at": 1796859121,
+      "source_modified_at": 1796850282543901901,
+      "connector_names": [],
+      "title": "dotfiles/Project Directory Navigation Guide"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-comms/590592c6-506d-43ee-8676-202b323c4f2d.jsonl",
+      "content_sha256": "022076ae51c7cbb3dd5130092c15bc885cfbb3b8f7a770dcbb3044811c9dafdf",
+      "imported_thread_id": "01a25d26-4f54-7800-b8c8-7bfdb43136e9",
+      "imported_at": 1796859121,
+      "source_modified_at": 1796844878429261279,
+      "connector_names": [],
+      "title": "comms/Slack Messaging to Wen"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/e999ba97-9622-45af-a50a-b42eae5fb06d.jsonl",
+      "content_sha256": "38a462c9609edbbdec79ca2959df1c0bbcb15f55a9e5464bb69de7e995592783",
+      "imported_thread_id": "01a25d26-4f6e-7be2-955d-8dfa6cd89527",
+      "imported_at": 1796859121,
+      "source_modified_at": 1796834420091453127,
+      "connector_names": [],
+      "title": "llm council roster"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-rex-claude-alias-exec/d49a033a-682e-4404-a0a2-940c99622ff9.jsonl",
+      "content_sha256": "26b07c3f3e93cf3dccd1b7378c3cda466b46986d268ec020acf0731d476e65b5",
+      "imported_thread_id": "01a25d26-4f8b-7930-867b-60a47f75bd25",
+      "imported_at": 1796859121,
+      "source_modified_at": 1796833144085062700,
+      "connector_names": [],
+      "title": "rex-claude-alias-exec/Alias Consistency in RAGs"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/6d9aa703-b729-4cb8-a5ce-fb7beeb7ef8e.jsonl",
+      "content_sha256": "147d1074fa1ec52cf64b54d128188b032e6cb1df7b3336700911426231ae65be",
+      "imported_thread_id": "01a25d26-4f95-7193-aca6-e7050922a6b3",
+      "imported_at": 1796859121,
+      "source_modified_at": 1796813048721405710,
+      "connector_names": [],
+      "title": "dotfiles/SSH to hn sandbox test"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/b84bbed5-2a84-4dd5-b9aa-ea79c6273938.jsonl",
+      "content_sha256": "3a4f2e043607a920c661cec9b7e19259da47da05cc1c2087ffed891e3d0623be",
+      "imported_thread_id": "01a25d26-4fa3-77f1-b818-c08b9b880d97",
+      "imported_at": 1796859121,
+      "source_modified_at": 1796809243728021109,
+      "connector_names": [],
+      "title": "router config drift"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/cee7073d-4920-4604-b2c4-e20aa82bb4f7.jsonl",
+      "content_sha256": "7f1a3e171e83d640a57f6d8b28cc210cdb48e2e94cbff9de7913828fdae81c3a",
+      "imported_thread_id": "01a25d26-4fbc-70c2-b730-73ee2c736d1b",
+      "imported_at": 1796859121,
+      "source_modified_at": 1796777550992109378,
+      "connector_names": [],
+      "title": "Use the Task tool to run the agent named probe with the prompt: Which model are you? Reply with your model family and..."
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/2c16ab33-3a17-4f18-bdf0-7675a49a9e0b.jsonl",
+      "content_sha256": "5b4cfbfb2fd88845d2162c823db223284e784550fbb6208c702757d7edc57fb5",
+      "imported_thread_id": "01a25d26-4fbf-7223-84e5-4091fc25a60e",
+      "imported_at": 1796859121,
+      "source_modified_at": 1796777541847231302,
+      "connector_names": [],
+      "title": "Use the Task tool to run the agent named probe with the prompt: Which model are you? Reply with your model family and..."
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/ea17b8d5-2d61-4b01-a827-0232c4f13588.jsonl",
+      "content_sha256": "d971ecf40b0f1753380579c9b39b6d3477734af73c158808c15c753eafe1d495",
+      "imported_thread_id": "01a25d26-4fcb-7e00-b3e1-74418796169c",
+      "imported_at": 1796859121,
+      "source_modified_at": 1796777530908001665,
+      "connector_names": [],
+      "title": "Which model are you? Reply with your model family and version in at most six words."
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/7ba23459-3d18-41ed-9e2d-e541ac097d29.jsonl",
+      "content_sha256": "3734b218b71b3b3e8c73b88928c1bbb8eb0bdefd27f49b1f768a3bdbecca8861",
+      "imported_thread_id": "01a25d26-4fce-7fd2-a63c-edfbb8f9bee5",
+      "imported_at": 1796859121,
+      "source_modified_at": 1796777523662991221,
+      "connector_names": [],
+      "title": "Which model are you? Reply with your model family and version in at most six words."
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/33b02786-9c85-49b4-80f5-8bf12bf35c5a.jsonl",
+      "content_sha256": "840770269eb25e3c9b1b2339c40ad825295e263fd10efc49f0d03e3d1959b97d",
+      "imported_thread_id": "01a25d26-4fdd-7e80-bbbe-4bdc78314125",
+      "imported_at": 1796859121,
+      "source_modified_at": 1796777516373831709,
+      "connector_names": [],
+      "title": "Which model are you? Reply with your model family and version in at most six words."
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/4bb44d35-ecfe-4124-a873-56595afe15ad.jsonl",
+      "content_sha256": "8b06d8b708dbf0c8a083619320a43f1e9856fa7982bc8759233660f9c3f2bfc4",
+      "imported_thread_id": "01a25d26-4ff9-7731-a2c3-8177e1d26758",
+      "imported_at": 1796859121,
+      "source_modified_at": 1796777508601434487,
+      "connector_names": [],
+      "title": "Which model are you? Reply with your model family and version in at most six words."
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/90c184a8-0a71-48ee-a333-3d6727720087.jsonl",
+      "content_sha256": "43b9419b11f9f0da970c0f173cde6be11a6361c3796daa5bc95b0af917a0723f",
+      "imported_thread_id": "01a25d26-4ffb-7b52-804b-e3e995204209",
+      "imported_at": 1796859121,
+      "source_modified_at": 1796777497643450291,
+      "connector_names": [],
+      "title": "Which model are you? Reply with your model family and version in at most six words."
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/6aea743e-fd2c-4574-bc8d-acc7d20bc47f.jsonl",
+      "content_sha256": "4785b856c6219c0f86b80cb04e372b55dd3acbba0fcfc0388bd1f0506b07456a",
+      "imported_thread_id": "01a25d26-500a-7b33-897e-2c922ed74cc5",
+      "imported_at": 1796859121,
+      "source_modified_at": 1796777487095800108,
+      "connector_names": [],
+      "title": "Which model are you? Reply with your model family and version in at most six words."
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/6fb18bd5-0719-4015-9b4e-19f9bf30e5c2.jsonl",
+      "content_sha256": "b16d88f3cb3d7bb2ed9530efac560cc8429adbc6f0d658f8cbcd90233b27774c",
+      "imported_thread_id": "01a25d26-500c-7151-985d-5c680ddd6220",
+      "imported_at": 1796859121,
+      "source_modified_at": 1796777477690534826,
+      "connector_names": [],
+      "title": "Which model are you? Reply with your model family and version in at most six words."
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/cc052a89-af6d-4c15-9b10-74e00423b750.jsonl",
+      "content_sha256": "b2ebc22090ec6b7ad9f1a9d18559c71a49941451b8428b89af3324ab4704447f",
+      "imported_thread_id": "01a25d26-5017-77d1-9970-701b0033e1e4",
+      "imported_at": 1796859121,
+      "source_modified_at": 1796777466542752793,
+      "connector_names": [],
+      "title": "Which model are you? Reply with your model family and version in at most six words."
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/51bbe4e0-02e6-48a0-80a9-d2294e10306a.jsonl",
+      "content_sha256": "b217d133d105c37e8e9df1c5f32fcb4accf109e7e1dc3d3bb77c626a8224687c",
+      "imported_thread_id": "01a25d26-5037-7963-a405-bb4b48892ab4",
+      "imported_at": 1796859121,
+      "source_modified_at": 1796777447999447176,
+      "connector_names": [],
+      "title": "Which model are you? Reply with your model family and version in at most six words."
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/29c0ad51-94e8-4b8d-91c5-5b79df8b21f4.jsonl",
+      "content_sha256": "0e9c1174b12e50e1506790743fb3b77685518db15670ca21a5bf72d3e8600d07",
+      "imported_thread_id": "01a25d26-5035-7c60-adaa-68b4371aac37",
+      "imported_at": 1796859121,
+      "source_modified_at": 1796777455887045165,
+      "connector_names": [],
+      "title": "Which model are you? Reply with your model family and version in at most six words."
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/c615b5df-8933-454c-b7a8-462b0fe2c828.jsonl",
+      "content_sha256": "6181d16a668f463305bf4a9d2321c0354610000cad164793c6b4e2cde09a5be0",
+      "imported_thread_id": "01a25d26-5046-7580-9078-e08ab96f755d",
+      "imported_at": 1796859121,
+      "source_modified_at": 1796777435256715491,
+      "connector_names": [],
+      "title": "Which model are you? Reply with your model family and version in at most six words."
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/f7fcacf1-b162-48e5-9f0a-30c5123394d5.jsonl",
+      "content_sha256": "3f7c9b9d61bfcb3e9d07bc631270a52bb1acbf5f30775fae89fd70b016b65b1e",
+      "imported_thread_id": "01a25d26-5048-7e11-bcaa-2d9da9e2aa36",
+      "imported_at": 1796859121,
+      "source_modified_at": 1796777427208212667,
+      "connector_names": [],
+      "title": "Which model are you? Reply with your model family and version in at most six words."
     }
   ],
   "detected_connector_records": []

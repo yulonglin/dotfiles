@@ -77,7 +77,7 @@ For chart *design* — mark choice, colour assignment, legends, dashboards — l
 
 ## Conventions
 
-- **Where a number goes — plot, table or sentence — is `~/.claude/checklists/presentation.md`'s call, not this file's.** This file owns how the plot is drawn once that call is made, and the surrounding text then says how to read the chart — direction, comparison, what to look at.
+- **Where a number goes — plot, table or sentence — is `~/.claude/checklists/presentation.md`'s call, not this file's.** This file owns how the plot is drawn once that call is made, and the caption and surrounding text then say in plain prose what to look at — direction, comparison, null — with no "How to read it:" label.
 - Figures are self-explanatory: title, axis labels, legend. Embed in the report page rather than shipping loose PNGs.
 - Fonts fall back sanely (Styrene B LC → Helvetica → DejaVu Sans); there is no font install step.
 - `lib/plotting` has **no `__init__.py` on purpose** — it goes on `sys.path` as a bare directory, so every import inside it is flat. A relative import there breaks the deployed copy while looking fine locally. Pinned by `tests/test_plotting_merge.py`.

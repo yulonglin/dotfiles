@@ -67,6 +67,19 @@ mcp__plugin_bear-mcp_bear__edit_note(id=ID, address="### Schedule", edits=[...])
 
 **Live notes move under you.** If the user is editing in Bear while you work, a `find` that matched a minute ago can fail with `string_not_found` — that is the atomic guard working. Re-read the section (step 3), not the whole note, and retry with the current text; keep each `find` to the smallest span that is still unique, so an edit elsewhere in the section does not invalidate it.
 
+## Every write to Yulong's note is one atomic, insert-only edit
+
+Yulong edits his notes while agents write to them, so any write that carries his text back in can erase what he typed since your read (Yulong, 7 Dec 2026: "atomic when updating, rather than overwriting my stuff"). Rules for any note he wrote or may be editing:
+
+- **One `edit_note` call per change**, with every edit for that change in its `edits` array, so all of it lands or none does. Never split one change across calls.
+- **Insert, don't replace, around his text.** Use `insertAfter` / `insertBefore` on a short anchor. `replace` and `delete` only on text Claude wrote (for example its own `Proposed` callout), never on a span that contains his words, even one character of them.
+- **Never read-modify-write the whole note or a section.** No `overwrite_note`, no `bearcli cat` → change → write back, no `append_to_note` of a rebuilt block, unless Yulong asks for that exact rewrite. These carry a snapshot of his text back in and erase anything he typed since the read; `baseHash` only catches it if the read was recent.
+- **Read right before you write, not minutes earlier.** The anchor must come from a read in the same step; if `string_not_found`, re-read the section and retry, never widen the edit to force a match.
+- **Attachments are two writes, so keep them back to back.** `bearcli attachments add` appends a link at the end of the note (one write). Move it with a single `edit_note` (delete the appended line and insert it at the target in the same `edits` array) immediately after, with no other work in between.
+- **Check after writing.** `edit_note` reports the sections it touched and the changed length; if the length moved by more than your inserted text, he edited concurrently — re-read the section and confirm his lines are intact before the next write.
+
+**A FIXME is a question to answer and a request to update the note.** Resolving one means changing the body text, figures and diagrams so they state the answer; the reply under the FIXME then shrinks to one labelled line that points at what changed. Replies never pile up in threads: move a settled thread verbatim to a record file in the run directory and leave one pointer line in its place. The insert-only rule above protects Yulong's concurrent edits; it is not a reason to leave stale body text, so editing his prose to resolve a FIXME is allowed, with one atomic `edit_note` per section, a snapshot of the section first, and a fresh read right before the write. Two tags narrow this: `#FIXME/question-only` means answer only, and `#FIXME/ask-before-editing` means propose the edit first. Why: on 9 Dec 2026, 8 FIXMEs drew long reply blocks while the body stayed stale, and Yulong called the result "lots of bloated points, with little to no update to the main text". Removing FIXME threads is only the first of five edits that a request to "clean up" a note asks for; the full definition is in `~/.claude/checklists/writing.md`, section "Clean up".
+
 ## Surgical-edit playbook (the default workflow)
 
 This mirrors how `Edit` works on source files. Use this for almost every modification.
@@ -112,7 +125,7 @@ mcp__plugin_bear-mcp_bear__edit_note(id=ID, edits=[{ find: "task", replace: "TAS
 
 ## Full-rewrite playbook (when `edit_note` won't do)
 
-Reach for `overwrite_note` only when the change is structural (reordering sections, generating from a template). Without `address` it replaces the entire note; with `address` it replaces one section — its heading and everything nested under it — so the content must start with a same-level heading (address the section's `preamble` to replace only the body). Either way:
+Reach for `overwrite_note` only when the change is structural (reordering sections, generating from a template), and on a note Yulong writes in only when he asked for that rewrite — see **Every write to Yulong's note is one atomic, insert-only edit** above. Without `address` it replaces the entire note; with `address` it replaces one section — its heading and everything nested under it — so the content must start with a same-level heading (address the section's `preamble` to replace only the body). Either way:
 
 ```
 # 1. Read — read_note_content returns the hash (get_note does not)
@@ -225,6 +238,77 @@ Pass `includeContent: true` on either to also pull each note's raw Markdown body
 | Links | `@wikilinks`, `@backlinks` |
 | Bear Pro | `@ocr` |
 
+## Export to Google Docs: a share copy with `scripts/bear2gdoc.py`
+
+**Keep anything private to the note in a Scratch block** — `> [!NOTE] Scratch` (or a `## Scratch` heading) — and every export drops it. The Bear note stays the one home; the Google Doc is a collaborator-facing copy built from it on every run and never edited back (`rules/safety.md`, one copy of each document). What may go into that copy is in `checklists/writing.md` ("A copy shared with collaborators carries only what they can use"); this section is the mechanics.
+
+**Before any export or `bear2gdoc-sync add`, turn bare internal references into Bear heading links.** Scan the note for section numbers ("4.3", often in table cells), "Appendix C.1", milestone labels ("M1") and figure numbers, and replace each with `[[/Heading|label]]` (write `\|` inside a table cell), taking the heading text from `read_note_outline` (Yulong, 2026-12-09: "check for things that should be internal links and add them! Before exporting").
+
+```
+# 1. Dry run: writes note-snapshot.md, share-copy.md and share-copy.html to --out, uploads nothing
+claude/skills/bear/scripts/bear2gdoc.py NOTE_ID --out ~/scratch/<slug>-gdoc --dry-run
+
+# 2. Read the JSON it prints ("stripped" counts, "leftovers"), and diff note-snapshot.md against share-copy.md
+
+# 3. First upload creates the doc; later uploads pass --doc-id so the link stays the same
+claude/skills/bear/scripts/bear2gdoc.py NOTE_ID --out ~/scratch/<slug>-gdoc [--doc-id DOC_ID] --strict
+
+# 4. Sharing, once: anyone with the link can comment
+gws drive permissions create --params '{"fileId":"DOC_ID"}' --json '{"type":"anyone","role":"commenter","allowFileDiscovery":false}'
+```
+
+**An update with `--doc-id` always patches the doc in place, so collaborators' comments stay anchored** (Yulong, 9 Dec 2026: "that should be the default, and what the sync does"). Replacing the whole body detaches every comment, since Google anchors each to a spot in the old body (seen 8 Dec 2026: Wen Xing's two comments came loose although the text they quoted was still there). The patch (`scripts/gdoc_patch.py`):
+
+- It imports the new HTML as a scratch doc, aligns it with the live doc paragraph by paragraph, and rewrites only the changed span of each changed paragraph; text outside those spans, and the comments on it, stay put. A comment on text that did change still detaches.
+- It rehearses on a throwaway copy of the live doc first and touches the live doc only when the copy then matches the fresh import exactly, cell styles included. Scratch and rehearsal docs go to the trash.
+- **Tables are patched as units.** A table that gained or lost rows or columns gets just those inserted or deleted, so comments in the other cells stay. A new table is inserted empty at its place and filled; a removed table is deleted. Cell shading, borders, column widths and the pinned header row are copied from the fresh import (probed 9 Dec 2026).
+- **A patch writes and restores in-doc links to headings.** Drive's import leaves headings without a heading ID, and the API refuses links to the import's bookmarks. So the patch re-applies the named style of each heading a link targets, which makes Docs assign an ID, then links the text to that ID. A renamed heading or a link whose target changed is rewritten the same way. Comments stay put because no text moves (probed 9 Dec 2026; restored 45 of 48 links on the shared ICML doc).
+- A link to a figure caption ("Figure 8") needs a bookmark the API cannot create. So a newly written one stays plain text, and one whose target changed is unlinked rather than left on the old figure; both are listed under `warnings`. Figures are compared by a hash of the source image, because Google re-encodes an inserted image. The hashes are kept in the doc's hidden Drive properties, packed 11 to a `b2gm*` key, since Drive allows only 30 properties per app per file.
+- Still unpatchable: an inserted horizontal rule (the API has no request for one), a nested table, and a column change in a table with merged cells (Markdown tables have none). Each exits 3 and leaves the doc unchanged, a gap to fix in `gdoc_patch.py`.
+- If a collaborator edits the doc between the rehearsal copy and the live patch, the live patch writes nothing and rehearses once more; if the doc moves again, the next run retries.
+- `--rebuild` is a manual escape hatch only: it replaces the whole body, detaches every open comment, and lists them first. Nothing runs it automatically. It is the only way back to figure-caption links.
+
+**Keep the doc in sync on a timer with `bear2gdoc-sync`**, once the doc exists and a dry run shows no leftovers. A launchd agent patches each registered note's doc every 30 minutes until its expiry, then drops it; when no entry is left, the agent removes itself.
+
+```
+bear2gdoc-sync add NOTE_ID --doc-id DOC_ID --expires 7d   # or 12h, or a local date such as 2026-12-16
+bear2gdoc-sync list                                        # expiry, last run and its result
+bear2gdoc-sync run --force                                 # sync now
+bear2gdoc-sync remove NOTE_ID
+```
+
+Nobody reviews a scheduled run, so each run passes `--strict` (leftover internal markup blocks the upload, and `list` shows `blocked`) and `--if-changed` (an unchanged share copy is not patched again, so it adds no Drive revision). Every run patches in place as above and never rebuilds. If a change hits one of the unpatchable cases (exit 3), the run leaves the doc unchanged, `list` shows `blocked (exit 3)`, and the next run retries; the fix is in the patcher, not a rebuild. Note and doc IDs live in `~/.local/state/bear2gdoc-sync/`, not in this public repo; the log is `~/Library/Logs/bear2gdoc-sync.log`. Run `add` from the main checkout, outside the sandbox.
+
+It runs `bearcli`, so run it outside the sandbox; `gws` needs `www.googleapis.com`. How each piece of Bear markup lands (checked on 8 Dec 2026 against a live doc: 16 images, 5 tables, 188 bullets, highlights kept):
+
+| Bear | Google Doc |
+|---|---|
+| `![](fig.png)` attachment | Embedded image, 620 px wide (Drive's HTML import keeps `data:` URI images) |
+| `==text==` / `==🔴text==` | Yellow highlight / that colour's highlight, dot removed |
+| `**bold**`, `*italic*`, `~underline~`, `~~strike~~` | The same text style (a `~` not hugging its text, as in "~5 MB", stays literal) |
+| `> [!WARNING] text` callout | A shaded box with a left bar and a coloured bold **Warning:** label: Note blue, Tip green, Important purple, Warning amber, Caution red; bullets inside stay in the box. A model's callout is dropped (see model comments below) |
+| `> quote` | Indented grey text with a grey left bar |
+| `[[note\|alias]]` | The alias as plain text; a trailing pointer (after a full stop, a `·`, or ending a table cell) or a `Details: [[note]]` sentence is dropped |
+| `` (vault: `file.md`) `` pointer | Dropped, with a `·` before it and a `Details: (vault: …)` sentence |
+| Model comments: a callout, block quote or list item whose bold lead is `**Updated …`, `**Update …`, `**Proposed …`, `**Claude …`, `**GPT …`, `**Gemini …`, or credits a model in brackets (`**Answer (Claude Opus 5.5, 7 Dec):**`) | Dropped with continuation lines and children, and so is a list item whose first child is one. A lead that only names a studied model (`**GPT-5.5 monitor:**`) is kept |
+| `#tag` lines and inline tags | Dropped, with the rest of the line |
+| Working notes: a `#FIXME`, `#TODO`, `#QUESTION`, `#NOTE`, `#XXX` or `#HACK` tag, nested forms (`#FIXME/run-experiments-or-perform-analysis`) too, inline, leading a list item, or glued to a word (`Band#FIXME/…`); a plain `TODO:`, `FIXME:` or `XXX:`; an unchecked `- [ ]` task | Dropped, with the rest of the line; a list item led by one goes with its sub-bullets, so questions written under a bare `- #FIXME/…` item go too. Any that survives is a leftover, and `--strict` blocks the upload (Yulong, 9 Dec 2026: the Google Doc never carries FIXMEs or TODOs) |
+| Struck `- ~~item~~` and `- > quote` replies | Dropped with their children |
+| Scratch: a callout, heading or list item labelled `Scratch`, or saying it is kept out of exports (`> [!NOTE] Scratch (to be excluded from exports)`, `## Scratch`, `- Scratch: …`, "(not for export)") | Dropped whole: the callout body, the heading with its subsections, the item with its children, whatever `--drop-section` is. "from scratch" in prose stays. A surviving "excluded from exports" label is a leftover (Yulong, 10 Dec 2026: scratch never goes into a Google Doc) |
+| `(… Yulong to decide)` asides, `` `/Users/…` `` paths | Dropped |
+| Headings matching `--drop-section` (default `logistics` or `(for <name>)`) | Dropped with their subsections |
+| `\$` | `$` |
+| "section 5", "(4.3)", "Appendix C.1", "Figure 8", and Bear heading links (`[[/Heading]]`, `[[Note/Heading]]`) | In-doc links to that heading or caption (an `<a href="#id">` imports as a Docs bookmark link) |
+| Author placeholders ("source needed") | The sentence or parenthetical is dropped |
+| Tables | Borders, cell padding, and a shaded bold header row |
+| Paragraphs, bullets, headings | 10 pt after paragraphs, 4 pt after bullets, space around headings (Drive's import keeps only inline margins) |
+
+**Drive's HTML import keeps text styles but drops paragraph shading, borders and `<blockquote>` (probed 9 Dec 2026).** So a callout is sent as tinted, indented text, and after every create, rebuild or patch `box_pass()` finds each paragraph by that tint (a quote by its grey) and sets the box and bar through the Docs API. A box whose paragraph is no longer a callout is cleared on the next run. If that pass fails, the export still succeeds with tinted text and prints a warning.
+
+A figure taller than a page (about 650 pt at full width) overflows in Docs; split it into panels at the source rather than shrinking it.
+
+Bear lets a table or a list start directly under a line of text; the script adds the blank line Markdown needs, or the table or list arrives as literal pipes and dashes. Any `[[`, tag, FIXME, callout marker or local path that survives is listed under `leftovers`, and `--strict` then refuses the upload.
+
 ## Conventions
 
 - **Todos and separate points are bullet lists, one item per line.** A task is its own `- [ ]` line so it can be ticked; sub-points nest two spaces under their parent. Never pack several items into one line with commas, semicolons or "then" — `- [ ] 19:30 session 2 — jobs 20m; then pings: A, B, C` becomes a `session 2` line with `jobs` and `pings` nested under it and A, B, C nested under `pings`. Match the marker the note already uses (`- [ ]` in a task list, `-` in a plain list).
@@ -289,9 +373,11 @@ Use them sparingly, for the one line a reader must not miss, not as a substitute
   > - detail
   ```
 
-- Put a correction of something the note said before in a `WARNING` callout, giving the old claim and the new one.
+- Put a correction of something the note said before in a `WARNING` callout, giving the old claim and the new one, led by the same **Updated** label.
+- **Lead every comment, proposal or answer Claude writes into a note with a bold label**: `**Updated <date>, <time> (<exact model>):**`, `**Proposed (<date>):**`, or `**Answer (<exact model>, <date>):**`. `bear2gdoc.py` finds model comments only by that label, so unlabelled model text reaches the collaborators' Google Doc (Yulong, 2026-12-09: "model comments shouldn't be included").
+- **Never name Yulong or write "you" in his own note**: write the decision or status itself ("Open: a second seed", "we waived"), and search the note for "Yulong" before finishing an edit. The rule and its examples: `~/.claude/checklists/writing.md`, paragraph "Never name the author in the author's own document".
 - For a single changed phrase inside a line, a `==🟢…==` highlight is enough.
-- At the next round of edits, fold the previous update callout back into the plain text, so only the latest round stands out.
+- At the next round of edits, fold the previous update callout back into the plain text, so only the latest round stands out. The folded text states the finding and drops the label and date: "Reverse test result, 8 Dec: models that evade…" becomes "Models that evade…" (`checklists/writing.md`, "State a finding, not its log entry").
 - Artifact pages use the same alert syntax, plus their own `[!NEW]` and `[!CORRECTED]` (`artifact-writing`).
 
 **Bear renders a ```` ```mermaid ```` fenced block as a diagram** (Yulong, 2026-11-18), on the Mac and the phone. So a flow, a state machine or a decision tree in a note is a Mermaid block, not ASCII art: the layout is automatic, a one-line edit redraws it, and box-drawing characters and emoji no longer drift out of line on a narrow screen. ASCII in a plain code block is still right where position carries the meaning (a timeline across the day, two columns side by side), which Mermaid lays out poorly. Keep Mermaid labels short and prefer `flowchart TD`, because the phone is narrow; the label and layout rules in `artifact-writing` (Mermaid layout) apply here too.
@@ -304,5 +390,9 @@ Two consequences for editing:
 - `[[Note Title]]` is a `find` anchor like any other string, so `edit_note` can retarget links in bulk (`{ find: "[[Old Title]]", replace: "[[New Title]]", all: true }`).
 
 As with `==` and `~text~`, `[[...]]` does not link in files that render as plain GitHub Markdown.
+
+**A wikilink in Bear reaches only Bear notes.** Pointing at a vault file with `[[file-name]]` links to nothing, and clicking it creates an empty Bear note with that title (seven such stubs on 8 Dec 2026). Write `` (vault: `file-name.md`) `` instead, with the basename or the shortest unique path suffix (`rules/vault-deliverables.md`). Before converting a note's links, look each target up in Bear by title: a match of under ~50 bytes is a stub from an earlier click, not a real note.
+
+**Point at another part of the same note with a heading link, `[[/Heading text|label]]`**, not with bare "section 4.3" or "Appendix C.1" text (Yulong, 2026-12-08). Typing `[[` then `/` in Bear lists the note's headings, and that is the same syntax ([Bear FAQ](https://bear.app/faq/how-to-link-notes-together/)). The heading text must match exactly, `#` markers left out, so take it from `read_note_outline`. Inside a table cell the alias pipe is `\|`. A heading that contains `/` (such as `A.4 Controls/Baselines`) cannot be the target, because Bear may read the slash as a note/heading split; leave that reference as text, or rename the heading. `bear2gdoc.py` turns heading links into in-doc links in the Google Doc. Whether a click scrolls to a heading inside a list or a callout was not tested here; forum reports say it does not.
 
 **A folded (collapsed) section is its heading line with `<!-- {"fold":true} -->` appended**, for example `#### Raw notes<!-- {"fold":true} -->`. Writing that line with `edit_note` gives a collapsed section (verified 2026-10-12). A folded heading hides everything up to the next heading of the same or higher level, so put content you want hidden at the END of its parent section. The comment is part of the heading's address — `### Bio\n#### Raw notes<!-- {"fold":true} -->` — so take addresses from `read_note_outline` rather than typing them.

@@ -119,6 +119,11 @@ main() {
         "$(dirname "${BASH_SOURCE[0]}")/setup_claude_cleanup.sh" --uninstall
     fi
 
+    # Uninstall the daily session sweep
+    if [[ -f "$(dirname "${BASH_SOURCE[0]}")/setup_session_sweep.sh" ]]; then
+        "$(dirname "${BASH_SOURCE[0]}")/setup_session_sweep.sh" --uninstall
+    fi
+
     # Uninstall Claude plugin-cache cleanup
     if [[ -f "$(dirname "${BASH_SOURCE[0]}")/setup_cache_clean.sh" ]]; then
         "$(dirname "${BASH_SOURCE[0]}")/setup_cache_clean.sh" --uninstall

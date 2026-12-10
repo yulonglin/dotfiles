@@ -2,5 +2,9 @@
   {
     "command": "openAvatarOverlay",
     "key": null
+  },
+  {
+    "command": "temporaryChat",
+    "key": null
   }
 ]
