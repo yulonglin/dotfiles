@@ -166,16 +166,15 @@ def test_each_top_level_h2_is_one_collapsible_section():
 
 
 def test_a_section_is_a_div_with_the_h2_as_the_bodys_heading_sibling():
-    """The annotation layer labels a comment by `closest("section")`, else the
-    nearest preceding heading sibling. A <section> would relabel every comment
-    under an H3 with its H2."""
+    """Kept from the removed annotation layer, which labelled a comment by
+    `closest("section")`; the wrapper has stayed a div since."""
     out, _ = md2.render("## A\n\n### Sub\n\ntext\n")
     assert "<section" not in out
     assert re.search(r'<h2 id="a">A</h2>\s*<div class="sec-tools">.*?</div><div class="sec-body"', out)
 
 
 def test_no_text_nodes_in_the_controls():
-    """Dynamic labels are CSS generated content, so the layer's text search
+    """Dynamic labels are CSS generated content, so a text-anchored comment
     can never anchor a quote onto them."""
     out, _ = md2.render("# T\n\n## A\n\nx\n")
     for tag in re.findall(r"<(?:button|span|a)[^>]*class=\"(?:sec-toggle|seen-btn|chip seen-badge|unseen-sum|page-comment)[^>]*>(.*?)</", out):
@@ -242,7 +241,7 @@ def test_capabilities_flag_prints_the_exact_json_without_a_source():
     assert r.stdout == (
         '{"db":{"rules":[{"path":"seen","read":"admin","write":"owner"},'
         '{"path":"seen/{self}","read":"interact","write":"interact"}]},'
-        '"user":{},"comments":{"composer_only":true}}\n'
+        '"user":{},"comments":{"composer_only":true},"downloads":{}}\n'
     )
     json.loads(r.stdout)
 

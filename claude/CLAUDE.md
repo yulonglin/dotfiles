@@ -35,13 +35,13 @@ When uncertain, **ask rather than refuse silently**. Escalate anything that woul
 ## Defaults
 
 - **Use existing code** for experiments — correct hyperparams, full data, validated metrics; ad-hoc only for dry runs
-- **Test on real data** — a small real slice end-to-end (`limit=3-5`), not just unit tests. Never leave GPUs idle; 0% utilisation is a bug.
+- **Test on real data** — a small real slice end-to-end (`limit=3-5`), not just unit tests. Experiments add more gates: the `experiments` skill.
 - **Make work auditable** — the output directory or Artifact stands alone to a new colleague.
 
 ## Where Things Live
 
 **The standards are five checklists at `~/.claude/checklists/`** — writing, presentation, results-analysis (plus domain subskills), research, experiments. Skills route there rather than restating them; edit those rather than adding a rule.
 
-Rules auto-load from `~/.claude/rules/*.md` and `<repo>/.claude/rules/*.md`, holding only always-relevant judgment — activity-scoped procedure is a skill, listed by `catalog`. Specs, plans and reports are Artifacts — editable and commentable, source and built HTML committed under `artifacts/<slug>/`, reviewed through the platform's built-in artifact comments (`spec-artifact`, `artifacts-sync`). Each project's CLAUDE.md ends with `## Learnings`: `- description (YYYY-MM-DD)`, under 20, pruned past two weeks.
+Rules auto-load from `~/.claude/rules/*.md` and `<repo>/.claude/rules/*.md`, holding only always-relevant judgment — activity-scoped procedure is a skill, listed by `catalog`. Specs, plans and reports are Artifacts — editable and commentable, source and built HTML committed under `artifacts/<slug>/`, reviewed with native comments and `replace with:` edits (`spec-artifact`, `artifacts-sync`). Each project's CLAUDE.md ends with `## Learnings`: `- description (YYYY-MM-DD)`, under 20, pruned past two weeks.
 
 **Author name on papers: Lin Yulong** (family name first). In most other contexts it's "Yulong Lin".

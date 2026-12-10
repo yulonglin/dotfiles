@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """md2artifact - wrap a Markdown document in a reviewable HTML artifact.
 
-Renders Markdown to a self-contained page with a sticky table of contents
-built from the headings. Review happens through the Artifact platform's own
-comments (the ArtifactComments tool); this page carries no comment layer of its
-own (retired 2026-11-26). Task-list items render as read-only checkboxes.
+Renders Markdown to a self-contained page carrying the review affordances that
+the `artifact-writing` skill requires: a sticky table of contents built from
+the headings, task-list items that keep their state across a reload, and a
+"This page" row that hands over the page itself as HTML. Comments are the
+viewer's own native comments: the page adds a "Comment on this page" button
+and a `c` key that open the viewer's composer, and carries no comment store of
+its own (the select-to-comment layer was removed on 2026-11-30).
 
 For review it also renders ```diff fences as numbered unified diffs, folds
 each H2 section, marks each section New / Changed / seen per reader, turns a
@@ -23,6 +26,7 @@ raw `.md` silently loses all of that. Run it through here first.
     md2artifact spec.md                  # -> spec.review.html
     md2artifact spec.md -o /tmp/out.html
     md2artifact spec.md --title "P1 spec" --no-toc
+    md2artifact spec.md --states approve,approve-pending-edits,deny
     md2artifact --capabilities           # JSON to pass when publishing
     md2artifact spec.md --no-mermaid-check
 
@@ -55,12 +59,12 @@ SLUG_RE = re.compile(r"[^a-z0-9]+")
 
 # A localStorage key is shared by every page that derives the same one, and all
 # artifacts are read from one origin — so two pages with the same key show each
-# other's comments. `artifacts/<slug>/spec.md` is now the standard layout, which
+# other's ticks, folds and seen marks. `artifacts/<slug>/spec.md` is now the standard layout, which
 # would give EVERY spec the key "review-spec". These stems are therefore
 # qualified by their parent directory, which is the artifact slug and unique.
 # A SPECIFIC stem keeps its old key. A generic-stem page published before this
 # rule (2026-09-02) would derive a new key on rebuild and stop seeing its stored
-# comments: rebuild it with --key review-<stem> to keep them, accepting that it
+# state: rebuild it with --key review-<stem> to keep them, accepting that it
 # goes on sharing that key. There is deliberately no automatic migration from
 # the legacy shared key -- reading review-spec into a page is exactly the
 # cross-document leak this exists to stop.
@@ -1159,8 +1163,10 @@ def _diff_rows_html(rows: list[tuple]) -> str:
             for n in (old, new)
         )
         sign_html = f'<span class="ds">{html.escape(sign) or " "}</span>' if kind in {"add", "del", "ctx"} else ""
-        # The trailing newline is real text on purpose: a selection or copy
-        # spanning rows keeps its line breaks.
+        # The trailing newline is real text on purpose. A text-anchored comment
+        # is re-found by joining the page's text nodes, while a selection
+        # breaks lines between block rows; without a newline in the text the
+        # two never match and a comment spanning rows is lost on reload.
         out.append(
             f'<span class="dl dl-{kind}">{nums}{sign_html}'
             f'<span class="dc">{html.escape(text, quote=False)}</span>\n</span>'
@@ -1211,6 +1217,21 @@ def diff_passthrough(tokens: list[Token]) -> list[Token]:
 
 TASK_RE = re.compile(r"^\[([ xX])\]\s+")
 
+# A state reads as a task marker (`- [deny] the label`): the removed comment
+# export wrote it that way, and a session reading a reader's verdict back still
+# does. A state carrying a bracket or a newline would produce a line that no
+# longer parses back as a task item, so it is refused at build time. Everything
+# else is allowed: the state is a word the author chose.
+BAD_STATE_CHARS = re.compile(r"[\[\]\x00-\x1f\x7f]")
+
+
+def _inline_plain(children: list[Token]) -> str:
+    """The item's visible text, used only to derive a stable control id."""
+    return "".join(
+        c.content for c in children if c.type in {"text", "code_inline"}
+    ).strip()
+
+
 def _allocate_id(stem: str, used: set[str]) -> str:
     """Hand out `stem`, suffixing until the result is genuinely unused.
 
@@ -1231,20 +1252,52 @@ def _allocate_id(stem: str, used: set[str]) -> str:
     return candidate
 
 
-def _task_box(checked: bool) -> str:
-    """The opening markup of one read-only task checkbox, up to the label span."""
-    box = '<input type="checkbox" class="taskbox" disabled' + (" checked>" if checked else ">")
-    return f'<span class="task">{box}<span class="tasklabel">'
+def _state_control(sid: str, checked: bool, states: list[str] | None) -> str:
+    """The opening markup of one toggle control, up to the label span.
+
+    Two shapes, one contract. With no declared state set the control is a real
+    `<input type="checkbox">`, so Space toggles it and the browser supplies the
+    role; the page a reader already knows is unchanged. With a set declared it
+    is a `<button>` cycling through that set, which is keyboard-operable for
+    the same reason. Either way the wrapper carries `data-an-state-id`, which
+    is the only thing the page script looks for when it restores and stores
+    each control's state.
+
+    `[ ]` selects the first declared state and `[x]` the last, which is exactly
+    checkbox semantics when the set has two members.
+    """
+    wrap_attrs = f' data-an-state-id="{html.escape(sid, quote=True)}"'
+    if states:
+        value = states[-1] if checked else states[0]
+        wrap_attrs += (
+            ' data-an-states="'
+            + html.escape(json.dumps(states), quote=True)
+            + '"'
+        )
+        control = (
+            '<button type="button" class="anstatebtn" data-an-state="'
+            + html.escape(value, quote=True)
+            + '">'
+            + html.escape(value)
+            + "</button>"
+        )
+    else:
+        control = '<input type="checkbox" class="anstatebox"' + (
+            " checked>" if checked else ">"
+        )
+    return f'<span class="anstate"{wrap_attrs}>{control}<span class="anstatelabel">'
 
 
-def task_list_controls(tokens: list[Token]) -> list[Token]:
-    """Turn `- [ ] item` into a read-only checkbox, keeping the text quotable.
+def task_list_controls(tokens: list[Token], states: list[str] | None) -> list[Token]:
+    """Turn `- [ ] item` into a real toggle control, keeping the text quotable.
 
     Only the FIRST paragraph of a list item is rewritten, and only when its
     first text child starts with a task marker, so an ordinary list item and a
     `[ ]` appearing mid-sentence are both left alone. The label text stays
-    ordinary escaped Markdown output.
+    ordinary escaped Markdown output, so a comment can still quote it, while
+    the control's own text sits in its own element.
     """
+    used: set[str] = set()
     for i, tok in enumerate(tokens):
         if tok.type != "list_item_open":
             continue
@@ -1261,10 +1314,11 @@ def task_list_controls(tokens: list[Token]) -> list[Token]:
         if not m:
             continue
         kids[0].content = kids[0].content[m.end() :]
-        opener = _task_box(m.group(1).lower() == "x")
+        sid = _allocate_id(slugify(_inline_plain(kids))[:48] or "item", used)
+        opener = _state_control(sid, m.group(1).lower() == "x", states)
         kids.insert(0, Token("html_inline", "", 0, content=opener))
         kids.append(Token("html_inline", "", 0, content="</span></span>"))
-        tok.attrJoin("class", "task-item")
+        tok.attrJoin("class", "antask")
     return tokens
 
 
@@ -1297,7 +1351,68 @@ def task_list_controls(tokens: list[Token]) -> list[Token]:
 #
 # ```diff builds its markup itself and emits the fence body only as escaped
 # text, so it is the same kind of entry as mermaid, not svg.
-PASSTHROUGHS = [mermaid_passthrough, details_passthrough, svg_passthrough, diff_passthrough]
+CALLOUT_RE = re.compile(r"^\[!(NEW|CORRECTED|NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*")
+# NEW and CORRECTED mark updates; the other five are the GitHub / Bear alert types,
+# so the same Markdown renders as a callout in Bear, on GitHub and here.
+CALLOUT_LABELS = {"new": "New", "corrected": "Corrected", "note": "Note", "tip": "Tip",
+                  "important": "Important", "warning": "Warning", "caution": "Caution"}
+NEW_PILL_RE = re.compile(r"^(?:\[[ xX]\]\s+)?\{new\}")
+NEW_PILL_HTML = '<span class="new-pill" data-label="New"></span>'
+
+
+def callouts(tokens: list) -> list:
+    """Turn `> [!NEW] ...` / `> [!CORRECTED] ...` blockquotes into styled callouts.
+
+    The marker is recognised only at the very start of a blockquote's first
+    paragraph, read from the raw source, so an escaped `\\[!NEW]` stays literal.
+    The label is CSS generated content (data-label), never a text node, so
+    text-anchored comments don't shift.
+    """
+    for i, tok in enumerate(tokens):
+        if tok.type != "blockquote_open" or i + 2 >= len(tokens):
+            continue
+        if tokens[i + 1].type != "paragraph_open" or tokens[i + 2].type != "inline":
+            continue
+        inline = tokens[i + 2]
+        m = CALLOUT_RE.match(inline.content)
+        kids = inline.children or []
+        if not m or not kids or kids[0].type != "text" or not CALLOUT_RE.match(kids[0].content):
+            continue
+        kind = m.group(1).lower()
+        kids[0].content = CALLOUT_RE.sub("", kids[0].content, count=1)
+        tok.attrSet("class", f"callout callout-{kind}")
+        kids.insert(0, Token("html_inline", "", 0,
+                             content=f'<span class="callout-label" data-label="{CALLOUT_LABELS[kind]}"></span>'))
+        inline.children = kids
+    return tokens
+
+
+def new_pills(tokens: list) -> list:
+    """`{new}` at the start of a list item becomes a solid "New" pill.
+
+    Only a list item's leading `{new}` (after a task box, if any) counts, read
+    from the raw source: elsewhere, and escaped, it stays literal. Runs after
+    task_list_controls, so `- [ ] {new} item` keeps its checkbox.
+    """
+    for j, tok in enumerate(tokens):
+        if tok.type != "inline" or j < 2 or tokens[j - 1].type != "paragraph_open":
+            continue
+        if tokens[j - 2].type != "list_item_open" or not NEW_PILL_RE.match(tok.content):
+            continue
+        kids = tok.children or []
+        for k, kid in enumerate(kids):
+            if kid.type != "text":
+                continue
+            stripped = kid.content.lstrip()
+            if stripped.startswith("{new}"):
+                kid.content = stripped[len("{new}"):].lstrip()
+                kids.insert(k, Token("html_inline", "", 0, content=NEW_PILL_HTML))
+            break
+        tok.children = kids
+    return tokens
+
+
+PASSTHROUGHS = [mermaid_passthrough, details_passthrough, svg_passthrough, diff_passthrough, callouts]
 
 
 # ─── Review structure: priority tags, H2 sections, seen hashes ────────────────
@@ -1424,18 +1539,26 @@ def section_hash(md: MarkdownIt, section: list[Token]) -> str:
     """
     rendered = md.renderer.render(section, md.options, {})
     rendered = ID_ATTR_RE.sub("", rendered)
+    # Update markers are transient: adding or removing one must not mark the
+    # section Changed for a reader who already marked it seen.
+    rendered = MARKER_RE.sub("", rendered)
     return hashlib.sha256(rendered.encode("utf-8")).hexdigest()[:12]
 
 
-ID_ATTR_RE = re.compile(r' id="[^"]*"')
+ID_ATTR_RE = re.compile(r' (?:id|data-an-state-id)="[^"]*"')
+MARKER_RE = re.compile(r'<span class="(?:callout-label|new-pill)" data-label="[^"]*"></span>| class="callout callout-(?:new|corrected|note|tip|important|warning|caution)"')
 
 
 def _section_tokens(section: list[Token], slug: str, digest: str) -> list[Token]:
     """Wrap one section in its collapsible container and controls.
 
+    A <div>, not a <section>: the removed annotation layer labelled a comment
+    by its closest <section>, which would have reported prose under an H3 as
+    belonging to its H2. Nothing on the page depends on that choice now.
+
     Every label on these controls is CSS generated content from data-label,
-    never a text node, so a badge whose words change never lands in a
-    selection or a quoted comment.
+    never a text node: a text-anchored comment is re-found by searching the
+    page's text, and a badge whose words change must not be part of it.
     """
     body = f"{slug}--body"
     head = [
@@ -1470,15 +1593,18 @@ def _markdown() -> MarkdownIt:
 
 
 def render(
-    md_text: str
+    md_text: str, states: list[str] | None = None
 ) -> tuple[str, list[tuple[int, str, str]]]:
     """Return (html, headings) where headings are (level, slug, text)."""
     md = _markdown()
     tokens = md.parse(md_text)
     for passthrough in PASSTHROUGHS:
         tokens = passthrough(tokens)
-    tokens = task_list_controls(tokens)
+    # Not in PASSTHROUGHS: that list is token passes of one argument, and this
+    # one is parameterised by the document's declared state set.
+    tokens = task_list_controls(tokens, states)
     tokens = priority_tags(tokens)
+    tokens = new_pills(tokens)
 
     preamble, sections = split_sections(tokens)
     preamble = gather_lower(preamble)
@@ -1524,9 +1650,9 @@ def toc_html(headings: list[tuple[int, str, str]]) -> str:
 
 
 def build(
-    md_text: str, *, title: str, with_toc: bool, key: str
+    md_text: str, *, title: str, with_toc: bool, key: str, states: list[str] | None = None
 ) -> str:
-    body, headings = render(md_text)
+    body, headings = render(md_text, states)
     toc = toc_html(headings) if with_toc else ""
     shell_open = '<div class="shell has-toc">' if toc else '<div class="shell">'
     page = TEMPLATE.format(
@@ -1534,15 +1660,19 @@ def build(
         toc=toc,
         shell_open=shell_open,
         body=body,
-        key=html.escape(key, quote=True),
     )
-    return page + REVIEW_ASSETS
+    # PAGE_ASSETS last: its script snapshots the page for Download/Copy HTML
+    # as it starts, so the snapshot holds every script and style. REVIEW_ASSETS
+    # restores folds only on DOMContentLoaded, after the snapshot; ticks are
+    # restored after it too.
+    return page + REVIEW_ASSETS + PAGE_ASSETS.replace("__KEY__", html.escape(key, quote=True))
 
 
-# What a publish of this page should declare, for the seen marks (db + user)
-# and the page-level comment button (comments, composer only). Everything
-# degrades without it: seen marks fall back to localStorage and the comment
-# button stays hidden. `seen/{self}` is each reader's own document; the rule
+# What a publish of this page should declare, for the seen marks (db + user),
+# the page-level comment button and `c` key (comments, composer only) and the
+# "This page" Download HTML button (downloads, owner only). Everything degrades
+# without it: seen marks fall back to localStorage, the comment button stays
+# hidden, and Download shows disabled with a pointer to Copy HTML. `seen/{self}` is each reader's own document; the rule
 # at the `seen` prefix opens the siblings to `admin` readers only, so one
 # reader never sees another's marks.
 CAPABILITIES = {
@@ -1554,16 +1684,271 @@ CAPABILITIES = {
     },
     "user": {},
     "comments": {"composer_only": True},
+    "downloads": {},
 }
+
+
+# The page's own store and its "This page" row: task-list state, a refused-write
+# warning, and Download/Copy HTML. The root's `data-key` names every storage
+# key on the page (`an-state:`, `md2a-fold:`, `md2a-seen:`); those names are
+# kept from the removed annotation layer so ticks, folds and seen marks stored
+# by earlier builds are still found. `data-md2a` marks the page as an
+# md2artifact build.
+PAGE_ASSETS = r"""<style>
+/* The bullet is dropped only inside an UNORDERED list: a bare `li.antask` also
+   reaches an ordered checklist, where `list-style:none` would delete the step
+   numbers the author wrote the list as a numbered one to keep. */
+ul>li.antask{list-style:none}
+.anstate{display:inline-flex;align-items:baseline;gap:.45em}
+.anstatebox{flex:none;align-self:center;width:1em;height:1em;accent-color:var(--accent);cursor:pointer}
+.anstatebtn{flex:none;background:var(--code);color:var(--ink);border:1px solid var(--rule);
+ border-radius:999px;padding:.05em .6em;font:inherit;font-size:.8em;font-weight:650;
+ white-space:nowrap;cursor:pointer}
+.anstatebtn:hover{border-color:var(--accent);color:var(--accent)}
+.anstatebtn:focus-visible,.anstatebox:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.md2a-page{max-width:48rem;margin:3rem auto 5rem;padding:0 1rem;font-size:.86rem;color:var(--soft)}
+.md2a-bar{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
+.md2a-btn{background:transparent;color:var(--soft);border:1px solid var(--rule);border-radius:5px;
+ padding:.3rem .75rem;font:inherit;font-weight:600;cursor:pointer}
+.md2a-btn:hover{border-color:var(--accent);color:var(--accent)}
+.md2a-btn[disabled]{opacity:.45;cursor:default}
+.md2a-ok{background:var(--good-bg);color:var(--good);padding:.2rem .55rem;border-radius:5px}
+.md2a-warn{background:var(--bad);color:#fff;padding:.2rem .55rem;border-radius:5px}
+.md2a-lost{margin:0 0 .6rem}
+.md2a-lost[hidden]{display:none}
+@media print{.md2a-page{display:none}}
+</style>
+<div class="md2a-page" data-md2a="v1" data-key="__KEY__">
+<p class="md2a-lost" id="md2aLost" role="status" hidden><span class="md2a-warn">This browser did not store some ticks</span> &mdash; they show on this page until you close it.</p>
+<div class="md2a-bar">
+  <span>This page</span>
+  <button class="md2a-btn" id="md2aDownload" type="button" hidden>Download HTML</button>
+  <button class="md2a-btn" id="md2aCopy" type="button">Copy HTML</button>
+  <span id="md2aToast"></span>
+</div>
+</div>
+<script>
+(function () {
+"use strict";
+// The page as parsed, taken before this script restores a tick or the review
+// script folds a section: those are one reader's state, not the page.
+var PAGE_HTML = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
+var $ = function (id) { return document.getElementById(id); };
+var root = document.querySelector("[data-md2a]");
+var KEY = (root && root.dataset.key) || ("annot:" + document.title);
+
+// `getItem` cannot say WHY it returned null: a missing key and a read the
+// browser refused look identical, and reading a refusal as "nothing stored"
+// would blank a tick nobody unticked. A read that cares compares to FAILED.
+var FAILED = {};
+function lsRead(k) { try { return localStorage.getItem(k); } catch (e) { return FAILED; } }
+function lsSet(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } }
+
+// ---- task-list state -------------------------------------------------------
+// One key per control, `an-state:<key>:<id>`. Two tabs ticking different items
+// write different keys, so there is nothing to reconcile; two tabs ticking the
+// same item resolve last-writer-wins. No write is derived from a read, so a
+// stale or failed read cannot clobber another control's value.
+var STATES = "an-states:" + KEY;           // the older shared document, read only
+var STATE_PREFIX = "an-state:" + KEY + ":";
+function stateKeyOf(id) { return STATE_PREFIX + id; }
+function stateIdOf(key) {
+  return (typeof key === "string" && key.indexOf(STATE_PREFIX) === 0)
+    ? key.slice(STATE_PREFIX.length) : null;
+}
+function readStateKey(id) { return lsRead(stateKeyOf(id)); }
+// An id with no per-item value falls back to the shared document an older
+// layer wrote. It is read where it lies, never written or deleted, so there is
+// no migration pass to finish and a rolled-back page still finds every tick.
+function readState(id) {
+  var v = readStateKey(id);
+  if (v !== null) return v;                 // a stored value, or FAILED
+  var raw = lsRead(STATES), d = null;
+  if (raw === FAILED) return FAILED;
+  try { d = JSON.parse(raw || "null"); } catch (e) {}
+  return (d && typeof d === "object" && !Array.isArray(d) && typeof d[id] === "string") ? d[id] : null;
+}
+var pendingStates = {};   // id -> value this tab wrote that the store did not take
+var stateDefaults = {};   // id -> the value the document itself shipped
+function hasPending() { return Object.keys(pendingStates).length > 0; }
+function showLost() { $("md2aLost").hidden = !hasPending(); }
+// THE WRITE RULE: write the one key this control owns, then read that key
+// back. `setItem` returning is not evidence -- a browser that silently drops
+// the write would otherwise hide the loss -- so the warning comes from what
+// the store holds afterwards.
+function writeState(id, value) {
+  lsSet(stateKeyOf(id), value);
+  if (readStateKey(id) === value) delete pendingStates[id];
+  else pendingStates[id] = value;
+  paintStateId(id);
+  showLost();
+}
+// Pending over stored over the document's own value.
+function paintState(u) {
+  var id = u.dataset.anStateId;
+  if (!stateDefaults.hasOwnProperty(id)) stateDefaults[id] = stateValue(u);
+  var v = pendingStates.hasOwnProperty(id) ? pendingStates[id] : readState(id);
+  // A failed read says nothing about the stored value: leave what is shown.
+  if (v === FAILED) return;
+  if (typeof v !== "string" || !applyState(u, v)) applyState(u, stateDefaults[id]);
+}
+function stateUnits() { return Array.prototype.slice.call(document.querySelectorAll("[data-an-state-id]")); }
+function paintStateId(id) {
+  stateUnits().forEach(function (u) { if (u.dataset.anStateId === id) paintState(u); });
+}
+function syncStateDom() { stateUnits().forEach(paintState); }
+function stateSetOf(unit) {
+  var raw = unit.getAttribute("data-an-states");
+  if (!raw) return null;
+  var a; try { a = JSON.parse(raw); } catch (e) { return null; }
+  return (Array.isArray(a) && a.length) ? a : null;
+}
+function stateLabel(unit) {
+  var l = unit.querySelector(".anstatelabel");
+  return ((l ? l.textContent : unit.textContent) || "").trim().replace(/\s+/g, " ");
+}
+function stateValue(unit) {
+  var box = unit.querySelector(".anstatebox");
+  if (box) return box.checked ? "x" : " ";
+  var b = unit.querySelector(".anstatebtn");
+  return b ? (b.dataset.anState || "") : "";
+}
+// A value outside the control's set is refused rather than shown: a rebuilt
+// page can meet a key written under a different state set.
+function applyState(unit, value) {
+  var box = unit.querySelector(".anstatebox");
+  if (box) {
+    if (value !== "x" && value !== " ") return false;
+    box.checked = value === "x";
+    return true;
+  }
+  var b = unit.querySelector(".anstatebtn"), set = stateSetOf(unit);
+  if (!b || !set || set.indexOf(value) < 0) return false;
+  b.dataset.anState = value;
+  b.textContent = value;
+  b.setAttribute("aria-label", stateLabel(unit) + ": " + value);
+  return true;
+}
+function wireStates() {
+stateUnits().forEach(function (unit) {
+  var id = unit.dataset.anStateId;
+  var box = unit.querySelector(".anstatebox"), btn = unit.querySelector(".anstatebtn");
+  // Read before anything stored is applied: the author's own `[x]`.
+  stateDefaults[id] = stateValue(unit);
+  if (box) {
+    box.setAttribute("aria-label", stateLabel(unit));
+    box.addEventListener("change", function () { writeState(id, box.checked ? "x" : " "); });
+    return;
+  }
+  if (!btn) return;
+  var set = stateSetOf(unit) || [];
+  if (set.length && set.indexOf(stateDefaults[id]) < 0) stateDefaults[id] = set[0];
+  // A <button> fires click on Enter and Space, so cycling needs no key handler.
+  btn.addEventListener("click", function () {
+    if (!set.length) return;
+    var next = set[(set.indexOf(btn.dataset.anState) + 1) % set.length];
+    if (!applyState(unit, next)) return;
+    writeState(id, next);
+  });
+});
+syncStateDom();
+window.addEventListener("storage", onStorage);
+window.addEventListener("beforeunload", onBeforeUnload);
+}
+// A second tab's write is authoritative for the one control it carried. A null
+// key is `localStorage.clear()` in the other tab, which takes every key.
+function onStorage(e) {
+  var id = stateIdOf(e.key);
+  if (e.key !== null && id === null) return;
+  (id === null ? Object.keys(pendingStates) : [id]).forEach(function (k) {
+    if (pendingStates.hasOwnProperty(k) && readStateKey(k) === pendingStates[k]) delete pendingStates[k];
+  });
+  if (id === null) syncStateDom(); else paintStateId(id);
+  showLost();
+}
+// A tick the store refused lives only in this tab, so closing it asks first.
+function onBeforeUnload(e) {
+  if (!hasPending()) return;
+  e.preventDefault();
+  e.returnValue = "";
+}
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", wireStates);
+else wireStates();
+
+// ---- this page as HTML -----------------------------------------------------
+function pageFilename() {
+  var slug = (document.title || "page").toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80);
+  return (slug || "page") + ".html";
+}
+function toast(html, ms) {
+  var t = $("md2aToast"); t.innerHTML = html;
+  setTimeout(function () { t.innerHTML = ""; }, ms || 2400);
+}
+// In the viewer, Download works only through the `downloads` capability (the
+// owner, on a page published with it); without it the button shows disabled
+// and points at Copy HTML, since an `<a download>` is inert in the viewer's
+// sandbox. With no `window.claude` the page is a local file, where it works.
+var downloads = null, dlBtn = $("md2aDownload");
+function downloadUnavailable() {
+  dlBtn.hidden = false; dlBtn.disabled = true;
+  dlBtn.textContent = "Download HTML (not available here)";
+  dlBtn.title = "This viewer does not let the page save files. Copy HTML works everywhere.";
+}
+function saveLocally() {
+  var url = URL.createObjectURL(new Blob([PAGE_HTML], { type: "text/html" }));
+  var a = document.createElement("a");
+  a.href = url; a.download = pageFilename();
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+}
+if (window.claude && typeof window.claude.use === "function") {
+  Promise.resolve().then(function () { return window.claude.use("downloads"); })
+    .then(function (d) { if (d) { downloads = d; dlBtn.hidden = false; } else downloadUnavailable(); },
+          downloadUnavailable);
+} else {
+  dlBtn.hidden = false;
+}
+dlBtn.addEventListener("click", function () {
+  if (!downloads) { if (!dlBtn.disabled) saveLocally(); return; }
+  Promise.resolve().then(function () { return downloads.save({ filename: pageFilename(), data: PAGE_HTML }); })
+    .then(function (r) { if (r && r.status === "saved") toast('<span class="md2a-ok">saved</span>'); },
+          function (e) {
+            var code = e && e.code;
+            if (code === "declined") return;
+            if (code === "rate_limited") { toast('<span class="md2a-warn">a save prompt is already open</span>', 3000); return; }
+            downloadUnavailable();
+            toast('<span class="md2a-warn">download unavailable here — use Copy HTML</span>', 4000);
+          });
+});
+$("md2aCopy").addEventListener("click", function () {
+  function fallback() {
+    var ta = document.createElement("textarea"), ok = false;
+    ta.value = PAGE_HTML;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed"; ta.style.top = "0"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select();
+    try { ok = document.execCommand("copy") === true; } catch (e) { ok = false; }
+    ta.remove();
+    return ok;
+  }
+  function report(ok) {
+    toast(ok ? '<span class="md2a-ok">page HTML copied</span>'
+             : '<span class="md2a-warn">clipboard blocked here</span>', ok ? 2400 : 4000);
+  }
+  var p;
+  try { p = navigator.clipboard.writeText(PAGE_HTML); } catch (e) { report(fallback()); return; }
+  Promise.resolve(p).then(function () { report(true); }, function () { report(fallback()); });
+});
+})();
+</script>
+"""
 
 
 # Collapsible sections, seen marks, link reveal and the page comment button.
 # Kept out of TEMPLATE so it needs no doubled braces. Every feature works with
 # no `window.claude` at all; the capabilities only light things up.
 REVIEW_ASSETS = r"""<style>
-.task-item{list-style:none}
-.task{display:inline-flex;align-items:baseline;gap:.45em}
-.taskbox{flex:none;align-self:center;width:1em;height:1em;margin:0}
 .page-tools{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;margin:0 0 1.4rem;font-size:.86rem}
 .page-tools:not(:has(> :not([hidden]))){display:none}
 .unseen-sum,.page-comment,.seen-btn,.chip{font:inherit}
@@ -1634,11 +2019,10 @@ pre.diff>code{display:inline-block;min-width:100%;padding:.35rem 0}
   }
 
   function init() {
-    // The page's storage key, read at run time (it is user input, so it is
-    // never interpolated into this script). Same value the retired comment
-    // layer used, so readers keep their fold and seen state across a rebuild.
-    var doc = document.querySelector(".doc[data-key]");
-    var KEY = (doc && doc.dataset.key) || ("annot:" + document.title);
+    // The page key, read at run time off the page root (it is user input, so
+    // it is never interpolated into this script).
+    var root = document.querySelector("[data-md2a]");
+    var KEY = (root && root.dataset.key) || ("annot:" + document.title);
     var FOLD = "md2a-fold:" + KEY + ":";
     var SEEN = "md2a-seen:" + KEY;
     var secs = Array.prototype.slice.call(document.querySelectorAll(".doc .sec[data-sec]"));
@@ -1680,24 +2064,6 @@ pre.diff>code{display:inline-block;min-width:100%;padding:.35rem 0}
     window.addEventListener("hashchange", revealHash);
     revealHash();
 
-    // A selection that crosses a folded section or a closed details element opens
-    // it, so a platform comment anchored on that selection quotes the text the
-    // reader actually sees.
-    function unfoldSelection() {
-      var sel = window.getSelection && window.getSelection();
-      if (!sel || !sel.rangeCount || sel.isCollapsed) return;
-      var r = sel.getRangeAt(0);
-      secs.forEach(function (sec) {
-        if (!isOpen(sec) && r.intersectsNode(part(sec, ".sec-body"))) setOpen(sec, true, true);
-      });
-      Array.prototype.forEach.call(document.querySelectorAll(".doc details:not([open])"), function (d) {
-        for (var c = d.firstElementChild; c; c = c.nextElementSibling) {
-          if (c.tagName !== "SUMMARY" && r.intersectsNode(c)) { d.open = true; return; }
-        }
-      });
-    }
-    document.addEventListener("selectionchange", unfoldSelection);
-    window.addEventListener("mouseup", unfoldSelection, true);
 
     // -- Seen marks: {sectionId: hash} per reader --
     // "" is the unseen tombstone: a merge write can set a key but not delete
@@ -1878,7 +2244,34 @@ pre.diff>code{display:inline-block;min-width:100%;padding:.35rem 0}
           .catch(function (e) { if (e && e.code === "unavailable") cbtn.hidden = true; });
       });
     });
+
+    // -- Keyboard shortcut: "c" opens the viewer's native comment composer --
+    // On the selected text if there is a selection inside the page, else on the
+    // nearest section heading above the viewport's top third. Never while the
+    // reader is typing (inputs, textareas, contenteditable).
+    capability("comments").then(function (comments) {
+      if (!comments || typeof comments.openComposer !== "function") return;
+      document.addEventListener("keydown", function (ev) {
+        if (ev.key !== "c" || ev.metaKey || ev.ctrlKey || ev.altKey || ev.repeat) return;
+        var t = ev.target;
+        if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+        var doc = document.querySelector(".doc") || document.body;
+        var sel = window.getSelection && window.getSelection();
+        var target;
+        if (sel && sel.rangeCount && !sel.isCollapsed && doc.contains(sel.getRangeAt(0).commonAncestorContainer)) {
+          target = { range: sel.getRangeAt(0) };
+        } else {
+          var heads = doc.querySelectorAll("h1, h2, h3"), pick = heads[0], line = window.innerHeight / 3;
+          for (var i = 0; i < heads.length; i++) { if (heads[i].getBoundingClientRect().top <= line) pick = heads[i]; }
+          target = { element: pick || doc };
+        }
+        ev.preventDefault();
+        Promise.resolve().then(function () { return comments.openComposer(target); }).catch(function () {});
+      });
+    });
   }
+  // After DOMContentLoaded, so the page snapshot PAGE_ASSETS takes as its
+  // script starts is the clean page rather than this reader's folded state.
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
   else init();
 })();
@@ -1892,16 +2285,19 @@ TEMPLATE = """<title>{title}</title>
   --bg:#faf9f7; --panel:#fff; --ink:#1a1a1a; --soft:#5d5a55; --rule:#e4dfd7;
   --accent:#bd5d3a; --accent-bg:#f7e9e2; --good:#2f6b4f; --good-bg:#e4f0e9;
   --bad:#a33f2a; --bad-bg:#f9e4de; --code:#f4f2ee; --mark:#fbe6a2;
+  --head:#1f4e79; --strong:#6b3fa0;
 }}
 @media (prefers-color-scheme: dark) {{ :root:not([data-theme="light"]) {{
   --bg:#17181a; --panel:#1f2124; --ink:#eceae6; --soft:#a9a59e; --rule:#34373c;
   --accent:#e08a63; --accent-bg:#35251f; --good:#7fc39c; --good-bg:#1d2b24;
   --bad:#e08a75; --bad-bg:#33211d; --code:#191b1e; --mark:#5c4a15;
+  --head:#8ab4f8; --strong:#c4a5f0;
 }} }}
 :root[data-theme="dark"] {{
   --bg:#17181a; --panel:#1f2124; --ink:#eceae6; --soft:#a9a59e; --rule:#34373c;
   --accent:#e08a63; --accent-bg:#35251f; --good:#7fc39c; --good-bg:#1d2b24;
   --bad:#e08a75; --bad-bg:#33211d; --code:#191b1e; --mark:#5c4a15;
+  --head:#8ab4f8; --strong:#c4a5f0;
 }}
 *{{box-sizing:border-box}}
 body{{background:var(--bg);color:var(--ink);margin:0;padding:2.5rem 1rem 6rem;
@@ -1921,6 +2317,31 @@ body{{background:var(--bg);color:var(--ink);margin:0;padding:2.5rem 1rem 6rem;
 h1{{font-size:1.75rem;line-height:1.25;margin:0 0 .8rem;letter-spacing:-.015em}}
 h2{{font-size:1.2rem;margin:2.4rem 0 .7rem;padding-bottom:.32rem;border-bottom:1px solid var(--rule)}}
 h3{{font-size:1.02rem;margin:1.7rem 0 .45rem}}
+h1,h2,h3,h4{{color:var(--head)}}
+strong,b{{color:var(--strong)}}
+blockquote.callout{{border-left-width:5px;border-radius:0 8px 8px 0;padding:.55rem 1rem}}
+blockquote.callout-new{{border-left-color:var(--good);background:var(--good-bg)}}
+blockquote.callout-corrected{{border-left-color:var(--accent);background:var(--mark)}}
+.callout-label{{display:inline-block;font-size:.7rem;font-weight:700;letter-spacing:.06em;
+ text-transform:uppercase;padding:.08rem .5rem;border-radius:4px;margin-right:.5rem;vertical-align:.12em}}
+.callout-label::before{{content:attr(data-label)}}
+.callout-new .callout-label::before{{content:"\\2728\\00a0" attr(data-label)}}
+.callout-new .callout-label{{background:var(--good);color:var(--bg)}}
+.callout-corrected .callout-label{{background:var(--accent);color:var(--bg)}}
+blockquote.callout-note{{border-left-color:var(--head);background:var(--code)}}
+blockquote.callout-tip{{border-left-color:var(--good);background:var(--good-bg)}}
+blockquote.callout-important{{border-left-color:var(--strong);background:var(--code)}}
+blockquote.callout-warning{{border-left-color:var(--accent);background:var(--mark)}}
+blockquote.callout-caution{{border-left-color:var(--bad);background:var(--bad-bg)}}
+.callout-note .callout-label{{background:var(--head);color:var(--bg)}}
+.callout-tip .callout-label{{background:var(--good);color:var(--bg)}}
+.callout-important .callout-label{{background:var(--strong);color:var(--bg)}}
+.callout-warning .callout-label{{background:var(--accent);color:var(--bg)}}
+.callout-caution .callout-label{{background:var(--bad);color:var(--bg)}}
+.new-pill{{display:inline-block;font-size:.66rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;
+ padding:.04rem .42rem;border-radius:4px;margin-right:.35rem;vertical-align:.12em;background:var(--good);color:var(--bg)}}
+.new-pill::before{{content:"\\2728\\00a0" attr(data-label)}}
+a strong,a b,h1 strong,h2 strong,h3 strong,h4 strong{{color:inherit}}
 p,li{{margin:0 0 .85rem}}
 ul,ol{{padding-left:1.35rem}}
 blockquote{{margin:1rem 0;padding:.1rem 1rem;border-left:3px solid var(--accent);
@@ -1956,7 +2377,7 @@ details[open]>summary{{border-bottom:1px solid var(--rule);border-radius:7px 7px
 </style>
 {shell_open}
 {toc}
-<div class="doc" data-key="{key}">
+<div class="doc">
 {body}
 </div>
 </div>
@@ -2011,10 +2432,17 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--title", help="page title (default: first H1, else the filename stem)")
     ap.add_argument("--no-toc", action="store_true", help="omit the table of contents")
     ap.add_argument(
+        "--states",
+        metavar="A,B,C",
+        help="comma-separated state set for task-list items, cycled on click "
+        "(e.g. approve,approve-pending-edits,deny). Default: a plain checkbox. "
+        "`- [ ]` starts at the first state, `- [x]` at the last",
+    )
+    ap.add_argument(
         "--key",
-        help="localStorage key for fold and seen state (default: derived from the filename, "
+        help="localStorage key for ticks, folds and local seen marks (default: derived from the filename, "
         "qualified by the parent directory for a generic stem like spec.md, so "
-        "republishing the same document keeps its comments and two specs never share them)",
+        "republishing the same document keeps its state and two specs never share it)",
     )
     ap.add_argument(
         "--no-mermaid-check",
@@ -2033,6 +2461,21 @@ def main(argv: list[str] | None = None) -> int:
     if not args.source.is_file():
         ap.error(f"no such file: {args.source}")
 
+    states: list[str] | None = None
+    if args.states is not None:
+        states = [p.strip() for p in args.states.split(",") if p.strip()]
+        if len(states) < 2:
+            ap.error("--states needs at least two comma-separated states")
+        if len(set(states)) != len(states):
+            ap.error("--states must not repeat a state")
+        bad = [st for st in states if BAD_STATE_CHARS.search(st)]
+        if bad:
+            ap.error(
+                "--states must not contain '[', ']' or a control character "
+                f"({', '.join(repr(st) for st in bad)}): the export writes each "
+                "state inside the brackets of a Markdown task line, and those "
+                "characters stop that line parsing back"
+            )
     text = args.source.read_text(encoding="utf-8")
     if not args.no_mermaid_check:
         faults = mermaid_faults(text)
@@ -2053,8 +2496,15 @@ def main(argv: list[str] | None = None) -> int:
 
     out = args.output or args.source.with_suffix(".review.html")
     key = args.key or storage_key(args.source)
+    if not args.key and key != f"review-{slugify(args.source.stem)}":
+        print(
+            f"md2artifact: storage key qualified by directory: {key} "
+            "(a page published before 2026-09-02 from this filename keeps its "
+            f"stored state only with --key review-{slugify(args.source.stem)})",
+            file=sys.stderr,
+        )
     out.write_text(
-        build(text, title=title, with_toc=not args.no_toc, key=key),
+        build(text, title=title, with_toc=not args.no_toc, key=key, states=states),
         encoding="utf-8",
     )
     print(out)

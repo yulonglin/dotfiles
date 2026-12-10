@@ -572,6 +572,10 @@ tools/*/.claude/
 .claude/tasks/
 .claude/worktrees/
 .claude/autopilot/
+# Other tools' worktrees and Codex plugin staging: local state that dotfiles-sync
+# would otherwise commit (36M of staging found untracked on 2026-12-06)
+/.worktrees/
+/codex/plugins/.marketplace-plugin-source-staging/
 *archive*
 
 # Plugin registry (machine-specific absolute paths, rebuilt by `claude-context --sync`)

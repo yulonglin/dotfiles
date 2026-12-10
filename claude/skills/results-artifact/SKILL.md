@@ -42,11 +42,11 @@ State the factors the result can be sliced by, and slice by them when a slice co
 
 - the question is what the page must **show** or how it is reviewed — evidence links, provenance, transcript review, commenting, the per-finding shape: `~/.claude/checklists/results-analysis.md`
 - the question is the page's **form** — headings as claims, numbers in plots, terminology and FAQ, attention and progressive disclosure, slides: `~/.claude/checklists/presentation.md`
-- you need **page mechanics** — collapsible units, transcript rendering, platform comments, `md2artifact`, publishing and republishing: the `artifact-writing` skill
+- you need **page mechanics** — collapsible units, transcript rendering, comments, `md2artifact`, publishing and republishing: the `artifact-writing` skill
 - the metric's ground truth is a **judge**: the `llm-judge` skill, for prompt design, blinding, fan-out and persistence
 - the thing being analysed is a **monitor or judge** — errors, disagreements, comparative advantage: `~/.claude/checklists/results-analysis/monitoring.md`
 - a chart needs drawing: `house-plots` for papers, the built-in `dataviz` for artifact pages
 
 ## Why this file keeps content
 
-Five checklists hold the standards and skills route to them, but the machinery above is deliberately not in a checklist: it is reference a reader reaches for while computing a number, not an item to judge a draft against. `~/.claude/checklists/README.md` has the split; `claude/rules/research-core.md` carries the always-on integrity red lines, and `~/.claude/checklists/research.md` the four variables every design states.
+Five checklists hold the standards and skills route to them, but the machinery above is deliberately not in a checklist: it is reference a reader reaches for while computing a number, not an item to judge a draft against. `~/.claude/checklists/README.md` has the split; the `research-integrity` skill carries the integrity red lines, and `~/.claude/checklists/research.md` the four variables every design states.

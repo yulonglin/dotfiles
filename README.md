@@ -184,7 +184,8 @@ API keys are stored in [Bitwarden Secrets Manager](https://bitwarden.com/product
 ```bash
 secrets                  # Status header, plus a menu at an interactive terminal
 secrets init             # First-time setup on this machine: save the BWS access token
-secrets edit             # Add/update/delete secrets (fzf TUI, or: secrets edit KEY VALUE)
+secrets set KEY [VALUE]  # Add or update one secret
+secrets edit             # Browse, add, update or delete secrets (fzf TUI)
 secrets ls [ENV]         # Env names, their active BWS key, blocked siblings
 secrets get ENV          # Print one value to stdout
 secrets use ENV          # Choose which BWS key an ambiguous env name resolves to

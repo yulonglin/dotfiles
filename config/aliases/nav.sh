@@ -26,6 +26,7 @@ alias vault='cd $VAULT_DIR'
 if [[ "$OSTYPE" == darwin* ]]; then
     alias documents='cd ~/Documents'
     alias admin='cd ~/Documents/admin'
+    alias comms='cd ~/Documents/comms'
 fi
 
 alias cot='cd $PROJECTS_DIR/nla-vs-cot'

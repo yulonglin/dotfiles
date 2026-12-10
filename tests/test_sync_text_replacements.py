@@ -6,6 +6,7 @@ Covers:
   (c) Phrases don't bleed between same-raw-shortcut entries in different collections.
   (d) cmd_diff's shortcut set keeps cc.plan and prod.plan distinct.
   (e) uid uniqueness — duplicate uid raises an error; missing uid is accepted.
+  (f) Alfred's per-machine auto-expand toggle: absent key reads as off.
 
 No live DB or Alfred I/O — all in-memory / temp files.
 """
@@ -196,6 +197,42 @@ class TestValidateUids:
         s_missing = Snippet(shortcut="exp", phrase="y", uid="", collection="coding-agents")
         errors = validate_uids([s_real, s_missing])
         assert errors == []
+
+
+class TestAlfredAutoexpand:
+    """(f) Alfred's auto-expand toggle is per machine (preferences/local/<localhash>/); absent key = off."""
+
+    HASH = "1f5eae82c46d7d0bc7b44ceede2611e6c0bba92b"
+
+    def _check(self, plist: dict | None, write_hash: bool = True) -> bool | None:
+        import json
+        import plistlib
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "Alfred.alfredpreferences"
+            snippets_dir = root / "snippets"
+            snippets_dir.mkdir(parents=True)
+            app_prefs = Path(tmp) / "prefs.json"
+            if write_hash:
+                app_prefs.write_text(json.dumps({"localhash": self.HASH}))
+            if plist is not None:
+                p = root / "preferences" / "local" / self.HASH / "features" / "clipboard" / "prefs.plist"
+                p.parent.mkdir(parents=True)
+                p.write_bytes(plistlib.dumps(plist))
+            return sut.alfred_autoexpand_enabled(snippets_dir, app_prefs)
+
+    def test_key_absent_means_off(self) -> None:
+        assert self._check({"enabled": True}) is False
+
+    def test_key_true_means_on(self) -> None:
+        assert self._check({"enabled": True, "autoExpandSnippets": True}) is True
+
+    def test_missing_plist_means_off(self) -> None:
+        assert self._check(None) is False
+
+    def test_unreadable_local_hash_is_unknown(self) -> None:
+        assert self._check({"autoExpandSnippets": True}, write_hash=False) is None
 
 
 # ── Standalone runner (no pytest required) ───────────────────────────────────

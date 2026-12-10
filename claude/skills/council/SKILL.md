@@ -23,7 +23,7 @@ Question 1 picks the block. The five text-only rungs reason over text they are h
 | **advisor** | `advisor()` | 1 | — | seconds | About work it can already see. No brief to write — always try this first |
 | **one family** | `openrouter-cli ask <alias> "…"` | 1 | $0.01–0.08 | seconds | Bounded, and you want one genuinely different prior on it |
 | **advisors** | `openrouter-cli council advise "…"` | 3 | ~$0.14 | seconds | Real but not contested: Gemini 4 Neon plus the two strongest models, every answer, no synthesis |
-| **agentic** | `codex-companion` (GPT), `opencode run` (others) | many | varies | minutes | Only answerable by *running* things — reading the repo, running tests, iterating |
+| **agentic** | the `astra` agent (GPT, through model-router), `opencode run` (others) | many | varies | minutes | Only answerable by *running* things — reading the repo, running tests, iterating |
 | **agentic council** | Workflow tool with `council.workflow.js` in this skill's directory, or the Agent tool by hand — *Running an agentic council* | many per seat, ×2 with `rank` | varies | minutes | Only answerable by running things **and** contested — a diff, a hook, a test suite where competent reviewers would reach different verdicts |
 | **council** | `openrouter-cli council ask "…"` | 1 request, 9 models | ~$0.34 | ~1 min | Genuinely contested: you need the spread of opinion, not one view |
 | **council --rank** | `openrouter-cli council ask "…" --rank` | 17 requests | ~$0.60 | ~2 min | So contested that you need to know which answer *the other models* found strongest |
@@ -134,7 +134,7 @@ openrouter-cli council roster --check  # ...and whether the indices have moved
 openrouter-cli models --check          # every configured slug vs the live catalogue
 ```
 
-Seats are chosen from the Epoch Capabilities Index averaged with Artificial Analysis (its API when `AA_API_KEY` is set, else its public model pages): the highest scorer per family under a price cap, preferring a newer sibling **in the same product line** when the index has not scored it yet or when its Epoch 95% interval overlaps the leader's. Both guards are load-bearing — without the cap the rule buys 0.6 index points for 15x the price, and without the product-line constraint "newest" seats a roster of cheap `-flash` and `-mini` tiers. That constraint bites only on the *recency* step: a `-flash` model that genuinely tops its family on the index is seated on merit, which is why the google seat is one.
+Seats are chosen from the Epoch Capabilities Index, with Artificial Analysis (its API when `AA_API_KEY` is set, else its public model pages) filling only the models Epoch has not scored yet, mapped into Epoch points by a line fitted on the models both score: the highest scorer per family under a price cap, preferring a newer sibling **in the same product line** when the index has not scored it yet or when its Epoch 95% interval overlaps the leader's. Both guards are load-bearing — without the cap the rule buys 0.6 index points for 15x the price, and without the product-line constraint "newest" seats a roster of cheap `-flash` and `-mini` tiers. That constraint bites only on the *recency* step: a `-flash` model that genuinely tops its family on the index is seated on merit, which is why the google seat is one.
 
 **Do not hand-edit the seats block.** It sits between `# BEGIN council-auto` / `# END council-auto` and a refresh overwrites it. Change the *rule* — `families`, `max_output_price`, `max_input_price` — or the chair, which is hand-picked. A seat whose `basis` is `newest-in-line` is seated on **recency alone**; say so if you quote the roster as evidence of capability.
 
@@ -220,7 +220,7 @@ De-duplicate first: three families raising one point is **one finding with three
 |---|---|
 | (a) Factual / statistical errors | A number, a test, or a claim about the data that is wrong |
 | (b) Overclaims and missing nulls | Causal verbs the design does not support; a rate with no null or ceiling; an interval omitting a known source of variation |
-| (c) Presentation and clarity | Topic headings that should be claims, numbers in prose that should be a figure, undefined jargon |
+| (c) Presentation and clarity | Results headings that should be claims, setup headings with a summary bolted on, numbers in prose that should be a figure, undefined jargon |
 | **(d) Disagreements between members** | Where seats reached opposite conclusions on the same passage |
 
 **(d) is the highest-signal bucket and must never be averaged away.** Report both positions and who held each, then adjudicate against the data yourself. A synthesis that resolves a contradiction into a middle position has destroyed the finding — the chair is instructed not to, and you should check that it did not.
@@ -244,13 +244,13 @@ Seats are pinned rather than floating precisely so provenance survives. Floating
 
 ## Two rungs can run your code; the second seats several families
 
-`codex-companion` gives GPT a real agentic loop over the code; OpenCode is the equivalent for every other family. GPT agentic coding always goes through codex-companion; OpenCode covers the rest. For **several** families over one repo, use routed subagents instead — one process per family with the checkout already attached, rather than one external CLI per family (*Running an agentic council* above).
+The `astra` agent gives GPT a real agentic loop over the code inside Claude Code, routed through model-router with the repo tools attached; OpenCode is the equivalent for families without a routed agent. Set `effort` on the Agent call, and do not use the Sol-pinned `model-router:adversarial-code-reviewer` or `model-router:plan-reviewer` for this. For **several** families over one repo, use routed subagents instead — one process per family with the checkout already attached, rather than one external CLI per family (*Running an agentic council* above).
 
 | You want | Invocation |
 |---|---|
-| Code-level critique of a diff | Monitor tool, `codex-companion adversarial-review` |
-| Critique of a written plan | Monitor tool, `codex-companion plan-review` |
-| Open-ended investigation | Monitor tool, `codex-companion task` |
+| Code-level critique of a diff | Agent tool, `astra`, briefed with the scope (`git diff main...HEAD` or uncommitted changes) and the worktree path |
+| Critique of a written plan | Agent tool, `astra`, briefed with the plan's path and the decisions already fixed |
+| Open-ended investigation | Agent tool, `astra` (or `sol` for long autonomous work) |
 | Agentic coding, non-GPT | `opencode run -m openrouter/<slug> "<brief>"` |
 | Judgement or research taste, Anthropic | Agent tool, `model: "fable"` |
 | Several families reviewing one diff, hook or suite | The agentic council: Workflow tool with `council.workflow.js`, or one Agent call per family |

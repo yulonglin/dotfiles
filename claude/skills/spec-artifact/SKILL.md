@@ -1,6 +1,6 @@
 ---
 name: spec-artifact
-description: Write and publish a spec or plan — the three mandatory sections, what to leave out, per-requirement variables, the publish-and-comment review loop, and where plans come from. Also use to apply the platform comments left on a published spec back to its source.
+description: Write and publish a spec or plan — the three mandatory sections, what to leave out, per-requirement variables, the commentable publish round-trip, and where plans come from. Also use to apply Yulong's native comments and "replace with:" edits on a published spec back to its source.
 ---
 
 # Writing A Spec
@@ -11,7 +11,7 @@ Those three names are structural and exempt from the assert-the-finding standard
 
 Everything else is opt-in. Include a section only when there is a real answer for it, otherwise delete it — never fill it with "N/A" or "TBD". A three-section spec is complete, not unfinished.
 
-No checkbox checklists: never `[ ]` markers, neither inline in prose nor as `- [ ]` sub-bullets. Use plain itemised `-` bullets. `[ ]` belongs only in a working todo list that something ticks.
+No checkbox checklists: never `[ ]` markers, neither inline in prose nor as `- [ ]` sub-bullets. Use plain itemised `-` bullets. `[ ]` belongs only where something ticks it — a working todo list, or a review page's own checklist, which `md2artifact` renders as a live control the reviewer ticks. Ticks stay in the reviewer's browser, so ask for the verdict itself in a native comment or the chat.
 
 ## Each requirement that produces a number names its own variables
 
@@ -27,15 +27,17 @@ Implementation plans come from sessions running the superpowers `writing-plans` 
 
 ## Publish it and review through platform comments
 
-A spec exists to be argued with, and a file in a folder cannot be argued with — you cannot select a paragraph and say "no, not this". The published Artifact can: the platform has built-in comments (select text, leave a thread), so every spec and reviewable plan runs this loop:
+A spec exists to be argued with, and a file in a folder cannot be argued with — you cannot select a paragraph and say "no, not this". The published page takes the viewer's **native comments**, anchored on selected text, and a comment can carry a suggested edit as well as an objection. So every spec and reviewable plan runs this loop:
 
-1. Write the source under `artifacts/<slug>/`, build with `md2artifact`, **commit source and built HTML together** (`artifacts/README.md` has the layout), publish, record the row per `artifacts-sync`. The closing reply carries the link, not only a path.
-2. Yulong reviews on the page with the platform's own comments. Threads he sends to Claude (Send to Claude, or `@claude`) reach the session; the rest are read on request.
-3. The session reads the threads with `ArtifactComments` (`action: "read"`, the artifact's `url`) and applies each to the committed source. Quoted text is **rendered text**, not Markdown: locate it in the source and adapt the markup by judgment, never mechanically.
-4. Rebuild, update the committed HTML in the same commit, republish at the **same URL**. Reply on each addressed thread saying what changed, then resolve it (`action: "reply"`, then `"resolve"`); threads not sent to Claude cannot be resolved by Claude, so name them in the closing reply. One spec keeps one link.
+1. Write the source under `artifacts/<slug>/`, build with `md2artifact`, **commit source and built HTML together** (`artifacts/README.md` has the layout), publish with the capabilities `md2artifact --capabilities` prints, record the row per `artifacts-sync`. The closing reply carries the link, not only a path.
+2. Yulong reviews on the page with native comments: he selects text (or presses `c`) and writes either an objection or **`replace with: <new wording>`** for a suggested edit. An empty `replace with:` is a deletion.
+3. A session reads the threads through `ArtifactComments` and applies them to the committed source. The anchored quote is **rendered text**, not Markdown: locate it in the source and adapt the markup by judgment, never mechanically — a sed loop over the quotes corrupts the file. Answer each thread as `artifact-writing` § comments says: the answer goes in the page and the chat, the thread gets a one-line pointer, then resolve it.
+4. Rebuild, update the committed HTML in the same commit, republish at the **same URL**, and mark what changed (`[!NEW]`, `{new}`). One spec keeps one link.
+
+The native comment API has no strike-and-replace mode, so `replace with:` is the convention that stands in for it. md2artifact's own select-to-comment layer, with its Suggest-edit mode and Copy-all export, was removed on 2026-11-30; pages built before then still carry it until they are rebuilt, and comments stored in a browser on those pages are lost at the rebuild.
 
 ## Which repo the spec lives in
 
 The spec goes in the repo whose work it is: a spec about a repo's code lives in that repo. A spec about Yulong's own working life — research directions, personal tooling, anything not about a public repo's code — goes in the private `dotfiles-personal` repo, which in practice is where most of them land. The dotfiles repo is public, and a branch in a public repo is public too, so a personal spec never lands on a branch here.
 
-Page mechanics — `md2artifact`, republishing, what the viewer refuses — are in `artifact-writing`.
+Page mechanics — what md2artifact builds, the comment workflow, what the viewer refuses — are in `artifact-writing`.

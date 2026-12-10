@@ -126,6 +126,41 @@ def get_alfred_snippets_dir() -> Path | None:
     return None
 
 
+ALFRED_APP_PREFS = Path.home() / "Library" / "Application Support" / "Alfred" / "prefs.json"
+
+
+def alfred_autoexpand_enabled(snippets_dir: Path, app_prefs: Path = ALFRED_APP_PREFS) -> bool | None:
+    """Whether Alfred's global "Automatically expand snippets by keyword" is on for THIS Mac.
+
+    The toggle is per machine: it lives under preferences/local/<localhash>/, so a synced
+    prefs folder can be complete and correct while expansion is off here. An absent key
+    means off (Alfred's default). Returns None when this Mac's local hash cannot be read.
+    """
+    try:
+        local_hash = json.loads(app_prefs.read_text())["localhash"]
+    except (OSError, ValueError, KeyError):
+        return None
+    plist = snippets_dir.parent / "preferences" / "local" / local_hash / "features" / "clipboard" / "prefs.plist"
+    try:
+        with plist.open("rb") as f:
+            return bool(plistlib.load(f).get("autoExpandSnippets", False))
+    except FileNotFoundError:
+        return False
+    except (OSError, plistlib.InvalidFileException):
+        return None
+
+
+def warn_if_autoexpand_off(snippets_dir: Path | None) -> None:
+    if snippets_dir and alfred_autoexpand_enabled(snippets_dir) is False:
+        print(
+            "  Warning: Alfred snippet auto-expansion is OFF on this Mac, so keywords such as\n"
+            "  em.done will not expand in apps that macOS text replacement misses (terminals,\n"
+            "  Electron apps). Turn on Alfred Preferences > Features > Snippets >\n"
+            '  "Automatically expand snippets by keyword".',
+            file=sys.stderr,
+        )
+
+
 # ── macOS Text Replacements (SQLite) ────────────────────────────────────────
 
 
@@ -498,8 +533,15 @@ def write_alfred_entries(
     if restart and (new_count > 0 or updated_count > 0 or pruned_count > 0):
         subprocess.run(["killall", "Alfred"], capture_output=True)
         time.sleep(1)
-        subprocess.run(["open", "-a", "Alfred 5"], capture_output=True)
-        print("  Alfred restarted to reload snippets")
+        # Open by bundle ID, not app name: "Alfred 5" no longer exists once Alfred 6 is
+        # installed, and a failed reopen left Alfred quit with no snippet expansion at all.
+        reopened = subprocess.run(
+            ["open", "-b", "com.runningwithcrayons.Alfred"], capture_output=True, check=False
+        )
+        if reopened.returncode == 0:
+            print("  Alfred restarted to reload snippets")
+        else:
+            print("  Warning: Alfred was quit but could not be reopened — launch it by hand", file=sys.stderr)
 
 
 # ── YAML Read/Write ─────────────────────────────────────────────────────────
@@ -821,6 +863,7 @@ def cmd_sync(args: argparse.Namespace) -> None:
     print("Syncing text replacements (bidirectional)...")
 
     snippets_dir = get_alfred_snippets_dir()
+    warn_if_autoexpand_off(snippets_dir)
 
     if not args.dry_run:
         backup_current_state(snippets_dir)
@@ -935,6 +978,7 @@ def cmd_sync(args: argparse.Namespace) -> None:
 def cmd_diff(args: argparse.Namespace) -> None:
     """Show differences between YAML, macOS, and Alfred."""
     snippets_dir = get_alfred_snippets_dir()
+    warn_if_autoexpand_off(snippets_dir)
     yaml_collections, yaml_meta = read_yaml(YAML_PATH)
     macos_entries = read_macos_entries()
     alfred_entries, alfred_meta = read_alfred_entries(snippets_dir) if snippets_dir else ([], {})

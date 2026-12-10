@@ -16,6 +16,7 @@ done
 trap 'rm -rf "$WORK"' EXIT
 export CLAUDE_TIME_STATE_DIR="$WORK"
 export CLAUDE_LOCAL_TZ=America/Los_Angeles
+export CLAUDE_LOCAL_TZ_FILE="$WORK/no-such-tz-file"
 export CLAUDE_PROJECT_DIR="$WORK/proj"
 mkdir -p "$CLAUDE_PROJECT_DIR"
 unset CLAUDE_TIME_STAMPS
@@ -72,6 +73,17 @@ out=$(CLAUDE_LOCAL_TZ=Mars/Olympus run s6 "$PROMPT")
 if printf '%s' "$out" | grep -q "WARNING: invalid zone 'Mars/Olympus'"; then ok "invalid zone warns"; else fail "invalid zone, got: $out"; fi
 out=$(CLAUDE_LOCAL_TZ=UTC run s7 "$PROMPT")
 if printf '%s' "$out" | grep -Eq '^\[Now: [A-Za-z]{3} [0-9-]{10} [0-9:]{5} UTC\]$'; then ok "UTC zone prints once"; else fail "UTC format, got: $out"; fi
+
+# 5b. Zone file: used when no env var is set (background jobs), loses to the env
+#     var, and bad content warns and falls through. Never reads the real file.
+printf 'America/New_York\n' > "$WORK/tz-ny"
+printf 'Mars/Olympus\n' > "$WORK/tz-bad"
+out=$(env -u CLAUDE_LOCAL_TZ -u TZ CLAUDE_LOCAL_TZ_FILE="$WORK/tz-ny" zsh -c "printf '{\"session_id\":\"s14\"}' | $PROMPT")
+if printf '%s' "$out" | grep -Eq ' E[DS]T \(UTC-0[45]:00\)'; then ok "zone file used without env: $out"; else fail "zone file, got: $out"; fi
+out=$(env -u TZ CLAUDE_LOCAL_TZ=America/Los_Angeles CLAUDE_LOCAL_TZ_FILE="$WORK/tz-ny" zsh -c "printf '{\"session_id\":\"s15\"}' | $PROMPT")
+if printf '%s' "$out" | grep -Eq ' P[DS]T '; then ok "env beats zone file"; else fail "env vs file, got: $out"; fi
+out=$(env -u CLAUDE_LOCAL_TZ -u TZ CLAUDE_LOCAL_TZ_FILE="$WORK/tz-bad" zsh -c "printf '{\"session_id\":\"s16\"}' | $PROMPT")
+if printf '%s' "$out" | grep -q "WARNING: invalid zone 'Mars/Olympus'"; then ok "bad zone file warns"; else fail "bad zone file, got: $out"; fi
 
 # 6. Off switches: env, project marker, and the global feature flag via hook_feature.sh.
 out=$(CLAUDE_TIME_STAMPS=off run s8 "$PROMPT"); expect_empty "$out" "env off switch"

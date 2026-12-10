@@ -56,4 +56,4 @@ State the research question in one sentence, phrased so that it's falsifiable, a
 
 ## Related
 
-Running the thing: `experiments.md`. Analysing what came back: `results-analysis.md`. Presenting it: `presentation.md`. Research-integrity rules that apply always: `~/.claude/rules/research-core.md`.
+Running the thing: `experiments.md`. Analysing what came back: `results-analysis.md`. Presenting it: `presentation.md`. Research-integrity rules: the `research-integrity` skill (`~/.claude/skills/research-integrity/SKILL.md`).

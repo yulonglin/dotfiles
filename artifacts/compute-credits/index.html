@@ -1,0 +1,171 @@
+<meta name="dash-one-writer">
+<meta name="dash-form" content="dashboard">
+<style>
+.cc{display:grid;gap:var(--cds-gap-xl);font-family:var(--font-anthropic-sans)}
+.cc-head h1{font-family:var(--font-anthropic-serif);font-weight:400;font-size:clamp(30px,4vw,44px);line-height:1.05;letter-spacing:-.02em;margin:0 0 var(--cds-gap-sm)}
+.cc-take{font-size:var(--cds-font-size-heading);margin:0;max-width:62ch}
+.cc-thu{border:1px solid var(--color-warn);border-left-width:4px;border-radius:var(--cds-radius);padding:var(--cds-pad-md) var(--cds-pad-lg);background:var(--color-panel)}
+.cc-thu p{margin:0}
+.cc-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:var(--cds-gap-md)}
+.cc-tile{background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);padding:var(--cds-pad-lg)}
+.cc-tile .n{font-family:var(--font-anthropic-serif);font-size:var(--cds-font-size-title);font-variant-numeric:tabular-nums;white-space:nowrap}
+.cc-tile .l{color:var(--color-fg-muted);font-size:var(--cds-font-size-caption)}
+.cc-bad{color:var(--color-bad)}.cc-warn{color:var(--color-warn)}.cc-ok{color:var(--color-ok)}
+.cc h2{font-size:var(--cds-font-size-heading);font-weight:var(--cds-font-weight-medium);margin:0 0 var(--cds-gap-sm)}
+.cc-note{color:var(--color-fg-muted);font-size:var(--cds-font-size-caption);margin:var(--cds-gap-xs) 0 0}
+.cc-bars{display:grid;gap:6px;min-height:280px}
+.cc-row{display:grid;grid-template-columns:minmax(9em,14em) minmax(0,1fr) 7.5em;gap:var(--cds-gap-sm);align-items:center;font-size:var(--cds-font-size-body)}
+.cc-row .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cc-track{height:16px;position:relative}
+.cc-fill{position:absolute;left:0;top:0;bottom:0;border-radius:2px}
+.cc-row .v{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cc-wrap{overflow-x:auto}
+.cc table{border-collapse:collapse;width:100%;font-size:var(--cds-font-size-body)}
+.cc th,.cc td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--color-border-line);vertical-align:top}
+.cc td.num,.cc th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cc td.det{color:var(--color-fg-muted);font-size:var(--cds-font-size-caption);min-width:16em}
+@media(max-width:560px){.cc-row{grid-template-columns:minmax(0,9em) minmax(0,1fr) 6.5em}}
+</style>
+
+<div class="cc">
+  <header class="cc-head" id="summary-head">
+    <h1>Compute Credits</h1>
+    <p class="cc-take"><b data-draw="now" data-source="summary" data-field="topup_now" data-row="0">—</b> accounts need a top-up now, <b data-draw="soon" data-source="summary" data-field="topup_soon" data-row="0">—</b> are below $<span data-draw="thr">—</span>, and <b data-draw="unk" data-source="summary" data-field="unknown" data-row="0">—</b> have no known balance.</p>
+  </header>
+
+  <section class="cc-thu" id="thursday" hidden>
+    <p><b>It is Thursday: file MATS compute requests today</b> for every account marked "Top up now" or "Top up soon", so the credit lands before the weekend.</p>
+  </section>
+  <section class="cc-thu" id="not-thursday" hidden>
+    <p>Next top-up check: <b data-draw="nextthu">—</b>. Requests filed on Thursday land before the weekend.</p>
+  </section>
+
+  <section class="cc-tiles" id="tiles">
+    <div class="cc-tile"><div class="n cc-bad" data-draw="t-now" data-source="summary" data-field="topup_now" data-row="0">—</div><div class="l">Top up now: empty or overdrawn</div></div>
+    <div class="cc-tile"><div class="n cc-warn" data-draw="t-soon" data-source="summary" data-field="topup_soon" data-row="0">—</div><div class="l">Top up soon: under the threshold</div></div>
+    <div class="cc-tile"><div class="n" data-draw="t-unk" data-source="summary" data-field="unknown" data-row="0">—</div><div class="l">No known balance: add a ledger snapshot</div></div>
+    <div class="cc-tile"><div class="n cc-ok" data-draw="t-ok" data-source="summary" data-field="ok" data-row="0">—</div><div class="l">Enough credit</div></div>
+  </section>
+
+  <section id="remaining-chart">
+    <h2>Credit left per account, worst first</h2>
+    <div class="cc-bars" data-draw="bars" data-source="credits status" role="img" aria-label="Credit remaining per billing account, in US dollars"></div>
+    <p class="cc-note">"≤" marks an upper bound: OpenAI and Anthropic spend after the last ledger snapshot is not visible without an org admin key, and an OpenRouter key cap is not money in the account. Modal is an estimate from monthly billed cost.</p>
+  </section>
+
+  <section id="accounts-table">
+    <h2>All accounts</h2>
+    <div class="cc-wrap">
+      <table data-source="credits" data-row-key="id">
+        <thead><tr><th data-field="id">Account</th><th data-field="provider">Provider</th><th class="num" data-field="remaining">Remaining</th><th data-field="kind">Kind</th><th data-source="status" data-field="status">Action</th><th data-field="detail">Detail</th></tr></thead>
+        <tbody data-draw="table"></tbody>
+      </table>
+    </div>
+    <p class="cc-note">Not shown yet: spend over time per account, and GPU rentals through remote-kernels. The snapshot comes from <code>llm-billing.py --credits --json</code> on Yulong's Mac.</p>
+  </section>
+</div>
+
+<script>
+{
+  const THRESHOLD = 100; // USD: below this an account needs a top-up soon
+  const rank = {"Top up now": 0, "Top up soon": 1, "Add balance": 2, "OK": 3};
+
+  dash.calc('status', {
+    title: 'Action per account',
+    description: 'Top up now if empty or at or below $0; top up soon if under $100; add balance if unknown; else OK.',
+    inputs: ['credits'],
+    fn: (credits) => credits.map((r) => {
+      const v = r.remaining == null ? null : Number(r.remaining);
+      const status = v == null ? 'Add balance' : (r.kind === 'empty' || v <= 0) ? 'Top up now' : v < THRESHOLD ? 'Top up soon' : 'OK';
+      return {id: r.id, status};
+    }),
+  });
+
+  dash.calc('summary', {
+    title: 'Accounts by action',
+    description: 'Count of accounts in each action group.',
+    inputs: ['status'],
+    fn: (status) => [{
+      topup_now: status.filter((s) => s.status === 'Top up now').length,
+      topup_soon: status.filter((s) => s.status === 'Top up soon').length,
+      unknown: status.filter((s) => s.status === 'Add balance').length,
+      ok: status.filter((s) => s.status === 'OK').length,
+    }],
+  });
+
+  const money = (r) => {
+    if (r.remaining == null) return 'unknown';
+    const v = Number(r.remaining);
+    const s = (v < 0 ? '−$' : '$') + Math.abs(v).toLocaleString('en-US', {maximumFractionDigits: v !== 0 && Math.abs(v) < 10 ? 2 : 0});
+    return (r.kind === 'upper bound' || r.kind === 'key cap' ? '≤ ' : '') + s;
+  };
+  const cls = {"Top up now": 'cc-bad', "Top up soon": 'cc-warn', "Add balance": '', "OK": 'cc-ok'};
+  const colorFor = {"Top up now": 'var(--color-bad)', "Top up soon": 'var(--color-warn)', "OK": 'var(--color-ok)'};
+
+  const joined = () => {
+    const c = dash.data('credits'), s = dash.data('status');
+    if (c.status !== 'ok' || s.status !== 'ok') return null;
+    const byId = new Map(s.data.map((x) => [x.id, x.status]));
+    return c.data.map((r) => ({...r, status: byId.get(r.id)}))
+      .sort((a, b) => rank[a.status] - rank[b.status] || (Number(a.remaining) || 0) - (Number(b.remaining) || 0));
+  };
+
+  const num = (field) => (el) => {
+    const s = dash.data('summary');
+    el.classList.remove('dash-skeleton');
+    el.textContent = s.status === 'ok' ? String(s.data[0][field]) : '—';
+  };
+  for (const [name, field] of [['now','topup_now'],['soon','topup_soon'],['unk','unknown'],['t-now','topup_now'],['t-soon','topup_soon'],['t-unk','unknown'],['t-ok','ok']]) dash.draw(name, num(field));
+  dash.draw('thr', (el) => { el.textContent = String(THRESHOLD); });
+
+  const isThu = new Date().getDay() === 4;
+  dash.onData(() => {
+    document.querySelectorAll('#thursday').forEach((e) => { e.hidden = !isThu; });
+    document.querySelectorAll('#not-thursday').forEach((e) => { e.hidden = isThu; });
+  });
+  dash.draw('nextthu', (el) => {
+    const d = new Date(); d.setDate(d.getDate() + ((4 - d.getDay() + 7) % 7 || 7));
+    el.textContent = d.toLocaleDateString('en-GB', {weekday: 'long', day: 'numeric', month: 'short'});
+  });
+
+  dash.draw('bars', (el) => {
+    const rows = joined();
+    el.replaceChildren();
+    if (!rows) { el.textContent = dash.data('credits').status === 'error' ? 'The credit snapshot failed to load.' : '—'; return; }
+    const max = Math.max(1, ...rows.map((r) => Math.abs(Number(r.remaining) || 0)));
+    for (const r of rows) {
+      const row = document.createElement('div'); row.className = 'cc-row';
+      const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = r.id; nm.title = r.provider;
+      const tr = document.createElement('div'); tr.className = 'cc-track';
+      if (r.remaining != null) {
+        const f = document.createElement('div'); f.className = 'cc-fill';
+        f.style.width = Math.max(1.5, 100 * Math.abs(Number(r.remaining)) / max) + '%';
+        f.style.background = colorFor[r.status] || 'var(--cds-chart-muted)';
+        if (r.kind === 'upper bound' || r.kind === 'key cap') f.style.opacity = '.55';
+        tr.append(f);
+      }
+      const v = document.createElement('div'); v.className = 'v ' + (cls[r.status] || '');
+      v.textContent = money(r);
+      row.append(nm, tr, v); el.append(row);
+    }
+  });
+
+  dash.draw('table', (tb) => {
+    const rows = joined();
+    tb.replaceChildren();
+    if (!rows) return;
+    for (const r of rows) {
+      const tr = document.createElement('tr');
+      const cells = [r.id, r.provider, money(r), r.kind, r.status, r.detail || ''];
+      cells.forEach((t, i) => {
+        const td = document.createElement('td'); td.textContent = t;
+        if (i === 2) td.className = 'num';
+        if (i === 4) td.className = cls[r.status] || '';
+        if (i === 5) td.className = 'det';
+        tr.append(td);
+      });
+      tb.append(tr);
+    }
+  });
+}
+</script>

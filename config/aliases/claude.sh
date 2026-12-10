@@ -772,6 +772,20 @@ cwclean() {
 # Health check for all AI CLI tools
 alias ai-check='echo "Checking AI CLI tools..." && claude --version 2>/dev/null && gemini --version 2>/dev/null && codex --version 2>/dev/null'
 
+# Start Codex without Claude Code's identity markers. A Codex started from inside
+# a Claude Code session (`!codex`, a Bash tool call, or a terminal or tmux pane
+# whose environment came from one) inherits CLAUDECODE and CLAUDE_CODE_ENTRYPOINT.
+# Codex hands its own process environment to plugin hooks: `shell_environment_policy`
+# reaches only the shell tool (codex-rs/hooks/src/registry.rs, rust-v0.172.0). So
+# security-guidance's Stop hook then takes itself to be in Claude Code, prints a
+# `metrics` field that Codex's closed Stop schema rejects, and every turn ends with
+# "hook returned invalid stop hook JSON output". Without the markers it detects
+# Codex through PLUGIN_ROOT and prints only standard fields. `env` resolves the
+# real binary on PATH, not this function. Test: tests/test_codex_env_scrub.zsh
+codex() {
+  env -u CLAUDECODE -u CLAUDE_CODE_ENTRYPOINT codex "$@"
+}
+
 # Log sandbox denials for a command (macOS/Linux)
 codex-denials() {
   if [ "$#" -eq 0 ]; then

@@ -51,6 +51,7 @@ def isolated(monkeypatch, tmp_path):
     monkeypatch.setattr(ct, "DEFAULT_FILE", tmp_path / "default.json")
     monkeypatch.setattr(ct, "SCHEDULED_FILE", tmp_path / "scheduled.json")
     monkeypatch.setattr(ct, "WINDOW_FILE", tmp_path / "window.json")
+    monkeypatch.setattr(ct, "NOTIFIED_FILE", tmp_path / "notified.json")
     monkeypatch.setattr(ct, "CONFIG_PATH", tmp_path / "no-note.md")
     monkeypatch.setattr(ct, "notify", lambda text: None)
     monkeypatch.setattr(ct, "wake_agent", lambda args: None)
@@ -58,7 +59,11 @@ def isolated(monkeypatch, tmp_path):
     monkeypatch.setattr(ct, "frontmost_bundle", lambda: None)
     # Most tests switch modes without a person to ask; the reason tests restore it.
     monkeypatch.setattr(ct, "loosening_reason", lambda *a, **k: None)
+    # The reason tests type no sentence; the sentence tests set one themselves.
+    monkeypatch.setattr(ct, "LOOSEN_SENTENCE", "")
     monkeypatch.setattr(ct, "SZ_DOMAIN", tmp_path / "no-screenzen" / "prefs")
+    # 'focus add' and Alfred now ask which words name installed apps: not this Mac's.
+    monkeypatch.setattr(ct, "APP_DIRS", [])
     monkeypatch.setattr(
         ct, "sz_export", lambda: pytest.fail("test reached real ScreenZen prefs")
     )
@@ -1971,6 +1976,20 @@ def test_every_kind_of_difference_has_plain_text(cfg):
     assert kinds <= set(ct.DRIFT_TEXT)
 
 
+def test_an_app_id_in_another_case_is_the_same_app(cfg, monkeypatch):
+    # Cold Turkey stored Telegram as ru.keepcoder.telegram while its Info.plist says
+    # ru.keepcoder.Telegram: drift showed it both missing and extra, and ScreenZen kept a
+    # pause screen in front of an app Cold Turkey already blocked (2026-11-30).
+    monkeypatch.setattr(ct, "desired_apps", lambda c, m: (["app:T.app:ru.k.Telegram"], []))
+    block = mode_block(cfg, "writing", "true")
+    block["apps"] = ["app:T.app:ru.k.telegram"]
+    d = ct.drift(cfg, {"mode: writing": block}, "writing")
+    assert d["add_apps"] == [] and d["extra_apps"] == []
+    monkeypatch.setattr(ct, "read_blocks", lambda: {"mode: writing": block})
+    assert "ru.k.telegram" in ct.ct_held_bundles(["writing"])
+    assert ct.apps_not_in(["a:X"], ["a:x"]) == [] and ct.apps_not_in(["a:X"], []) == ["a:X"]
+
+
 def test_sync_explains_a_site_only_cold_turkey_allows(cfg, monkeypatch, capsys):
     block = mode_block(cfg, "writing", "false")
     block["exceptions"].append("quantifiedmind.org")
@@ -2075,6 +2094,123 @@ def test_status_warns_when_a_strong_lock_block_has_no_or_a_delay_lock(
 
 def test_no_strong_lock_key_means_no_warning(cfg):
     assert ct.weak_locks(cfg, {"avoid": {"lock": "none"}}) == []
+
+
+def test_status_and_sync_list_the_open_windows(cfg, monkeypatch, capsys):
+    cfg = {**cfg, "windows": ["12:30-12:55", "18:30-18:55"]}
+    blocks = {
+        "mode: research": mode_block(cfg, "research", "false"),
+        "mode: writing": mode_block(cfg, "writing", "false"),
+    }
+    fake_cold_turkey(monkeypatch, blocks)
+    monkeypatch.setattr(ct, "in_window", lambda cfg, now=None: "12:30-12:55")
+    ct.cmd_status(cfg)
+    out = capsys.readouterr().out.splitlines()
+    i = out.index("open windows  (the mode pauses as a break)")
+    assert out[i + 1 : i + 3] == ["  open now  12:30-12:55", "  closed    18:30-18:55"]
+    ct.cmd_sync(cfg)
+    assert "open windows: 12:30-12:55, 18:30-18:55" in capsys.readouterr().out
+
+
+def ct_daily(*spans: str) -> list[dict]:
+    """A Cold Turkey schedule on every day for these 'HH:MM-HH:MM' spans; an end of
+    24:00 is midnight that night, as Cold Turkey stores it."""
+    out = []
+    for day in range(7):
+        for span in spans:
+            (sh, sm), (eh, em) = (map(int, t.split(":")) for t in span.split("-"))
+            end = f"{day + 1},0,0" if (eh, em) == (24, 0) else f"{day},{eh},{em}"
+            out.append({"startTime": f"{day},{sh},{sm}", "endTime": end})
+    return out
+
+
+def test_timing_conflicts_flag_a_block_whose_break_misses_the_window(cfg):
+    cfg = {**cfg, "windows": ["12:30-12:55", "22:00-22:55"]}
+    sched = {"type": "scheduled", "enabled": "true"}
+    blocks = {
+        # off 12:30-13:00 and 22:00-23:30: both run past the window
+        "gr": {
+            **sched,
+            "schedule": ct_daily("00:00-12:30", "13:00-22:00", "23:30-24:00"),
+        },
+        # off exactly in the 22:00 window, on through the lunch one: no conflict
+        "avoid": {**sched, "schedule": ct_daily("00:00-22:00", "22:55-24:00")},
+        # off all day around both windows (a night lock): not tied to them
+        "night": {**sched, "schedule": ct_daily("00:55-07:00", "23:15-24:00")},
+        "phone": {"type": "continuous", "enabled": "true", "schedule": []},
+    }
+    msg = "'gr' is off {} in Cold Turkey, but the window is {}: it comes back on at {}"
+    assert ct.timing_conflicts(cfg, blocks) == [
+        msg.format("12:30-13:00", "12:30-12:55", "13:00"),
+        msg.format("22:00-23:30", "22:00-22:55", "23:30"),
+    ]
+
+
+def test_timing_conflicts_flag_overlapping_windows_and_a_mode_starting_in_one(cfg):
+    cfg = {
+        **cfg,
+        "windows": ["12:30-13:00", "12:45-13:15"],
+        "scheduled_mode": {"mode": "messaging", "start": "12:40", "until": "13:30"},
+    }
+    assert ct.timing_conflicts(cfg, {}) == [
+        "windows 12:30-13:00 and 12:45-13:15 overlap",
+        "scheduled_mode messaging starts at 12:40, inside window 12:30-13:00",
+    ]
+
+
+# Regressions found by GPT-6.2 Astra's review of the first version (2026-11-30).
+SCHED = {"type": "scheduled", "enabled": "true"}
+
+
+def test_a_window_past_midnight_is_checked_on_all_seven_nights(cfg):
+    cfg = {**cfg, "windows": ["23:55-00:30"]}
+    blocks = {"b": {**SCHED, "schedule": ct_daily("00:00-00:10", "00:20-24:00")}}
+    assert ct.timing_conflicts(cfg, blocks) == [
+        "'b' is off 00:10-00:20 in Cold Turkey, but the window is 23:55-00:30: "
+        + "it turns off at 00:10 and comes back on at 00:20"
+    ]
+
+
+def test_an_on_run_across_saturday_night_invents_no_off_time(cfg):
+    cfg = {**cfg, "windows": ["00:10-00:25"]}
+    # Saturday 23:00 to Sunday 00:30 on, Sunday 00:00-00:10 on, nothing else
+    sched = [
+        {"startTime": "6,23,0", "endTime": "0,0,30"},
+        {"startTime": "0,0,0", "endTime": "0,0,10"},
+    ]
+    # Sunday's window sits inside the on run; every other day is off around it.
+    assert ct.timing_conflicts(cfg, {"b": {**SCHED, "schedule": sched}}) == []
+
+
+def test_overlap_and_mode_start_after_midnight_are_flagged(cfg):
+    cfg = {
+        **cfg,
+        "windows": ["23:55-00:30", "00:10-00:20"],
+        "scheduled_mode": {"mode": "messaging", "start": "00:05", "until": "00:40"},
+    }
+    assert ct.timing_conflicts(cfg, {}) == [
+        "windows 23:55-00:30 and 00:10-00:20 overlap",
+        "scheduled_mode messaging starts at 00:05, inside window 23:55-00:30",
+    ]
+
+
+def test_a_malformed_schedule_entry_is_reported_not_raised(cfg):
+    found = ct.timing_conflicts(cfg, {"b": {**SCHED, "schedule": [{}]}})
+    assert found == [
+        "'b': schedule entry {} does not parse, so its timing was not checked"
+    ]
+
+
+def test_the_default_modes_implicit_start_is_checked(cfg):
+    cfg = {**cfg, "windows": ["08:55-09:05"], "default_mode": {"mode": "research"}}
+    assert ct.timing_conflicts(cfg, {}) == [
+        "default_mode research starts at 09:00, inside window 08:55-09:05"
+    ]
+
+
+def test_an_empty_window_overlaps_nothing(cfg):
+    cfg = {**cfg, "windows": ["12:00-12:00", "13:00-13:10"]}
+    assert ct.timing_conflicts(cfg, {}) == []
 
 
 def test_strong_lock_blocks_must_be_a_list_of_names(tmp_path):
@@ -3479,6 +3615,68 @@ def test_automatic_starts_wait_for_an_open_window(capped_env, tmp_path):
     assert ct.read_state(ct.SCHEDULED_FILE) is None  # the day is not used up
 
 
+def test_a_tick_step_that_keeps_failing_notifies_once(capped_env, tmp_path, monkeypatch):
+    # Yulong, 27 Nov 2026: first failure only, not one notification a minute.
+    _, blocks, clock, _, notes = capped_env
+    cfg = ct.load_config(note_with(tmp_path, CAPPED + "\n" + WINDOWS))
+    monkeypatch.setattr(ct, "from_alfred", lambda: False)
+    asleep = asleep_display(monkeypatch)
+
+    def tick(minute):
+        at = dt.datetime(2026, 11, 17, 12, minute)
+        clock.now = at.timestamp()
+        with ct.notify_once("window_start"):
+            return ct.window_start(cfg, at)
+
+    def failures():
+        return sum("did not stop" in n for n in notes)
+
+    for minute in (30, 31, 32):
+        with pytest.raises(SystemExit):
+            tick(minute)
+    assert failures() == 1
+    asleep[0] = False
+    assert tick(33) == "12:30-13:00"
+    assert ct.read_state(ct.NOTIFIED_FILE) == {}  # a clean step forgets the failure
+    # a person's own command, outside a tick step, notifies every time
+    asleep[0] = True
+    for _ in range(2):
+        with pytest.raises(SystemExit):
+            ct.cmd_start(cfg, "research", ask=False)
+    assert failures() == 1 and sum("did not start" in n for n in notes) == 2
+
+
+def test_each_window_gets_its_own_first_notification(capped_env, tmp_path, monkeypatch):
+    # Found by review: with the Mac asleep between windows, no clean tick cleared the
+    # key, so lunch's failure silenced dinner's.
+    _, _, clock, _, notes = capped_env
+    two = 'windows: ["12:30-13:00", "18:30-19:00"]'
+    cfg = ct.load_config(note_with(tmp_path, CAPPED + "\n" + two))
+    monkeypatch.setattr(ct, "from_alfred", lambda: False)
+    asleep_display(monkeypatch)
+    for hour, minute in ((12, 30), (12, 31), (18, 30), (18, 31)):
+        at = dt.datetime(2026, 11, 17, hour, minute)
+        clock.now = at.timestamp()
+        with pytest.raises(SystemExit):
+            with ct.notify_once("window_start", f"{at:%Y-%m-%d} {ct.in_window(cfg, at)}"):
+                ct.window_start(cfg, at)
+    assert sum("did not stop" in n for n in notes) == 2  # one per window
+
+
+def test_the_commit_keeper_notifies_a_failed_restart_once(cfg, monkeypatch):
+    # Found by review: the keeper retried commit_tick every 30 s outside the scope.
+    blocks = {"mode: research": mode_block(cfg, "research", "false")}
+    fake_cold_turkey(monkeypatch, blocks, refuse={"mode: research"})
+    notes = []
+    monkeypatch.setattr(ct, "notify", notes.append)
+    monkeypatch.setattr(ct, "from_alfred", lambda: False)
+    rounds = iter([{"mode": "research"}] * 6 + [None] * 2)
+    monkeypatch.setattr(ct, "read_commit", lambda: next(rounds))
+    monkeypatch.setattr(ct, "commit_tick", lambda c: ct.switch("mode: research", on=True))
+    ct.cmd_commit_keep(cfg)
+    assert len(notes) == 1
+
+
 def asleep_display(monkeypatch):
     """Drop every Cold Turkey command while asleep[0] is True, as the agent does with
     the display off (21 Nov 2026: the 21:30 start and the 22:00 stop were never read)."""
@@ -3773,6 +3971,92 @@ def test_a_break_and_off_need_a_reason(cfg, reasons, monkeypatch):
     ct.cmd_break(cfg, ["10"])
     assert on(reasons) == []
     assert log_lines()[-1]["command"] == "focus break 10"
+
+
+def typed_lines(monkeypatch, lines: list) -> list:
+    """read_typed returns these in turn; an exception in the list is raised."""
+    shown = []
+
+    def fake(prompt):
+        shown.append(prompt)
+        item = lines.pop(0)
+        if isinstance(item, BaseException) or (
+            isinstance(item, type) and issubclass(item, BaseException)
+        ):
+            raise item
+        return item
+
+    monkeypatch.setattr(ct, "read_typed", fake)
+    return shown
+
+
+SENTENCE = "I break {what} with a good reason."
+
+
+def test_a_loosening_needs_the_sentence_copied_before_the_reason(
+    cfg, reasons, monkeypatch, capsys
+):
+    # Socialite's pattern: its own words, typed back (Yulong, 2026-11-30).
+    monkeypatch.setattr(ct, "LOOSEN_SENTENCE", SENTENCE)
+    monkeypatch.setattr(ct, "in_off_hours", lambda cfg, now=None: True)
+    prompts = at_terminal(monkeypatch, ["lunch"])
+    typed_lines(
+        monkeypatch,
+        [
+            "I break turning blocking off with a reason.",  # a slip: asked again
+            "I  break turning blocking off with a good reason.",  # extra space is fine
+        ],
+    )
+    ct.cmd_off(cfg)
+    out = capsys.readouterr()
+    assert "I break turning blocking off with a good reason." in out.out
+    assert "word 8 should be 'good'" in out.err
+    assert prompts == ["Why turning blocking off? One line: "]
+    assert on(reasons) == [] and log_lines()[-1]["reason"] == "lunch"
+
+
+def test_a_pasted_or_cancelled_sentence_changes_nothing(cfg, reasons, monkeypatch):
+    monkeypatch.setattr(ct, "LOOSEN_SENTENCE", SENTENCE)
+    at_terminal(monkeypatch, [])
+    typed_lines(monkeypatch, [ct.Pasted, KeyboardInterrupt])
+    with pytest.raises(ct.Cancelled):
+        ct.cmd_start(cfg, "writing")
+    assert on(reasons) == ["mode: research"] and log_lines() == []
+
+
+def test_the_sentence_is_case_exact():
+    assert ct.same_sentence("a  B c", "a B c")
+    assert not ct.same_sentence("a b c", "a B c")
+    assert ct.first_slip("a B", "a B c") == "it stops before 'c'"
+
+
+def test_the_sentence_comes_from_the_note_and_can_be_turned_off(tmp_path):
+    for value in ('"Mine: {what}."', '""'):
+        ct.load_config(note_with(tmp_path, f"loosen_sentence: {value}"))
+    with pytest.raises(SystemExit, match="loosen_sentence"):
+        ct.load_config(note_with(tmp_path, "loosen_sentence: 3"))
+
+
+def test_an_empty_sentence_asks_nothing(monkeypatch):
+    monkeypatch.setattr(ct, "read_typed", lambda p: pytest.fail("asked"))
+    ct.copy_sentence("a break")  # the fixture's sentence is ''
+
+
+def test_the_sentence_dialog_asks_again_until_it_matches(monkeypatch):
+    monkeypatch.setattr(ct, "LOOSEN_SENTENCE", SENTENCE)
+    monkeypatch.setattr(ct.sys.stdin, "isatty", lambda: False)
+    monkeypatch.setattr(ct, "can_show_dialog", lambda: True)
+    replies = ["nope", "I break a break with a good reason."]
+    calls = []
+
+    def run(cmd, **k):
+        calls.append(cmd[3:])
+        return ct.subprocess.CompletedProcess(cmd, 0, stdout=replies.pop(0), stderr="")
+
+    monkeypatch.setattr(ct.subprocess, "run", run)
+    ct.copy_sentence("a break")
+    assert calls[0] == ["I break a break with a good reason."]
+    assert calls[1][1].startswith("Not the same sentence")
 
 
 def test_an_agent_is_delayed_not_asked(cfg, reasons, monkeypatch):
@@ -4098,3 +4382,752 @@ def test_the_tick_log_has_a_time_on_every_line(monkeypatch):
         "2026-11-23 12:48:05 ScreenZen: 102 sites",
         "2026-11-23 12:48:05 third",
     ]
+
+
+# --- others: sites held until sorted into a group (2026-11-30) ---
+
+
+def test_others_sites_join_the_modes_they_name(tmp_path):
+    p = tmp_path / "note.md"
+    p.write_text(
+        NOTE.replace(
+            "modes:\n",
+            "others:\n  new.org: [research, writing]\n  r.io: research\nmodes:\n",
+        )
+    )
+    cfg = ct.load_config(p)
+    assert "new.org" in ct.desired_exceptions(cfg, "research")
+    assert "r.io" in ct.desired_exceptions(cfg, "research")
+    assert "new.org" in ct.desired_exceptions(cfg, "writing")
+    assert "r.io" not in ct.desired_exceptions(cfg, "writing")
+    # the hidden groups never show in the only picker
+    assert not any(g.startswith("others-") for g in ct.only_pool(cfg))
+
+
+def test_others_rejects_an_unknown_mode_and_a_kept_group_name(tmp_path):
+    p = tmp_path / "note.md"
+    p.write_text(NOTE.replace("modes:\n", "others:\n  new.org: [reserch]\nmodes:\n"))
+    with pytest.raises(SystemExit, match="unknown mode 'reserch'"):
+        ct.load_config(p)
+    p.write_text(
+        NOTE.replace("  chat:", "  others-writing: {sites: [a.org]}\n  chat:").replace(
+            "modes:\n", "others:\n  new.org: [research]\nmodes:\n"
+        )
+    )
+    with pytest.raises(SystemExit, match="kept for the 'others' section"):
+        ct.load_config(p)
+
+
+def test_add_to_others_creates_the_section_and_merges_modes(tmp_path):
+    p = tmp_path / "note.md"
+    p.write_text(NOTE.replace("  papers:", "  # the papers group\n  papers:"))
+    assert ct.add_to_others(p, ["new.org"], ["research"]) == ["new.org"]
+    assert ct.add_to_others(p, ["new.org"], ["research", "writing"]) == ["new.org"]
+    assert ct.add_to_others(p, ["new.org"], ["writing"]) == []
+    text = p.read_text()
+    assert "# the papers group" in text
+    assert "new.org: [research, writing]" in text
+    assert ct.load_config(p)["others"] == {"new.org": ["research", "writing"]}
+
+
+def test_add_to_others_fills_an_empty_flow_map_in_block_style(tmp_path):
+    p = tmp_path / "note.md"
+    p.write_text(NOTE.replace("modes:\n", "# held sites\nothers: {}\nmodes:\n"))
+    ct.add_to_others(p, ["a.org", "b.org"], ["writing"])
+    text = p.read_text()
+    assert "# held sites\nothers:\n  a.org: [writing]\n  b.org: [writing]\nmodes:" in text
+
+
+def test_parse_add_others_splits_sites_and_modes(cfg):
+    assert ct.parse_add_others(cfg, ["x.com", "research"]) == (["x.com"], ["research"])
+    assert ct.parse_add_others(cfg, ["x.com", "all"]) == (
+        ["x.com"],
+        ["research", "writing"],
+    )
+    with pytest.raises(SystemExit, match="'trvel' is not a site"):
+        ct.parse_add_others(cfg, ["trvel", "x.com"])
+
+
+def test_a_bare_add_off_a_terminal_asks_for_modes(cfg, monkeypatch):
+    monkeypatch.setattr(ct.sys.stdin, "isatty", lambda: False)
+    with pytest.raises(SystemExit, match="name the modes"):
+        ct.pick_modes(cfg, ["x.com"])
+
+
+def test_a_queued_agent_add_to_others_leaves_the_note_unchanged(tmp_path, monkeypatch):
+    p = tmp_path / "note.md"
+    p.write_text(NOTE)
+    before = p.read_text()
+    monkeypatch.setenv("CLAUDECODE", "1")
+    monkeypatch.setattr(ct, "read_blocks", lambda: {})
+    seen = {}
+
+    def loosen(cfg, blocks):
+        seen["exc"] = ct.desired_exceptions(cfg, "writing")
+        return ["writing:new.org"]
+
+    monkeypatch.setattr(ct, "sync_loosen", loosen)
+    monkeypatch.setattr(ct, "cmd_screenzen", lambda cfg, dry_run, gated=True: [])
+    with pytest.raises(SystemExit) as e:
+        ct.cmd_add_others(p, ["new.org"], ["writing"])
+    assert e.value.code == 3
+    assert "new.org" in seen["exc"]  # the gate saw the addition
+    assert p.read_text() == before
+
+
+def test_add_to_others_writes_and_syncs(tmp_path, monkeypatch):
+    p = tmp_path / "note.md"
+    p.write_text(NOTE)
+    ran = []
+    monkeypatch.setattr(ct, "read_blocks", lambda: {})
+    monkeypatch.setattr(ct, "sync_loosen", lambda cfg, blocks: [])
+    monkeypatch.setattr(ct, "cmd_screenzen", lambda cfg, dry_run, gated=True: [])
+    monkeypatch.setattr(
+        ct,
+        "cmd_sync",
+        lambda cfg, gated=True: ran.append(ct.desired_exceptions(cfg, "research")),
+    )
+    ct.cmd_add_others(p, ["new.org"], ["research"])
+    assert "new.org" in ran[0]
+
+
+def test_alfred_offers_modes_then_the_add(cfg):
+    rows = ct.alfred_add_others(cfg, ["add", "x.com"])
+    assert [r["uid"] for r in rows] == [
+        "add-others-research",
+        "add-others-writing",
+        "add-others-all",
+    ]
+    rows = ct.alfred_add_others(cfg, ["add", "x.com", "research", "wr"])
+    assert rows[0]["arg"] == "add x.com research"
+    assert [r["uid"] for r in rows[1:]] == ["add-others-writing"]
+    assert rows[1]["autocomplete"] == "add x.com research writing "
+
+
+OTHERS_NOTE = NOTE.replace("modes:\n", "others:\n  held.org: [writing]\nmodes:\n")
+
+
+@pytest.mark.parametrize(
+    ("argv", "want"),
+    [
+        (["add", "papers", "a.org"], ("group", "papers", ["a.org"])),
+        (["add", "a.org", "research"], ("others", ["a.org"], ["research"])),
+        (["add", "a.org", "b.org", "all"], ("others", ["a.org", "b.org"], ["research", "writing"])),
+    ],
+)
+def test_main_routes_add_by_its_first_word(tmp_path, monkeypatch, argv, want):
+    p = tmp_path / "note.md"
+    p.write_text(OTHERS_NOTE)
+    got = []
+    monkeypatch.setattr(ct, "catch_up", lambda cfg: None)
+    monkeypatch.setattr(
+        ct, "cmd_add", lambda path, g, items, app: got.append(("group", g, items))
+    )
+    monkeypatch.setattr(
+        ct, "cmd_add_others", lambda path, s, m: got.append(("others", s, m))
+    )
+    monkeypatch.setattr(ct.sys, "argv", ["focus", "--config", str(p), *argv])
+    ct.main()
+    assert got == [want]
+
+
+@pytest.mark.parametrize(
+    ("argv", "match"),
+    [
+        (["add"], "usage"),
+        (["add", "others-writing", "a.org"], "not a site"),
+        (["add", "papers"], "usage"),
+    ],
+)
+def test_main_refuses_a_bad_add(tmp_path, monkeypatch, argv, match):
+    p = tmp_path / "note.md"
+    p.write_text(OTHERS_NOTE)
+    monkeypatch.setattr(ct, "catch_up", lambda cfg: None)
+    monkeypatch.setattr(ct, "cmd_add", lambda *a: pytest.fail("cmd_add ran"))
+    monkeypatch.setattr(ct, "cmd_add_others", lambda *a: pytest.fail("others ran"))
+    monkeypatch.setattr(ct.sys, "argv", ["focus", "--config", str(p), *argv])
+    with pytest.raises(SystemExit, match=match):
+        ct.main()
+
+
+def test_alfred_add_hides_the_others_groups(tmp_path, capsys):
+    p = tmp_path / "note.md"
+    p.write_text(OTHERS_NOTE)
+    cfg = ct.load_config(p)
+    ct.cmd_alfred(cfg, "add ")
+    uids = [r["uid"] for r in json.loads(capsys.readouterr().out)["items"]]
+    assert "add-papers" in uids and not any("others" in u for u in uids)
+    ct.cmd_alfred(cfg, "add others-writing x.com")
+    rows = json.loads(capsys.readouterr().out)["items"]
+    assert not any(r.get("valid", True) for r in rows)  # nothing runs an add there
+
+
+def test_wildcard_sites_round_trip_as_others_keys(tmp_path):
+    p = tmp_path / "note.md"
+    p.write_text(NOTE)
+    ct.add_to_others(p, ["*.example.org", "github.com/*/x*"], ["research"])
+    cfg = ct.load_config(p)
+    assert "*.example.org" in ct.desired_exceptions(cfg, "research")
+    assert "github.com/*/x*" in ct.desired_exceptions(cfg, "research")
+
+
+def test_mode_first_add_works_on_the_cli_and_in_alfred(cfg, capsys):
+    assert ct.parse_add_others(cfg, ["research", "zotero.org"]) == (
+        ["zotero.org"],
+        ["research"],
+    )
+    ct.cmd_alfred(cfg, "add research zotero.org")
+    rows = json.loads(capsys.readouterr().out)["items"]
+    assert rows[0]["arg"] == "add research zotero.org"
+    assert rows[0]["title"] == "Add zotero.org, allowed in research"
+
+
+def test_others_never_leaks_through_an_aliased_allow_list(tmp_path):
+    p = tmp_path / "note.md"
+    p.write_text(
+        NOTE.replace("always_allow: [base]", "always_allow: &common [base]")
+        .replace("writing: {allow: [papers]}", "writing: {allow: *common}")
+        .replace("modes:\n", "others:\n  held.org: [research]\nmodes:\n")
+    )
+    cfg = ct.load_config(p)
+    assert "held.org" in ct.desired_exceptions(cfg, "research")
+    assert "held.org" not in ct.desired_exceptions(cfg, "writing")
+
+
+def test_a_users_others_named_group_is_refused_before_the_note_changes(tmp_path):
+    p = tmp_path / "note.md"
+    p.write_text(NOTE.replace("  chat:", "  others-writing: {sites: [a.org]}\n  chat:"))
+    before = p.read_text()
+    with pytest.raises(SystemExit, match="rename group"):
+        ct.cmd_add_others(p, ["held.org"], ["research"])
+    assert p.read_text() == before
+
+
+def test_adding_a_mode_keeps_a_comment_inside_the_entry(tmp_path):
+    p = tmp_path / "note.md"
+    p.write_text(
+        NOTE.replace(
+            "modes:\n", "others:\n  held.org:\n    - research  # why research\nmodes:\n"
+        )
+    )
+    assert ct.add_to_others(p, ["held.org"], ["writing"]) == ["held.org"]
+    text = p.read_text()
+    assert "# why research" in text
+    assert ct.load_config(p)["others"]["held.org"] == ["research", "writing"]
+
+
+def test_localhost_counts_as_a_site(cfg):
+    assert ct.parse_add_others(cfg, ["localhost", "research"]) == (
+        ["localhost"],
+        ["research"],
+    )
+
+
+def test_a_bare_add_at_a_terminal_asks_for_the_sites(tmp_path, monkeypatch):
+    p = tmp_path / "note.md"
+    p.write_text(NOTE)
+    got = []
+    monkeypatch.setattr(ct, "catch_up", lambda cfg: None)
+    monkeypatch.setattr(ct, "ask_sites", lambda cfg: ["zotero.org", "writing"])
+    monkeypatch.setattr(
+        ct, "cmd_add_others", lambda path, s, m: got.append((s, m))
+    )
+    monkeypatch.setattr(ct.sys, "argv", ["focus", "--config", str(p), "add"])
+    ct.main()
+    assert got == [(["zotero.org"], ["writing"])]
+
+
+def test_ask_sites_reads_one_line_at_a_terminal_without_fzf(cfg, monkeypatch):
+    monkeypatch.setattr(ct.sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(ct.sys.stderr, "isatty", lambda: True)
+    monkeypatch.setattr(ct.shutil, "which", lambda name: None)
+    monkeypatch.setattr("builtins.input", lambda prompt: " a.org  b.org ")
+    assert ct.ask_sites(cfg) == ["a.org", "b.org"]
+    monkeypatch.setattr(ct.sys.stdin, "isatty", lambda: False)
+    assert ct.ask_sites(cfg) == []
+
+
+# Apps under 'others', and a mode never blocking an app its allow list names
+# (Yulong, 2026-12-03).
+APPS_NOTE = (
+    NOTE.replace(
+        "  chat: {apps: [Telegram]}\n",
+        "  chat: {apps: [Telegram, WhatsApp, Signal, Bear]}\n  tools: {apps: [Bear]}\n",
+    )
+    .replace("always_allow: [base]", "always_allow: [base, tools]")
+    .replace("writing: {allow: [papers]}", "writing: {allow: [papers], block: [chat]}")
+    .replace(
+        "modes:\n",
+        'others:\n  "app:whatsapp": [research]\n  held.org: [writing]\nmodes:\n',
+    )
+    .replace(
+        "blocklists:\n",
+        'blocklists:\n  screenzen:\n    "🚫 chat": {block: [chat]}\n',
+    )
+)
+
+
+@pytest.fixture
+def apps_cfg(tmp_path):
+    p = tmp_path / "apps-note.md"
+    p.write_text(APPS_NOTE)
+    return ct.load_config(p)
+
+
+def resolved_app(name):
+    return Path(f"/Applications/{name}.app"), f"com.example.{name.lower()}"
+
+
+def test_an_app_key_in_others_lands_in_the_modes_others_group(apps_cfg):
+    assert apps_cfg["groups"]["others-research"] == {"sites": [], "apps": ["whatsapp"]}
+    assert apps_cfg["groups"]["others-writing"] == {"sites": ["held.org"], "apps": []}
+    assert "others-research" in apps_cfg["modes"]["research"]["allow"]
+
+
+def test_a_mode_never_blocks_an_app_its_allow_list_names(apps_cfg, monkeypatch):
+    # WhatsApp is allowed in research (as 'whatsapp': case is ignored); Bear is in
+    # always_allow, so no mode blocks it, though the chat group lists both.
+    assert ct.blocked_app_names(apps_cfg, "research") == ["Telegram", "Signal"]
+    assert ct.blocked_app_names(apps_cfg, "writing") == [
+        "Telegram",
+        "WhatsApp",
+        "Signal",
+    ]
+    monkeypatch.setattr(ct, "resolve_app", resolved_app)
+    apps, missing = ct.desired_apps(apps_cfg, "research")
+    assert (
+        apps
+        == [
+            "app:Telegram.app:com.example.telegram",
+            "app:Signal.app:com.example.signal",
+        ]
+        and missing == []
+    )
+    assert ct.allowed_apps(apps_cfg, []) == {"bear"}
+    assert ct.allowed_apps(apps_cfg, ["research"]) == {"bear", "whatsapp"}
+    assert ct.allowed_apps(apps_cfg, ["research", "writing"]) == {"bear"}
+    # status compares Cold Turkey with the same list: the block still holding WhatsApp
+    # is extra, a hand edit
+    block = mode_block(apps_cfg, "research", "true")
+    block["apps"] = [*apps, "app:WhatsApp.app:com.example.whatsapp"]
+    d = ct.drift(apps_cfg, {"mode: research": block}, "research")
+    assert d["extra_apps"] == ["app:WhatsApp.app:com.example.whatsapp"]
+    assert d["add_apps"] == []
+
+
+def sz_chat_groups(apps):
+    return [
+        {
+            "groupName": "✅ always",
+            "id": "A",
+            "isDisabled": False,
+            "alwaysActive": True,
+            "customSites": [],
+            "apps": [],
+        },
+        {
+            "groupName": "🚫 chat",
+            "id": "B",
+            "isDisabled": False,
+            "alwaysActive": True,
+            "customSites": [],
+            "apps": [
+                {**ct.APP_TEMPLATE, "appName": a, "appBundle": resolved_app(a)[1]}
+                for a in apps
+            ],
+        },
+    ]
+
+
+def test_screenzen_leaves_out_an_app_the_running_mode_allows_and_calls_it_loosening(
+    apps_cfg, monkeypatch
+):
+    monkeypatch.setattr(ct, "resolve_app", resolved_app)
+    monkeypatch.setattr(ct, "ct_held_bundles", lambda modes: set())
+    monkeypatch.setattr(
+        ct, "sz_export", lambda: sz_prefs(sz_chat_groups(["Telegram", "WhatsApp"]))
+    )
+    loosen = ct.cmd_screenzen(apps_cfg, dry_run=True, modes=["research"], quiet=True)
+    assert "🚫 chat:-app WhatsApp" in loosen
+    loosen = ct.cmd_screenzen(apps_cfg, dry_run=True, modes=["writing"], quiet=True)
+    assert not any("WhatsApp" in x for x in loosen)
+    # Bear is in always_allow: never put in the 🚫 group, with or without a mode
+    monkeypatch.setattr(
+        ct, "sz_export", lambda: sz_prefs(sz_chat_groups(["Telegram", "Bear"]))
+    )
+    assert "🚫 chat:-app Bear" in ct.cmd_screenzen(
+        apps_cfg, dry_run=True, modes=[], quiet=True
+    )
+
+
+def test_a_switch_waives_leaving_out_the_new_modes_apps(
+    apps_cfg, tmp_path, monkeypatch
+):
+    plist = tmp_path / "sz" / "prefs.plist"
+    plist.parent.mkdir()
+    plist.write_text("")
+    monkeypatch.setattr(ct, "SZ_DOMAIN", plist.with_suffix(""))
+    monkeypatch.setenv("CLAUDECODE", "1")
+    writes = []
+    monkeypatch.setattr(
+        ct,
+        "cmd_screenzen",
+        lambda cfg, dry_run, **k: (
+            ["🚫 chat:-app WhatsApp"] if dry_run else writes.append(k["modes"])
+        ),
+    )
+    ct.sz_follow(apps_cfg, ["research"], switched=True)
+    assert writes == [["research"]]
+    # not switched: the same removal waits
+    assert ct.sz_follow(apps_cfg, ["research"], switched=False) is False
+    assert writes == [["research"]]
+
+
+def test_allowing_an_app_a_mode_blocks_waits_for_an_agent(tmp_path, monkeypatch):
+    p = tmp_path / "note.md"
+    p.write_text(APPS_NOTE)
+    before = p.read_text()
+    monkeypatch.setenv("CLAUDECODE", "1")
+    monkeypatch.setattr(ct, "read_blocks", dict)
+    monkeypatch.setattr(ct, "cmd_screenzen", lambda cfg, dry_run, gated=True: [])
+    with pytest.raises(SystemExit) as e:
+        ct.cmd_add_others(p, ["app:Signal"], ["research"])
+    assert e.value.code == 3
+    assert (
+        "mode: research:-app Signal" in json.loads(ct.PENDING.read_text()).popitem()[0]
+    )
+    assert p.read_text() == before
+
+
+def test_an_app_is_written_under_others_as_a_quoted_key(tmp_path):
+    p = tmp_path / "note.md"
+    p.write_text(NOTE)
+    assert ct.add_to_others(p, ["app:Spark Desktop", "a.org"], ["writing"]) == [
+        "app:Spark Desktop",
+        "a.org",
+    ]
+    assert '  "app:Spark Desktop": [writing]\n  a.org: [writing]\n' in p.read_text()
+    cfg = ct.load_config(p)
+    assert cfg["groups"]["others-writing"] == {
+        "sites": ["a.org"],
+        "apps": ["Spark Desktop"],
+    }
+    # merging a mode keeps the one quoted key
+    ct.add_to_others(p, ["app:Spark Desktop"], ["research"])
+    assert '"app:Spark Desktop": [writing, research]' in p.read_text()
+
+
+def test_an_add_word_is_an_installed_app_a_site_or_an_error(cfg, monkeypatch):
+    monkeypatch.setattr(
+        ct, "installed_apps", lambda: ["WhatsApp", "zoom.us", "Spark Desktop"]
+    )
+    assert ct.parse_add_others(cfg, ["whatsapp", "x.com", "zoom.us", "research"]) == (
+        ["app:WhatsApp", "x.com", "app:zoom.us"],
+        ["research"],
+    )
+    # --app: every word is an app, installed or not; 'app:NAME' says so outright
+    assert ct.parse_add_others(cfg, ["Spark Desktop", "Later", "all"], app=True) == (
+        ["app:Spark Desktop", "app:Later"],
+        ["research", "writing"],
+    )
+    assert ct.parse_add_others(cfg, ["app:spark desktop"]) == (
+        ["app:Spark Desktop"],
+        [],
+    )
+    with pytest.raises(
+        SystemExit, match="'whatsap' is not a site .* nor an installed app"
+    ):
+        ct.parse_add_others(cfg, ["whatsap", "research"])
+
+
+def test_main_adds_an_app_under_others(tmp_path, monkeypatch):
+    p = tmp_path / "note.md"
+    p.write_text(NOTE)
+    got = []
+    monkeypatch.setattr(ct, "catch_up", lambda cfg: None)
+    monkeypatch.setattr(ct, "installed_apps", lambda: ["Spark Desktop", "WhatsApp"])
+    monkeypatch.setattr(ct, "cmd_add_others", lambda path, s, m: got.append((s, m)))
+    for argv in (
+        ["add", "--app", "Spark Desktop", "all"],
+        ["add", "WhatsApp", "research"],
+    ):
+        monkeypatch.setattr(ct.sys, "argv", ["focus", "--config", str(p), *argv])
+        ct.main()
+    assert got == [
+        (["app:Spark Desktop"], ["research", "writing"]),
+        (["app:WhatsApp"], ["research"]),
+    ]
+
+
+def test_alfred_offers_modes_for_an_installed_app(cfg, monkeypatch, capsys):
+    monkeypatch.setattr(ct, "installed_apps", lambda: ["WhatsApp"])
+    ct.cmd_alfred(cfg, "add WhatsApp")
+    uids = [r["uid"] for r in json.loads(capsys.readouterr().out)["items"]]
+    assert uids == ["add-others-research", "add-others-writing", "add-others-all"]
+    ct.cmd_alfred(cfg, "add WhatsApp research")
+    rows = json.loads(capsys.readouterr().out)["items"]
+    assert rows[0]["arg"] == "add WhatsApp research"
+
+
+def test_url_host_keeps_only_web_hosts():
+    assert ct.url_host("https://www.Example.com:8443/a?b") == "example.com"
+    assert ct.url_host("news.site.org?q=1") == "news.site.org"
+    assert ct.url_host("www.google.com/search/warmup.html") == "google.com"
+    for bad in (
+        "file:///x",
+        "chrome://settings",
+        "http://localhost:8000",
+        "http://10.0.0.1/",
+        "about:blank",
+    ):
+        assert ct.url_host(bad) is None
+
+
+NOW = 1_796_000_000.0  # a fixed 'now' for the history readers
+DAY = 86400
+
+
+def ct_db(path, rows):
+    import sqlite3
+
+    con = sqlite3.connect(path)
+    con.execute('CREATE TABLE statsBlocked ("date" REAL, "domain" TEXT, "user" TEXT)')
+    con.executemany("INSERT INTO statsBlocked VALUES (?, ?, 'me')", rows)
+    con.commit()
+    con.close()
+    return path
+
+
+def safari_db(path, items, visits):
+    import sqlite3
+
+    con = sqlite3.connect(path)
+    con.execute(
+        "CREATE TABLE history_items (id INTEGER PRIMARY KEY, url TEXT, visit_count INTEGER)"
+    )
+    con.execute(
+        "CREATE TABLE history_visits (id INTEGER PRIMARY KEY, history_item INTEGER, visit_time REAL)"
+    )
+    con.executemany("INSERT INTO history_items VALUES (?, ?, 0)", items)
+    con.executemany(
+        "INSERT INTO history_visits (history_item, visit_time) VALUES (?, ?)",
+        [(i, t - ct.SAFARI_EPOCH) for i, t in visits],
+    )
+    con.commit()
+    con.close()
+    return path
+
+
+def chrome_db(path, rows):
+    import sqlite3
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(path)
+    con.execute(
+        "CREATE TABLE urls (id INTEGER PRIMARY KEY, url TEXT, visit_count INTEGER, last_visit_time INTEGER)"
+    )
+    con.executemany(
+        "INSERT INTO urls (url, visit_count, last_visit_time) VALUES (?, ?, ?)",
+        [(u, n, int((t + ct.CHROME_EPOCH) * 1_000_000)) for u, n, t in rows],
+    )
+    con.commit()
+    con.close()
+    return path
+
+
+def test_cold_turkey_blocks_are_read_newest_first_within_14_days(tmp_path):
+    db = ct_db(
+        tmp_path / "data-browser.db",
+        [
+            (NOW - 2 * 3600, "www.example.com/a"),
+            (NOW - 3 * 3600, "example.com/b?x=1"),
+            (NOW - 60, "news.site.org?q=1"),
+            (NOW - 15 * DAY, "old.org/"),
+        ],
+    )
+    assert ct.ct_blocked_sites(db, NOW) == [
+        ("news.site.org", "blocked 1m ago (1×)"),
+        ("example.com", "blocked 2h ago (2×)"),
+    ]
+
+
+def test_safari_visits_are_counted_in_the_window_from_its_2001_epoch(tmp_path):
+    db = safari_db(
+        tmp_path / "History.db",
+        [
+            (1, "https://www.a.com/x"),
+            (2, "http://a.com/y"),
+            (3, "https://b.org/"),
+            (4, "file:///Users/me/x.html"),
+            (5, "https://old.net/"),
+        ],
+        [
+            (1, NOW - DAY),
+            (1, NOW - 2 * DAY),
+            (2, NOW - 13 * DAY),
+            (3, NOW - 1),
+            (3, NOW - 2),
+            (3, NOW - 3),
+            (3, NOW - 4),
+            (4, NOW - 5),
+            (5, NOW - 15 * DAY),
+            (2, NOW - 15 * DAY),
+        ],
+    )
+    assert ct.safari_sites(db, NOW) == [
+        ("b.org", "Safari, 4 visits"),
+        ("a.com", "Safari, 3 visits"),
+    ]
+
+
+def test_chrome_urls_are_read_from_its_1601_epoch_through_a_spaced_path(tmp_path):
+    db = chrome_db(
+        tmp_path / "Google Chrome" / "Default" / "History",
+        [
+            ("https://c.com/1", 5, NOW - DAY),
+            ("https://www.c.com/2", 2, NOW - 13 * DAY),
+            ("https://d.io/", 9, NOW - 60),
+            ("https://stale.com/", 50, NOW - 15 * DAY),
+            ("chrome://settings/", 3, NOW - 60),
+        ],
+    )
+    assert ct.chrome_sites(db, NOW) == [
+        ("d.io", "Chrome, 9 visits"),
+        ("c.com", "Chrome, 7 visits"),
+    ]
+
+
+def test_add_candidates_dedupe_by_host_and_skip_what_the_note_lists(
+    cfg, tmp_path, monkeypatch, capsys
+):
+    blocked = ct_db(
+        tmp_path / "ct.db",
+        [
+            (NOW - 60, "x.com/home"),
+            (NOW - 120, "www.new.org/"),
+            (NOW - 180, "arxiv.org/abs/1"),
+        ],
+    )
+    safari = safari_db(
+        tmp_path / "History.db",
+        [(1, "https://new.org/a"), (2, "https://www.shop.com/")],
+        [(1, NOW - 10), (2, NOW - 10)],
+    )
+    monkeypatch.setattr(ct, "installed_apps", lambda: ["Telegram", "Zotero"])
+    rows = ct.add_candidates(
+        cfg,
+        NOW,
+        [
+            ("Cold Turkey", ct.ct_blocked_sites, blocked),
+            ("Safari", ct.safari_sites, safari),
+            ("Chrome", ct.chrome_sites, tmp_path / "missing" / "History"),
+        ],
+    )
+    # x.com (feeds) and arxiv.org (papers) are in the note; new.org once, from Cold
+    # Turkey; Telegram is in the chat group
+    assert rows == [
+        ("site:new.org", "new.org", "blocked 2m ago (1×)"),
+        ("site:shop.com", "shop.com", "Safari, 1 visit"),
+        ("app:Zotero", "Zotero", "app"),
+    ]
+    assert "Chrome skipped" in capsys.readouterr().err
+
+
+def test_pull_leaves_an_allowed_app_in_a_block_to_the_hand_edit(apps_cfg, monkeypatch):
+    # After 'focus add WhatsApp research' the research block still holds WhatsApp
+    # until a hand edit; pull must not copy it back into the note as a block.
+    monkeypatch.setattr(ct, "resolve_app", resolved_app)
+    block = mode_block(apps_cfg, "research", "false")
+    block["apps"] = [
+        *ct.desired_apps(apps_cfg, "research")[0],
+        "app:WhatsApp.app:com.example.whatsapp",
+        "app:Discord.app:com.example.discord",
+    ]
+    plan = ct.pull_plan(apps_cfg, {"mode: research": block})
+    assert [a for e in plan for a in e["apps"]] == ["Discord"]
+
+
+def test_a_ticked_site_stays_a_site_though_an_app_has_its_name(cfg, monkeypatch):
+    monkeypatch.setattr(ct, "installed_apps", lambda: ["zoom.us"])
+    assert ct.parse_add_others(cfg, ["site:zoom.us", "research"]) == (
+        ["zoom.us"],
+        ["research"],
+    )
+    # typed, the same word is the app
+    assert ct.parse_add_others(cfg, ["zoom.us"]) == (["app:zoom.us"], [])
+
+
+def test_fzf_picks_take_the_ticked_keys_else_the_typed_words():
+    out = "\nsite:new.org\tnew.org\tSafari\napp:Bear\tBear\tapp\n"
+    assert ct.fzf_picks(0, out) == ["site:new.org", "app:Bear"]
+    assert ct.fzf_picks(1, "a.org b.org\n") == ["a.org", "b.org"]  # nothing matched
+    assert ct.fzf_picks(0, "x.com\n") == ["x.com"]  # typed, nothing ticked
+    assert ct.fzf_picks(0, "") == []
+    with pytest.raises(SystemExit, match="nothing added"):
+        ct.fzf_picks(130, "")
+
+
+# A 🚫 group pausing an app that no mode blocks; it stands aside in research.
+MAPS_NOTE = APPS_NOTE.replace(
+    "  tools: {apps: [Bear]}\n", "  tools: {apps: [Bear]}\n  maps: {apps: [Maps]}\n"
+).replace(
+    '    "🚫 chat": {block: [chat]}\n',
+    '    "🚫 chat": {block: [chat]}\n    "🚫 maps": {block: [maps], off_in: [research]}\n',
+)
+
+
+def test_adding_an_app_to_a_mode_not_running_still_gates_its_screenzen_pause(
+    tmp_path, monkeypatch
+):
+    # Nothing runs, so the ScreenZen dry run sees no change; the next start of writing
+    # would still lift Maps's pause, so the add waits for an agent (review, 2026-12-03).
+    p = tmp_path / "note.md"
+    p.write_text(MAPS_NOTE)
+    before = p.read_text()
+    monkeypatch.setenv("CLAUDECODE", "1")
+    monkeypatch.setattr(ct, "read_blocks", dict)
+    monkeypatch.setattr(ct, "cmd_screenzen", lambda cfg, dry_run, gated=True: [])
+    with pytest.raises(SystemExit) as e:
+        ct.cmd_add_others(p, ["app:Maps"], ["writing", "research"])
+    assert e.value.code == 3
+    key = next(iter(json.loads(ct.PENDING.read_text())))
+    assert "screenzen:writing:-app Maps" in key
+    # research's 🚫 maps group stands aside there, so research lifts no pause
+    assert "screenzen:research:" not in key
+    assert p.read_text() == before
+
+
+def test_a_switch_that_lifts_a_screenzen_pause_asks_a_reason(tmp_path, monkeypatch):
+    # research -> writing, with Maps allowed in writing and paused by 🚫 maps in
+    # research: Cold Turkey's app sets alone saw no loosening (review, 2026-12-03).
+    monkeypatch.setattr(ct, "resolve_app", resolved_app)
+    note = MAPS_NOTE.replace(", off_in: [research]", "")
+    p = tmp_path / "note.md"
+    p.write_text(note)
+    assert not ct.switch_loosens(ct.load_config(p), ["research"], "writing")
+    p.write_text(note.replace("  held.org: [writing]\n", '  "app:Maps": [writing]\n'))
+    assert ct.switch_loosens(ct.load_config(p), ["research"], "writing")
+    # a 🚫 group standing aside in the mode left paused nothing there to lift
+    p.write_text(
+        MAPS_NOTE.replace("  held.org: [writing]\n", '  "app:Maps": [writing]\n')
+    )
+    assert not ct.switch_loosens(ct.load_config(p), ["research"], "writing")
+
+
+def test_an_empty_app_name_is_refused_before_the_note_changes(tmp_path, monkeypatch):
+    p = tmp_path / "note.md"
+    p.write_text(NOTE)
+    before = p.read_text()
+    cfg = ct.load_config(p)
+    for words in (["app:", "research"], ["app:  "], ["site:"], ["  "]):
+        with pytest.raises(SystemExit, match="names no site or app"):
+            ct.parse_add_others(cfg, words)
+    with pytest.raises(SystemExit, match="names no site or app"):
+        ct.parse_add_others(cfg, [""], app=True)
+    with pytest.raises(SystemExit, match="names no site or app"):
+        ct.cmd_add_others(p, ["app:"], ["research"])
+    assert p.read_text() == before
+    # and the note still refuses one at load
+    p.write_text(NOTE.replace("modes:\n", 'others:\n  "app: ": [research]\nmodes:\n'))
+    with pytest.raises(SystemExit, match="names no site or app"):
+        ct.load_config(p)

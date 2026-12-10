@@ -5,9 +5,9 @@
     "BASH_MAX_OUTPUT_LENGTH": "100000",
     "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1",
     "CLAUDE_CODE_MAX_CONTEXT_TOKENS": "1000000",
+    "CLAUDE_CODE_PLUGIN_DIRS": "~/code/claude-bold-color",
     "CLAUDE_CODE_NO_FLICKER": "1",
     "CLAUDE_CODE_STOP_HOOK_BLOCK_CAP": "5",
-    "CODEX_COMPANION_DATA_DIR": "/tmp/claude/codex-data",
     "ENABLE_TOOL_SEARCH": "1",
     "TMPDIR": "/tmp/claude"
   },
@@ -39,7 +39,6 @@
       "Artifact",
       "Read",
       "EnterWorktree",
-      "Read(**/.envrc)",
       "Bash(model-router-wire *)",
       "Bash(mutool draw *)",
       "mcp__claude_ai_Notion__notion-fetch",
@@ -162,7 +161,6 @@
     ],
     "defaultMode": "auto"
   },
-  "model": "opus",
   "modelPicker": {
     "options": [
       {
@@ -202,7 +200,7 @@
       },
       {
         "model": "glm",
-        "label": "GLM 5.3",
+        "label": "GLM 5.4",
         "description": "OpenRouter, pay per token"
       },
       {
@@ -347,17 +345,6 @@
         ]
       },
       {
-        "matcher": "Write",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash $HOME/.claude/hooks/hook_feature.sh run nudges.codex-plan-review -- node $HOME/.claude/hooks/codex_plan_write_reminder.mjs",
-            "if": "Write(*/plans/*.md)",
-            "timeout": 5
-          }
-        ]
-      },
-      {
         "matcher": "Write|Edit|NotebookEdit",
         "hooks": [
           {
@@ -365,16 +352,6 @@
             "command": "bash $HOME/.claude/hooks/block_vault_structure.sh",
             "timeout": 5,
             "statusMessage": "Checking vault structure"
-          }
-        ]
-      },
-      {
-        "matcher": "Skill",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash $HOME/.claude/hooks/hook_feature.sh run nudges.codex-code-review -- node $HOME/.claude/hooks/codex_code_review_reminder.mjs",
-            "timeout": 5
           }
         ]
       },
@@ -452,12 +429,6 @@
             "type": "command",
             "command": "bash $HOME/.claude/hooks/hook_feature.sh run nudges.undeadlined-poller -- $HOME/.claude/hooks/nudge_undeadlined_poller.sh",
             "timeout": 3
-          },
-          {
-            "type": "command",
-            "command": "bash $HOME/.claude/hooks/hook_feature.sh run nudges.codex-git-review -- node $HOME/.claude/hooks/codex_git_add_reminder.mjs",
-            "if": "Bash(git add *)",
-            "timeout": 5
           },
           {
             "type": "command",
@@ -623,6 +594,11 @@
           },
           {
             "type": "command",
+            "command": "bash $HOME/.claude/hooks/hook_feature.sh run nudges.key-health -- $HOME/.claude/hooks/key_health_hook.sh",
+            "timeout": 25
+          },
+          {
+            "type": "command",
             "command": "$HOME/.claude/hooks/show_auth_account.sh",
             "timeout": 5
           },
@@ -659,6 +635,11 @@
             "command": "bash $HOME/.claude/hooks/hook_feature.sh run nudges.cloud-spend -- $HOME/.claude/hooks/nudge_cloud_spend.sh",
             "timeout": 5,
             "async": true
+          },
+          {
+            "type": "command",
+            "command": "bash $HOME/.claude/hooks/hook_feature.sh run nudges.claude-accounts -- $HOME/.claude/hooks/nudge_claude_accounts.sh",
+            "timeout": 5
           },
           {
             "type": "command",
@@ -796,7 +777,7 @@
   "enabledPlugins": {
     "bear-mcp@productivity-tools": true,
     "code@ai-safety-plugins": false,
-    "codex@codex-plugin-cc": true,
+    "codex@codex-plugin-cc": false,
     "core@ai-safety-plugins": false,
     "dev-browser@dev-browser-marketplace": false,
     "hookify@claude-plugins-official": false,
@@ -836,12 +817,6 @@
       "source": {
         "source": "github",
         "repo": "anthropics/claude-plugins-official"
-      }
-    },
-    "codex-plugin-cc": {
-      "source": {
-        "source": "github",
-        "repo": "crazytieguy/codex-plugin-cc"
       }
     },
     "productivity-tools": {
@@ -983,6 +958,7 @@
       "gemini",
       "tmux:*",
       "tmux-cli",
+      "rex:*",
       "trash",
       "pueue:*",
       "systemctl:*",
@@ -1009,7 +985,11 @@
       "nvidia-smi",
       "jupyter",
       "ipython",
-      "tensorboard"
+      "tensorboard",
+      "secrets get:*",
+      "secrets ls:*",
+      "secrets check:*",
+      "secrets doctor"
     ]
   },
   "feedbackSurveyRate": 0,
@@ -1117,15 +1097,18 @@
       "autoCompactWindow": 258400
     },
     "deepseek-v4.1-flash": {
-      "autoCompactWindow": 1000000
+      "autoCompactWindow": 262144
     },
     "deepseek": {
-      "autoCompactWindow": 1000000
+      "autoCompactWindow": 262144
     },
-    "glm-5.3": {
+    "glm-5.4": {
       "autoCompactWindow": 262124
     },
     "glm": {
+      "autoCompactWindow": 262124
+    },
+    "glm-5.3": {
       "autoCompactWindow": 262124
     },
     "kimi-k3.1-pro": {
@@ -1183,6 +1166,7 @@
   "editorMode": "normal",
   "verbose": false,
   "autoCompactEnabled": true,
+  "switchModelsOnFlag": true,
   "teammateMode": "in-process",
   "remoteControlAtStartup": true,
   "inputNeededNotifEnabled": true,

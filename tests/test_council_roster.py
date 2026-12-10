@@ -129,12 +129,65 @@ class TestPickSeat:
 
 
 class TestIndexScores:
-    def test_records_names_only_aa_scored(self, monkeypatch):
+    # Five models scored by both indices on an exact line ECI = 130 + AA, so
+    # the calibration runs and an AA-only score is easy to check by hand.
+    ECI = {"a": 150.0, "b": 155.0, "c": 160.0, "d": 165.0, "e": 170.0}
+    AA = {"a": 20.0, "b": 25.0, "c": 30.0, "d": 35.0, "e": 40.0}
+
+    def _scores(self, monkeypatch, eci, aa):
         monkeypatch.setattr(orc, "AA_ONLY", set())
-        monkeypatch.setattr(orc, "fetch_eci", lambda: {"a": 150.0, "b": 160.0})
-        monkeypatch.setattr(orc, "fetch_aa", lambda _: {"a": 40.0, "b": 50.0, "c": 55.0})
-        orc.index_scores(["a", "b", "c"])
-        assert orc.AA_ONLY == {"c"}
+        monkeypatch.setattr(orc, "fetch_eci", lambda: eci)
+        monkeypatch.setattr(orc, "fetch_aa", lambda _: aa)
+        return orc.index_scores(list(eci) + [k for k in aa if k not in eci])
+
+    def test_records_names_only_aa_scored(self, monkeypatch):
+        self._scores(monkeypatch, self.ECI, {**self.AA, "new": 45.0})
+        assert orc.AA_ONLY == {"new"}
+
+    def test_an_aa_only_model_is_placed_on_the_epoch_scale(self, monkeypatch):
+        scores, credits = self._scores(monkeypatch, self.ECI, {**self.AA, "new": 45.0})
+        assert scores["new"] == pytest.approx(175.0) and len(credits) == 2
+
+    def test_an_epoch_scored_model_keeps_its_epoch_score(self, monkeypatch):
+        """AA fills gaps only: a model Epoch has scored is never moved by AA."""
+        aa = {**self.AA, "c": 10.0}  # c far below the line on AA
+        scores, _ = self._scores(monkeypatch, self.ECI, aa)
+        assert all(scores[k] == self.ECI[k] for k in self.ECI)
+
+    def test_aa_coverage_never_reorders_two_epoch_scored_models(self, monkeypatch):
+        """GPT-6.2 Astra's counterexample in the PR #448 review: calibrating and
+        then averaging put a model at ECI 160.9 below an Epoch-only 158.4,
+        because its AA sat below the fitted line."""
+        eci = {**self.ECI, "both": 160.9, "eci_only": 158.4}
+        aa = {**self.AA, "both": 20.0}  # 'both' is well below the line on AA
+        scores, _ = self._scores(monkeypatch, eci, aa)
+        assert scores["both"] > scores["eci_only"]
+
+    def test_the_kimi_case_of_2026_12_07(self, monkeypatch):
+        """Min-max averaging scored Epoch-only Kimi K3 above K3.1 Pro, which beats
+        it on Epoch and also has an AA score."""
+        eci = {"fable": 173.4, "k31pro": 160.92, "k3": 158.37, "glm53": 156.87,
+               "q27": 152.56, "grok47": 156.21}
+        aa = {"fable": 64.77, "k31pro": 46.55, "glm53": 31.55, "q27": 20.11, "grok47": 35.37}
+        scores, credits = self._scores(monkeypatch, eci, aa)
+        assert len(credits) == 2 and scores["k31pro"] > scores["k3"]
+
+    def test_a_small_common_set_leaves_aa_out_rather_than_extrapolating(self, monkeypatch):
+        """Two models at AA 49 and 50 would put an AA-only 65 at ECI 230."""
+        scores, credits = self._scores(monkeypatch, {"x": 150.0, "y": 155.0},
+                                       {"x": 49.0, "y": 50.0, "new": 65.0})
+        assert len(credits) == 1 and "new" not in scores and orc.AA_ONLY == set()
+
+    def test_models_outside_the_candidate_list_never_enable_calibration(self, monkeypatch):
+        """Four common candidates is too few; a fifth common model that only an
+        unrelated AA page carried must not switch calibration on."""
+        eci = {k: self.ECI[k] for k in "abcd"} | {"stray": 170.0}
+        aa = {k: self.AA[k] for k in "abcd"} | {"stray": 40.0, "new": 45.0}
+        monkeypatch.setattr(orc, "AA_ONLY", set())
+        monkeypatch.setattr(orc, "fetch_eci", lambda: eci)
+        monkeypatch.setattr(orc, "fetch_aa", lambda _: aa)
+        scores, credits = orc.index_scores(["a", "b", "c", "d", "new"])
+        assert len(credits) == 1 and "new" not in scores
 
     def test_aa_unreachable_leaves_nothing_aa_only(self, monkeypatch):
         monkeypatch.setattr(orc, "AA_ONLY", {"stale"})
@@ -664,6 +717,32 @@ class TestArtificialAnalysisPages:
     def test_release_slug_normalises_onto_the_openrouter_tail(self):
         html = aa_record("qwen3-8-max", "qwen3-8-max-0902", 45.4)
         assert orc.norm("qwen3.8-max-0902") in orc.aa_page_records(html)[0]
+
+    def test_a_record_without_the_estimate_flag_counts_as_measured(self):
+        """AA's pages dropped `intelligenceIndexIsEstimated` by 2026-12-07 and put
+        `progressIndex` after the index; the old adjacent-pair regex then matched
+        nothing and every refresh silently ranked on Epoch alone."""
+        body = ('{"id":"00000000-0000-0000-0000-000000000001","slug":"z-1","name":"z-1",'
+                '"release":{"slug":"z-1","name":"x"},"deprecated":false,'
+                '"intelligenceIndex":46.7,"progressIndex":338.4}')
+        assert orc.aa_page_records(body.replace('"', '\\"')) == ({"z1": 46.7}, {})
+
+    def test_a_null_index_is_a_miss_not_a_cue_to_take_a_later_one(self):
+        """A record AA has not run yet carries `"intelligenceIndex":null`; a
+        later nested object's index must not be credited to it."""
+        body = ('{"id":"00000000-0000-0000-0000-000000000002","slug":"n-1","name":"n-1",'
+                '"release":{"slug":"n-1","name":"x"},"intelligenceIndex":null,'
+                '"compare":{"slug":"other","intelligenceIndex":62.0}}')
+        assert orc.aa_page_records(body.replace('"', '\\"')) == ({}, {})
+
+    def test_a_score_cut_short_by_the_body_cap_is_rejected(self):
+        """The 6000-character cap must not turn 65.2 into 6."""
+        head = ('{"id":"00000000-0000-0000-0000-000000000003","slug":"t-1","name":"t-1"')
+        rest = ',"release":{"slug":"t-1","name":"x"},"pad":"'
+        tail = '","intelligenceIndex":6'
+        pad = "x" * (6000 - len(rest) - len(tail))
+        body = head + rest + pad + tail + '5.2}'
+        assert orc.aa_page_records(body.replace('"', '\\"')) == ({}, {})
 
     def test_estimates_are_kept_apart_from_measurements(self):
         html = aa_record("x-1", "x-1", 50.0, estimated=True) + aa_record("y-1", "y-1", 40.0)

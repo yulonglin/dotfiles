@@ -1435,8 +1435,10 @@ if [[ "$DEPLOY_PUEUE" == "true" ]] && is_linux; then
             done
 
             if (( retries < 10 )); then
-                pueue group add experiments 2>/dev/null
-                pueue group add agents 2>/dev/null
+                # `group add` exits 1 when the group already exists; under
+                # `set -e` that aborted every re-deploy at this step.
+                pueue group add experiments 2>/dev/null || true
+                pueue group add agents 2>/dev/null || true
                 pueue parallel "$EXPERIMENTS_PARALLEL" --group experiments
                 pueue parallel "$AGENTS_PARALLEL" --group agents
                 log_success "Pueue groups: experiments(${EXPERIMENTS_PARALLEL}), agents(${AGENTS_PARALLEL})"
@@ -1483,6 +1485,9 @@ queue_scheduled_job() {
         queue_scheduled_job claude-cleanup "$DOT_DIR/scripts/cleanup/setup_claude_cleanup.sh"
         queue_scheduled_job tmpdir-cleanup "$DOT_DIR/scripts/cleanup/setup_claude_tmpdir_cleanup.sh"
         queue_scheduled_job cache-clean "$DOT_DIR/scripts/cleanup/setup_cache_clean.sh"
+        # Daily background job that runs the session-sweep skill: finishes and
+        # closes done sessions, bundles the open questions.
+        queue_scheduled_job session-sweep "$DOT_DIR/scripts/cleanup/setup_session_sweep.sh"
     fi
 
     if [[ "$DEPLOY_AI_UPDATE" == "true" ]]; then
@@ -1554,6 +1559,15 @@ queue_scheduled_job() {
 
     if [[ "$DEPLOY_KILL_SKY_CUA" == "true" ]] && is_macos; then
         queue_scheduled_job kill-sky-cua "$DOT_DIR/scripts/cleanup/setup_kill_sky_cua.sh"
+    fi
+
+    # Usage per Claude org across this Mac and hn; notifies when one org will run
+    # out before reset and another has room. Read-only on live logins.
+    if [[ "$DEPLOY_CLAUDE_ACCOUNTS" == "true" ]] && is_macos; then
+        queue_scheduled_job claude-accounts "$DOT_DIR/scripts/cleanup/setup_claude_accounts.sh"
+    elif is_macos && (( ${EXPLICIT_OPT_OUTS[(Ie)CLAUDE_ACCOUNTS]} )); then
+        [[ -f "$DOT_DIR/scripts/cleanup/setup_claude_accounts.sh" ]] && \
+            "$DOT_DIR/scripts/cleanup/setup_claude_accounts.sh" --uninstall >/dev/null 2>&1 || true
     fi
 
     # Weekly nudge before the Sunday review: lists Things to-dos with no project

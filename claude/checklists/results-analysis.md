@@ -69,7 +69,7 @@ Link every aggregate metric back to its underlying examples. "Judge A disagreed 
 
 ## Make manual review practical
 
-Good research comes from inspecting concrete examples, not just aggregate metrics. Surface the most salient examples first — largest errors, disagreements, failures, representative successes — and say why each was chosen. Allow jumping directly to any example, and filtering and searching by model, dataset, label, metric, failure mode or split. Reviewing 10–20 examples end to end should be comfortable.
+Good research comes from inspecting concrete examples, not just aggregate metrics. Surface the most salient examples first — largest errors, disagreements, failures, representative successes — and say why each was chosen and how common its kind is, as k of n with the denominator named. Allow jumping directly to any example, and filtering and searching by model, dataset, label, metric, failure mode or split. Reviewing 10–20 examples end to end should be comfortable.
 
 **Tables sort and filter from their headers, like Excel.** Click the label to sort; a drop-down on the header cell selects or unticks values, with counts. Numeric columns band rather than listing every distinct value. Filtering answers comparative questions — "Monitor A false-positive where Monitor B is not" leaves only the relevant rows, each clickable through to the sample.
 
@@ -97,14 +97,15 @@ Model and tokenizer or chat template; dataset and split; prompt version and syst
 
 ## Annotation: commenting is the point of publishing
 
-Manual inspection is iterative, so reviewers must be able to leave notes on arbitrary text of the page. The Artifact platform's built-in comments do this (select text, leave a thread); the session reads them with `ArtifactComments`. There is no custom comment layer to build or require.
+Manual inspection is iterative, so reviewers must be able to leave notes on arbitrary text, images or other content. On an Artifact page that is the viewer's native comments: select text (or press `c` on an md2artifact page), type, post; a session reads the threads through `ArtifactComments` and answers them in the page (`artifact-writing`).
 
-- Record labels and hypotheses while reviewing in a form that rejoins to the data (JSONL keyed by sample id), not only as free-text comments.
+- A suggested edit is a comment reading `replace with: <new wording>`.
+- Bookmark or star examples, and record labels and hypotheses while reviewing — in a form that rejoins to the data and reaches a session without a manual export.
 - Destructive controls confirm through a mechanism that actually fires in the deployment environment; a guard that is silently inert is worse than no guard.
 
 ## The results page has a fixed shape
 
-At most **three highlighted claims**. For each: a title that states the claim, a figure supporting it, and explanatory text. Then caveats and next steps, with a note on which look promising and what research question each would answer.
+At most **three highlighted claims**. For each: a title that states the claim, a figure supporting it directly beneath, and explanatory text; the claims are not listed together first and repeated beside their figures later (`presentation.md`). Then caveats and next steps, with a note on which look promising and what research question each would answer.
 
 The cap is on what the page *foregrounds*, not on what it reports: **every run condition appears on the page and is linked, including the failures and the nulls** (`experiments.md`). Three claims hiding seven conditions is exactly the failure this shape exists to prevent.
 
@@ -126,4 +127,4 @@ Scoring is computed from raw outputs, blind to labels and to condition. Analysis
 
 ## Related
 
-How the page communicates — plots, headings, attention, slides: `presentation.md`. Statistical machinery, nulls and slicing: the `results-artifact` skill. Judge construction and persistence: the `llm-judge` skill. Comment mechanics and `md2artifact`: the `artifact-writing` skill. Always-on integrity rules: `claude/rules/research-core.md`.
+How the page communicates — plots, headings, attention, slides: `presentation.md`. Statistical machinery, nulls and slicing: the `results-artifact` skill. Judge construction and persistence: the `llm-judge` skill. Annotation mechanics and `md2artifact`: the `artifact-writing` skill. Integrity rules: the `research-integrity` skill.

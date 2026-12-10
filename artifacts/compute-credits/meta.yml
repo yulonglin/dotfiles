@@ -1,0 +1,14 @@
+title: Compute Credits
+url: https://claude.ai/artifact/Fv9BVqgQfo2Cby3gF4zQgU
+org: personal (lin.yulong claude.ai)   # verify with claude auth status
+first_published: 2026-12-07
+last_updated: 2026-12-07
+status: live
+public: no
+summary: >-
+  Data-type dashboard of credit left per billing account, the action each needs (top up now, top up soon,
+  add balance, OK) and a Thursday top-up banner. Data is an uploaded snapshot of
+  `llm-billing.py --credits --json`; the snapshot lives in the private vault
+  (~/vault/tooling/dotfiles/assets/compute-credits/), never in this public repo.
+source: index.html   # stored in the artifact as files/index.html via ArtifactData
+refresh: claude/skills/compute-spend/SKILL.md § Refresh the Compute Credits dashboard

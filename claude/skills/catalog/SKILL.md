@@ -27,7 +27,7 @@ The five files at `claude/checklists/` say what good looks like. They are **not*
 
 `checklists/results-analysis/` holds domain subskills — what the generic standard cannot say about one research area: `monitoring.md` (usable verbatim as an analysis prompt), `jlens.md` and `sandbagging.md`. Reach for the subskill by path when the work is in that area; nothing routes to `jlens.md` or `sandbagging.md` automatically.
 
-`claude/rules/research-core.md` is the always-loaded companion and owns the red lines rather than the craft. A standard you cannot find there is delegated to a checklist, not missing.
+The `research-integrity` skill (formerly the always-on `claude/rules/research-core.md`, now a stub pointing to it) owns the red lines rather than the craft. A standard you cannot find there is delegated to a checklist, not missing.
 
 ## Writing and reviewing prose
 
@@ -47,7 +47,7 @@ The five files at `claude/checklists/` say what good looks like. They are **not*
 
 | Skill | Use when |
 |---|---|
-| `artifact-writing` | Publishing or updating any report, plan, findings page or transcript view as an Artifact — md2artifact, platform comments, republishing, viewer sandbox quirks |
+| `artifact-writing` | Publishing or updating any report, plan, findings page or transcript view as an Artifact — md2artifact, answering native comments, republishing, viewer sandbox quirks |
 | `artifacts-sync` | Recording a published artifact in `ARTIFACTS.md`, or reconciling the index after a link 404s or an org switch |
 | `spec-artifact` | Writing a spec or plan — the three mandatory sections, per-requirement variables |
 | `results-artifact` | The statistics for a results page — which interval or test a number gets, the four nulls, chance correction, when to slice |
@@ -66,6 +66,7 @@ The five files at `claude/checklists/` say what good looks like. They are **not*
 
 | Skill | Use when |
 |---|---|
+| `research-integrity` | Before designing, analysing or reporting any experiment, eval, monitor or judge pass — the integrity red lines |
 | `spec-interview-research` | "spec this experiment" — hypotheses, variables, controls, baselines, sample size, before any code |
 | `spec-interview` | The same interview for a large software feature — implementation, UX, tradeoffs |
 | `read-paper` | Reading a PDF or arXiv link, a literature review, or explaining a concept that needs the source |
@@ -75,6 +76,7 @@ The five files at `claude/checklists/` say what good looks like. They are **not*
 
 | Skill | Use when |
 |---|---|
+| `experiments` | Before launching, piloting or scaling a run — existing code, two-stage pilot, spend gate, routing by shape |
 | `jobs` | Submitting experiments or agent jobs with resource caps, queue status, sandbox failure modes |
 | `modal` | Cloud GPU or serverless compute — training, batch jobs, serving |
 | `mats-slurm` | A GPU job on the MATS cluster — `grun`, `gbatch`, queue and log watching |

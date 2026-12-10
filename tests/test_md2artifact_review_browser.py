@@ -6,8 +6,7 @@ fake `claude.use`), and the page-level comment button. The page must render
 and work with no `window.claude` at all, and with a `use()` that resolves
 null for everything — the platform's own top-level view.
 
-Needs Playwright and Chromium; skipped only
-when there is genuinely no browser on the machine.
+Needs Playwright and Chromium; skipped only when there is genuinely no browser on the machine.
 """
 
 from __future__ import annotations
@@ -27,6 +26,7 @@ import pytest
 playwright_api = pytest.importorskip("playwright.sync_api")
 sync_playwright = playwright_api.sync_playwright
 expect = playwright_api.expect
+
 
 ROOT = Path(__file__).resolve().parent.parent
 MD2ARTIFACT = ROOT / "custom_bins" / "md2artifact"
@@ -66,9 +66,6 @@ Gamma paragraph.
 +add this line
 ```
 """
-
-POP_OPEN = "() => getComputedStyle(document.getElementById('anPop')).display === 'block'"
-
 
 class _Server(socketserver.ThreadingTCPServer):
     daemon_threads = True
@@ -520,3 +517,57 @@ def test_comment_button_hides_when_the_composer_is_unavailable(ctx, site):
     expect(btn).to_be_visible()
     btn.click()
     expect(btn).to_be_hidden()
+
+
+# ── the `c` key opens the viewer's composer (the layer it replaced is gone) ──
+
+
+def test_the_c_key_opens_the_composer_on_the_nearest_heading(ctx, site):
+    base, _ = site
+    page = _open(ctx, base + "index.html", _fake())
+    expect(page.locator(".page-comment")).to_be_visible()
+    # The rule: the last h1-h3 whose top is above the viewport's top third.
+    want = page.evaluate(
+        "() => { let pick; const line = innerHeight / 3;"
+        " for (const h of document.querySelectorAll('.doc h1, .doc h2, .doc h3'))"
+        "   if (!pick || h.getBoundingClientRect().top <= line) pick = h;"
+        " return pick.tagName + '#' + pick.id; }"
+    )
+    page.locator("body").press("c")
+    page.wait_for_function("() => !!window.__log.composer")
+    assert page.evaluate("() => window.__log.composer") == want
+
+
+def test_the_page_has_no_select_to_comment_layer(ctx, site):
+    base, _ = site
+    page = _open(ctx, base + "index.html", _fake())
+    assert page.locator("[data-annotation-layer]").count() == 0
+    assert page.locator("#anPop, #anCopy, #anToggle").count() == 0
+    expect(page.locator("#md2aCopy")).to_be_visible()
+
+
+def test_copied_html_carries_the_review_script_and_still_folds(ctx, site, tmp_path):
+    """Copy HTML hands over a page that still works, not one missing its scripts.
+
+    The snapshot is taken as the page script starts, so the review script must
+    come before it in the page, or the copy loses folding and seen marks.
+    """
+    base, _ = site
+    page = _open(ctx, base + "index.html")
+    page.evaluate(
+        "() => { window.__copied = null; Object.defineProperty(navigator, 'clipboard',"
+        "  {value: {writeText: t => { window.__copied = t; return Promise.resolve(); }},"
+        "   configurable: true}); }"
+    )
+    page.click("#md2aCopy")
+    page.wait_for_function("() => typeof window.__copied === 'string'")
+    copied = page.evaluate("() => window.__copied")
+    assert copied.count("<script>") == page.evaluate("() => document.scripts.length")
+    out = tmp_path / "copy.html"
+    out.write_text(copied, encoding="utf-8")
+    again = ctx.new_page()
+    again.goto(out.as_uri())
+    toggle = again.locator(".sec-toggle").first
+    expect(toggle).to_have_attribute("aria-expanded", "true")
+    toggle.click()
+    expect(toggle).to_have_attribute("aria-expanded", "false")
