@@ -17,6 +17,8 @@ Unscoped, irreversible or security-sensitive calls stay the user's however obvio
 
 **A background job edits in a worktree; the CLI enforces it by default and repos where worktrees are impractical opt out.** The default (`worktree.bgIsolation: "worktree"`) blocks `Edit` and `Write` in the main checkout until the job calls `EnterWorktree`, so parallel jobs and Yulong's working copy stay apart. A repo whose files a worktree cannot hold — no commits, or untracked packs — sets `{"worktree": {"bgIsolation": "none"}}` in its own `.claude/settings.json`, as the docs advise; today that is `~/Documents/admin` and `~/Documents/comms`. Folders that are not git repos (`~/vault`, `~/Documents/health`) are never blocked. When a job hits the block in such a repo, add the opt-out there, never globally: a global `"none"` (tried 2026-12-11) leaves code repos guarded only by this rule.
 
+**The guard covers only the repo the job started in.** A write outside the working directory is never blocked, so a job started in `~/vault` or `~/Documents/admin` can edit `~/code/dotfiles` directly. That edit lands in the live checkout, which `~/.claude` reads from. So for any edit to another git repo, make a worktree there first (`git worktree add -b claude/<slug> .claude/worktrees/<slug> origin/main`, run outside the sandbox), edit and commit in it, and open a PR from that branch.
+
 In worktree-isolated jobs, the CLI's git guard requires command text to prove all touched paths stay inside the worktree. It refuses:
 
 - `git -C` outside the worktree, even reads — inspect parent refs with `git log main`, `git diff main...HEAD`, or `gh pr view`.
