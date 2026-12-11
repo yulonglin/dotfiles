@@ -183,6 +183,18 @@ name = "GPT-6.2 Astra"
 provider = "codex"
 context-window = 258400
 
+# Route-only mirror of the council's gpt seat (tests/test_council_roster.py
+# requires every seat to have a route). Hidden and agent-less because the Codex
+# account does not serve it yet: doctor's routed-models check stays red until
+# it does. Then move `astra` + writer-priority here and drop these two lines.
+[[models]]
+id = "gpt-6.3-astra"
+name = "GPT-6.3 Astra"
+provider = "codex"
+context-window = 258400
+picker = false
+agent = false
+
 # The plugin's own gpt-6-astra(-fast) agents and doctor's shipped-agent-routes
 # check name this id, so the route stays.
 [[models]]
