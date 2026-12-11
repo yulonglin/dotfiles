@@ -113,7 +113,9 @@ families = [
 # through OpenRouter, the router's `astra`/`sol` routes through the Codex
 # account. `council refresh` only warns when a seat has no router route. On
 # 2026-12-11 the gpt seat moved to gpt-6.3-astra while the router could not
-# serve it yet (Codex account: "unknown provider").
+# serve it: Codex says 6.3 is "not supported when using Codex with a ChatGPT
+# account". Seats get no reasoning-effort override, so 6.3 runs at its default
+# (medium), where AA scores it 57, level with 6.2; its gain is at high/max.
 #
 # Google joined on 2026-11-20 and goes first (Yulong): Gemini 4 Neon was
 # reported strong at inferring intent, so it answers beside the two strongest
