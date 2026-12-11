@@ -615,7 +615,7 @@ LLM_MODEL = "claude-haiku-5-5"
 # $/MTok (input, output) for prompts up to 100,000 tokens, platform.claude.com/docs/en/about-claude/pricing,
 # read 11 Dec 2026. Chunks stay far below that size, so the higher long-prompt price never applies.
 LLM_PRICE = (0.10, 0.50)
-LLM_PROMPT_VERSION = "3"  # bump when the rubric changes: it is part of every cache key
+LLM_PROMPT_VERSION = "4"  # bump when the rubric changes: it is part of every cache key
 # No temperature: Haiku 5.5 rejects it ("`temperature` is deprecated for this model", 11 Dec 2026). The
 # per-block cache is what keeps a decision stable from run to run.
 LLM_CHUNK_CHARS = 40_000  # block text per request
@@ -664,10 +664,10 @@ A nested item goes with its parent: propose a parent item only if every item nes
 
 "⟦xref:Heading¦label⟧" is a cross-reference to another section, shown to readers as "label".
 
-Examples, adapted from a real note:
-- DROP: "- **Readouts on the goal-conditioned organism**, and through it on the coding agent with a side task: running." Reason: run status only.
-- KEEP: "- Status: a deception probe on these organisms stayed below its gate (AUROC 0.55 against 0.70). The transfer run is piloted and being launched." Reason: it holds a result, so the status sentence stays with it.
-- KEEP: "- Not yet measured: the compute cost of producing each readout. Resolved by measured cost per method in ⟦xref:8.4 Milestones¦M1⟧." Reason: an open question and the plan that settles it.
+Synthetic examples of the shapes to expect:
+- DROP: "- **Evaluation on the second benchmark**, and through it on the follow-up task: running." Reason: run status only.
+- KEEP: "- Status: the baseline classifier stayed below its pre-registered gate (score 0.4 against 0.6). The follow-up run is piloted and being launched." Reason: it holds a result, so the status sentence stays with it.
+- KEEP: "- Not yet measured: the wall-clock cost of each method. Resolved by measured cost per method in ⟦xref:3.2 Milestones¦M2⟧." Reason: an open question and the plan that settles it.
 
 Answer with one JSON object and nothing else:
 {"drop": [{"id": "B12", "reason": "one short line"}]}

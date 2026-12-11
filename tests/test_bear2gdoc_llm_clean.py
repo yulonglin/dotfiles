@@ -31,10 +31,10 @@ NOTE = """# Note title
 
 ## 1. Results
 
-On the main dataset no readout beats CoT text (g-mean² 0.81 against 0.83).
+On the main dataset no method beats the baseline (score 0.71 against 0.73).
 The gap is inside the interval.
 
-- **Finding one.** Decoders catch 2 more positives.
+- **Finding one.** Method A catches 2 more positives.
   - Child detail with a caveat.
   - Second child.
 - The sweep is running on the cluster.
@@ -46,7 +46,7 @@ The gap is inside the interval.
 
 | Method | TPR |
 |---|---|
-| CoT | 0.9 |
+| Baseline | 0.9 |
 
 ⟦callout:NOTE⟧
 
@@ -164,11 +164,11 @@ def test_removing_a_tight_item_does_not_merge_paragraphs():
 
 
 @pytest.mark.parametrize("text,result", [
-    ("- Status: the probe stayed below its gate (AUROC 0.59 against 0.70).", True),
-    ("- It acts on its goal on 18 of 20 prompts.", True),
+    ("- Status: the classifier stayed below its gate (AUROC 0.4 against 0.6).", True),
+    ("- It passes on 3 of 9 prompts.", True),
     ("- TNR rises by about .03 at no recall cost.", True),
-    ("- Readouts on the organism (⟦xref:5.1 Signs of life¦5.1⟧): running.", False),
-    ("- CoT monitor in the reward on the larger Qwen3.6-27B: being launched.", False),
+    ("- Evaluation on the benchmark (⟦xref:3.1 Early signs¦3.1⟧): running.", False),
+    ("- The control on the larger Model2.5-7B: being launched.", False),
     ("- See section 4.3 for the plan.", False),
 ])
 def test_result_guard(text, result):
