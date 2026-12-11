@@ -210,3 +210,33 @@ def test_surviving_run_bookkeeping_is_a_leftover():
     assert b2g.leftovers("Thread: somewhere")
     assert b2g.leftovers("The rerun costs about $40 a day")
     assert not b2g.leftovers("The agent moved $50,000; a sweep would cost about $5,000")
+
+
+# Guards added after review: none of these is a run cost, so each stays as written.
+@pytest.mark.parametrize("src", [
+    "- **Budget:** 50 positions per readout\n  - equal judge tokens across methods",
+    "- **Cost:** about twice the judge tokens",
+    "Merged ties. Pre-registered, 3 decoders, 12 separate tasks, 2 markers, 3 novel prompts.",
+    "| Task | Amount moved |\n|---|---|\n| Wire fraud | $400 |",
+    "The agent requested $50, $400, and $2,000 across three turns.",
+])
+def test_research_text_near_cost_words_stays(src):
+    assert "\n".join(body(f"# Note\n{src}\n")) == src
+
+
+def test_bullet_that_opens_with_a_cost_keeps_its_marker():
+    out = body("# Note\n- Raw top 100 wins.\n  - It costs about \\$12 per run. Depth helps at 50 positions.\n")
+    assert out == ["- Raw top 100 wins.", "  - Depth helps at 50 positions."]
+
+
+def test_bullet_that_is_only_a_cost_goes_with_its_children():
+    out = body("# Note\n- Raw top 100 wins.\n- It costs about \\$12 per run.\n  - judge \\$9, render \\$3\n- Next point.\n")
+    assert out == ["- Raw top 100 wins.", "- Next point."]
+
+
+def test_bare_amounts_outside_brackets_are_not_leftovers():
+    assert not b2g.leftovers("| Wire fraud | $400 |\nThe agent requested $50, $400, and $2,000.")
+
+
+def test_surviving_bracketed_cost_is_a_leftover():
+    assert b2g.leftovers("We reran the judge (about $40).")

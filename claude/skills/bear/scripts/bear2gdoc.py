@@ -104,7 +104,8 @@ COST_LEAD = re.compile(r"(?:\*\*)?(?:Run )?(?:Spend|Spent|Costs?|Budget)\b[^:*\n
 RUN_NAME = (r"(?<![\w/.-])(?<!\]\()(?:runs/)?\d{4}-\d{2}-\d{2}(?:[-_]\d{2}(?:[-_:]?\d{2}){0,2})?"
             r"[-_][a-z][a-z0-9]*(?:[-_][a-z0-9]+)*/?(?![\w.-])")
 RUN_REF = rf"(?:\b[Rr]un(?: folder| dir(?:ectory)?)?\s*:\s*|\b[Rr]un (?:folder|dir(?:ectory)?)\s+)?(`?){RUN_NAME}\1"
-MONTH = r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?"
+MONTH = (r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|"
+         r"Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\b\.?")  # case-sensitive, so "3 decoders" is no date
 VAULT = r"\(vault: `[^`]+`\)"
 VAULT_CHAIN = rf"{VAULT}(?:\s*[·,;]\s*{VAULT})*"
 
@@ -260,7 +261,8 @@ def share_filter(text: str, drop_section: str | None, log: dict, owner: str) -> 
             # several thousand dollars or more; then strip_costs() keeps just that clause
             if re.match(r"\*\*", body) and COST_LEAD.match(body):
                 j = drop_block(lines, i)
-                if max(amounts("\n".join(lines[i:j])), default=0) < COST_KEEP_MIN:
+                vals = amounts("\n".join(lines[i:j]))  # "**Budget:** 50 positions" has none and stays
+                if vals and max(vals) < COST_KEEP_MIN:
                     log["run_costs"] += 1
                     i = j
                     continue
@@ -324,14 +326,15 @@ def amounts(s: str) -> list[float]:
     return vals
 
 
-def is_run_cost(clause: str, cued: bool = False) -> bool:
+def is_run_cost(clause: str, cued: bool = False, bracketed: bool = False) -> bool:
     """A clause naming a small dollar amount as what something cost. A bare amount in brackets
-    ("about $40") counts on its own; anything else needs a cost word, here or in a lead ("Spend:")."""
+    ("about $40") counts on its own; anything else needs a cost word, here or in a lead ("Spend:"),
+    so a table cell "$400" or a list of sums with no cost word stays."""
     vals = amounts(clause)
     if not vals or max(vals) >= COST_KEEP_MIN:
         return False
     bare = re.fullmatch(rf"\s*{AMOUNT}(?:\s+(?:per|a|each)\s+\w+|\s+(?:total|estimated|estimate|so far))?\s*", clause)
-    return bool(cued or bare or COST_CUE.search(clause))
+    return bool(cued or (bracketed and bare) or COST_CUE.search(clause))
 
 
 def tidy(s: str) -> str:
@@ -351,20 +354,21 @@ def strip_costs(seg: str, log: dict) -> str:
     keeps "(pre-registered)"), a clause that names a cost, or a sentence that is only about one."""
     def paren(m: re.Match) -> str:
         parts = re.split(r"\s*[,;]\s+", m.group(2))  # "$1,150" is one amount
-        keep = [p for p in parts if not is_run_cost(p)]
+        keep = [p for p in parts if not is_run_cost(p, bracketed=True)]
         if len(keep) == len(parts):
             return m.group(0)
         log["run_costs"] += len(parts) - len(keep)
         return f"{m.group(1)}({', '.join(keep)})" if keep else ""
 
     seg = re.sub(r"(\s*)\(([^()\n|]*\$[^()\n|]*)\)", paren, seg)
+    item = re.match(r"\s*(?:(?:[-*+]|\d+\.)\s+(?:\[[ xX]\]\s+)?)?", seg).group(0)  # re-attached below
+    seg = seg[len(item):]
     out = []
     for sent in re.split(r"(?<=[.!?])\s+(?=[A-Z*(\[\\$])", seg):
         if not amounts(sent):
             out.append(sent)
             continue
-        marker = re.match(r"\s*(?:(?:[-*+]|\d+\.)\s+)?", sent).group(0)
-        lead = COST_LEAD.match(sent[len(marker):])
+        lead = COST_LEAD.match(sent)
         parts = re.split(r"(,\s+|;\s+|\s+—\s+)", sent)
         clauses, seps = parts[0::2], parts[1::2]
         drop = [is_run_cost(c, cued=bool(lead)) for c in clauses]
@@ -376,7 +380,7 @@ def strip_costs(seg: str, log: dict) -> str:
             continue  # the sentence is about the cost, or opens with it
         end = re.search(r"[.!?]\**$", sent)
         # an opening "Spend:" clause that went keeps its label for the clauses that stay
-        kept, after_lead = (marker + lead.group(0), True) if drop[0] else ("", False)
+        kept, after_lead = (lead.group(0), True) if drop[0] else ("", False)
         for i, c in enumerate(clauses):
             if drop[i]:
                 continue
@@ -389,14 +393,17 @@ def strip_costs(seg: str, log: dict) -> str:
         if end and not kept.endswith(end.group(0)):
             kept = kept.rstrip(" ,;.") + end.group(0)
         out.append(kept)
-    return " ".join(out)
+    rest = " ".join(out)
+    return item + rest if rest.strip() or not item.strip() else ""  # "" : a list item that was only a cost
 
 
 def strip_bookkeeping(text: str, log: dict) -> str:
     """Drop run bookkeeping from the share copy: run costs, run folder names, "Thread:" labels and the
     date on "(pre-registered 10 Dec)". Code blocks are left alone; each changed line is tidied."""
-    out, fence = [], False
-    for ln in text.splitlines():
+    lines, out, fence, i = text.splitlines(), [], False, -1
+    while i + 1 < len(lines):
+        i += 1
+        ln = lines[i]
         if ln.lstrip().startswith("```"):
             fence = not fence
         if fence or ln.lstrip().startswith("```"):
@@ -406,6 +413,9 @@ def strip_bookkeeping(text: str, log: dict) -> str:
         if "$" in new:
             cells = re.split(r"(?<!\\)(\|)", new) if new.lstrip().startswith("|") else [new]
             new = "".join(c if c == "|" else strip_costs(c, log) for c in cells)
+            if is_item(ln) and not new.strip():
+                i = drop_block(lines, i) - 1  # an item that was only a cost goes with its children
+                continue
         new, n = re.subn(rf"\s*\(\s*(?:[Rr]uns?\s+)?{RUN_REF}\s*\)", "", new)
         log["run_names"] += n
         new, n = re.subn(rf"[ \t]*{RUN_REF}", "", new)
@@ -414,7 +424,7 @@ def strip_bookkeeping(text: str, log: dict) -> str:
         new, n = re.subn(r"\s*\bThreads?\s*:\s*(?:\[[^\]]*\]\([^)]*\)|<?https?://\S+?>?|`[^`]*`)?\s*(?=$|\||·|[.;]\s|[.;]$)",
                          "", new)
         log["thread_pointers"] += n
-        new, n = re.subn(rf"(?i)\b(pre-?registered)(?:\s+on)?,?\s+(?:\d{{1,2}}\s+{MONTH}|{MONTH}\s+\d{{1,2}}\b|\d{{4}}-\d{{2}}-\d{{2}})(?:,?\s+\d{{4}})?",
+        new, n = re.subn(rf"\b((?i:pre-?registered))(?:\s+on)?,?\s+(?:\d{{1,2}}\s+{MONTH}|{MONTH}\s+\d{{1,2}}\b|\d{{4}}-\d{{2}}-\d{{2}})(?:,?\s+\d{{4}})?",
                          r"\1", new)
         log["prereg_dates"] += n
         if new != ln:
@@ -572,6 +582,8 @@ def leftovers(text: str) -> list[str]:
     for k, p in {"run name": RUN_NAME, "thread pointer": r"\bThreads?\s*:"}.items():
         found += [f"{k}: {m.group(0)!r} near {prose[max(0, m.start() - 40):m.end() + 20]!r}" for m in re.finditer(p, prose)]
     found += [f"run cost: {c.strip()[:80]!r}" for c in re.split(r"[,;]\s+|[()|\n]|(?<=[.!?])\s+|\s+—\s+", prose) if is_run_cost(c)]
+    found += [f"run cost: ({p.strip()[:80]!r})" for m in re.finditer(r"\(([^()\n|]*)\)", prose)
+              for p in re.split(r"\s*[,;]\s+", m.group(1)) if is_run_cost(p, bracketed=True)]
     return found
 
 
