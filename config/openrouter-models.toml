@@ -105,9 +105,15 @@ families = [
 # at roughly a fifth of a full council's cost.
 #
 # Families, not slugs, so this stays index-driven: whoever holds the anthropic
-# and openai seats after a refresh becomes the advisor pair automatically. Today
-# that is claude-opus-5.5 and gpt-6-astra, the two highest-scoring models in the
-# catalogue under the price cap.
+# and openai seats after a refresh becomes the advisor pair automatically
+# (`openrouter-cli council roster` shows who that is; on 2026-12-11 it became
+# claude-fable-5.2 and gpt-6.3-astra).
+#
+# This roster is separate from config/model-router.toml: these seats are called
+# through OpenRouter, the router's `astra`/`sol` routes through the Codex
+# account. `council refresh` only warns when a seat has no router route. On
+# 2026-12-11 the gpt seat moved to gpt-6.3-astra while the router could not
+# serve it yet (Codex account: "unknown provider").
 #
 # Google joined on 2026-11-20 and goes first (Yulong): Gemini 4 Neon was
 # reported strong at inferring intent, so it answers beside the two strongest
@@ -150,7 +156,7 @@ review_days = 14
 
 # Stamped by `council refresh --apply`. A date in the past by more than
 # `review_days` is what makes the nudge fire.
-reviewed = "2026-12-07"
+reviewed = "2026-12-11"
 
 # Everything between the markers is REWRITTEN mechanically by
 # `openrouter-cli council refresh --apply`. Edit by hand only to force a seat;
@@ -170,13 +176,13 @@ reviewed = "2026-12-07"
 #
 # BEGIN council-auto
 seats = [
-  { alias = "opus", slug = "anthropic/claude-fable-5.2", family = "anthropic", score = 172.87, basis = "eci" },
-  { alias = "gpt", slug = "openai/gpt-6.2-astra", family = "openai", score = 171.38, basis = "eci" },
-  { alias = "muse", slug = "meta/muse-wonder", family = "meta", score = 161.66, basis = "eci" },
-  { alias = "glm", slug = "z-ai/glm-5.4", family = "z-ai", score = 161.56, basis = "aa-only" },
-  { alias = "kimi", slug = "moonshotai/kimi-k3.1-pro", family = "moonshotai", score = 160.92, basis = "eci" },
-  { alias = "qwen", slug = "qwen/qwen4-max", family = "qwen", score = 159.8, basis = "eci" },
-  { alias = "grok", slug = "x-ai/grok-4.7", family = "x-ai", score = 156.21, basis = "newest-within-ci" },
+  { alias = "opus", slug = "anthropic/claude-fable-5.2", family = "anthropic", score = 172.35, basis = "eci" },
+  { alias = "gpt", slug = "openai/gpt-6.3-astra", family = "openai", score = 171.04, basis = "aa-only" },
+  { alias = "muse", slug = "meta/muse-wonder", family = "meta", score = 161.59, basis = "eci" },
+  { alias = "kimi", slug = "moonshotai/kimi-k3.1-pro", family = "moonshotai", score = 160.93, basis = "eci" },
+  { alias = "qwen", slug = "qwen/qwen4-max", family = "qwen", score = 159.81, basis = "eci" },
+  { alias = "glm", slug = "z-ai/glm-5.4", family = "z-ai", score = 156.77, basis = "newest-within-ci" },
+  { alias = "grok", slug = "x-ai/grok-4.7", family = "x-ai", score = 156.46, basis = "newest-within-ci" },
   { alias = "gemini", slug = "google/gemini-4-neon", family = "google", score = 0.0, basis = "pinned" },
 ]
 # END council-auto
