@@ -38,16 +38,31 @@ What the share copy does to the note (see the bear skill, "Export to Google Docs
   - a plain "> quote" becomes indented grey text with a grey left bar
   - images are embedded from the note's attachments (Drive's HTML import keeps data-URI images)
 
+Then a deletion-only LLM clean-up (llm_clean(), skipped with --no-llm-clean) drops whole blocks of
+internal working material the rules cannot see: status chatter, notes to the author or to Claude,
+process bookkeeping, unresolved to-dos. The model returns block IDs only; verify() refuses (exit 4,
+nothing uploaded) unless the output is the input minus whole paragraph or list-item blocks, with no
+heading, table, figure, caption, callout or code dropped and no more than the cap. A proposed block that
+holds a result is kept. Every drop goes to stderr and DIR/dropped_spans.jsonl; decisions are cached per
+block in DIR/llm-clean-cache.json, so an unchanged note sends nothing. If the model cannot be reached,
+blocks it has not judged are kept (cached drops still apply), stderr says "llm-clean unavailable", and
+the next run retries. DIR/share-copy.rules.md is the copy before this pass.
+
 Usage:
-  bear2gdoc.py NOTE_ID --out DIR [--doc-id ID [--rebuild]] [--title T] [--drop-section REGEX] [--dry-run] [--strict] [--if-changed]
+  bear2gdoc.py NOTE_ID --out DIR [--doc-id ID [--rebuild]] [--title T] [--drop-section REGEX] [--dry-run] [--strict] [--if-changed] [--no-llm-clean]
+
+--dry-run writes the files and prints the LLM clean-up's proposed drops ("llm-clean dropped ...") without
+uploading.
 
 --if-changed skips the upload when share-copy.html matches what the last successful upload or patch
 from this --out dir left in the doc (DIR/uploaded-DOC_ID.html), so a scheduled patch adds no Drive
 revision for an unchanged note. bear2gdoc-sync uses it.
 
-Needs `bearcli` (outside the Claude Code sandbox) and `gws` with Drive access.
+Needs `bearcli` (outside the Claude Code sandbox), `gws` with Drive access, and for the clean-up an
+ANTHROPIC_API_KEY (else read through custom_bins/dotfiles-secrets) and api.anthropic.com.
 Exit codes: 0 ok, 1 leftover internal markup found (doc still written unless --strict) or a patch left
-differences, 2 usage/tool error, 3 the patcher cannot express this change yet (doc left unchanged).
+differences, 2 usage/tool error, 3 the patcher cannot express this change yet (doc left unchanged),
+4 the LLM clean-up failed verification (nothing uploaded).
 """
 
 from __future__ import annotations
@@ -587,6 +602,406 @@ def leftovers(text: str) -> list[str]:
     return found
 
 
+# ---------------------------------------------------------------- LLM clean-up (deletion only)
+#
+# After the rule-based filters, a cheap model picks whole blocks of internal working material to drop
+# (status chatter, notes to the author or to Claude, process bookkeeping, unresolved to-dos). It sees
+# block IDs and returns only IDs plus a reason; it never returns text. The script builds the output
+# itself, then verify() re-splits it and refuses unless it is the input with whole blocks removed
+# (Yulong, 11 Dec 2026: "Deletion-only LLM ... script verifies nothing was added or reworded, else
+# blocks the upload; logs every dropped span. Runs only when the note changed.")
+
+LLM_MODEL = "claude-haiku-5-5"
+# $/MTok (input, output) for prompts up to 100,000 tokens, platform.claude.com/docs/en/about-claude/pricing,
+# read 11 Dec 2026. Chunks stay far below that size, so the higher long-prompt price never applies.
+LLM_PRICE = (0.10, 0.50)
+LLM_PROMPT_VERSION = "1"  # bump when the rubric changes: it is part of every cache key
+# No temperature: Haiku 5.5 rejects it ("`temperature` is deprecated for this model", 11 Dec 2026). The
+# per-block cache is what keeps a decision stable from run to run.
+LLM_CHUNK_CHARS = 40_000  # block text per request
+LLM_TIMEOUT = 120
+# Cap on drops (cached and new together) per document: 5% of the blocks offered, at least 3 and at most
+# 12. The rule filters already remove everything tagged, so the model is a backstop for untagged
+# chatter: on the 7 Dec ICML note (352 offerable blocks, cap 12) it proposed 1 block on the first run and
+# 2 on a second, independent run. A run past the cap means the model misread the rubric or the note
+# changed shape, and a person should look before a mentor-facing doc loses that much. The floor of 3
+# keeps a short note from being blocked by its first stray status line.
+LLM_CAP_BLOCKS = 12
+LLM_CAP_FLOOR = 3
+LLM_CAP_SHARE = 0.05
+OFFERED_KINDS = ("para", "item")  # headings, tables, figures, captions, callouts, code and rules are never offered
+# A block holding a result is kept even if the model proposes it: a value below 1 ("0.59", ".03"), a
+# decimal ratio ("1.44×"), a percentage, "±", "k of n", a p-value, a bracketed interval, or a metric name
+# followed by a number. Section numbers ("4.3", "section 5.1") and cross-reference targets are not
+# results, so has_result() strips ⟦xref:...⟧ markers first and the decimal patterns skip "N.M".
+RESULT_RE = re.compile(r"(?<![\w.])0?\.\d+(?![\w.])|\d+\.\d+\s*[×x](?!\w)|\d\s*%|±|\b\d+\s+of\s+\d+\b|\bp\s*[=<≤]\s*0?\.\d|"
+                       r"\[\s*-?\d*\.?\d+\s*,\s*-?\d*\.?\d+\s*\]|"
+                       r"\b(?:AUROC|AUC|TPR|TNR|FPR|accuracy|recall|precision|g-mean²?|kappa|κ)\b[^.\n]{0,20}\d", re.I)
+
+LLM_SYSTEM = """You prepare a researcher's working note to be shared with collaborators (mentors and co-authors) as a Google Doc. You can only DELETE whole blocks. You never write, rewrite or shorten text.
+
+You get the note's blocks, each with an id, the section it sits in, and for a nested list item its parent item. Return the ids of blocks that are purely internal working material, which a collaborator cannot use:
+- status chatter about runs and jobs: that something is running, being launched, queued, waiting on something, or will be rerun soon, and nothing more
+- notes addressed to the author or to an AI assistant ("remind me to ...", "Claude: ...", "ask X about ...")
+- process bookkeeping: which machine, folder, session or log something lives in, when the author did a step
+- unresolved to-do phrasing: "need to check ...", "should add ...", "fix this later"
+
+Never drop:
+- a result or finding, or any block with numbers, counts, intervals or p-values. A block that mixes a result with status chatter is KEPT whole.
+- methods, definitions, settings, caveats, limitations, risks, mitigations, open questions, questions to the mentors or readers
+- plans and milestones written for collaborators: what will be done, in which order, with which gate or fallback. In a plan or "not done yet" section, drop an item only when it says nothing but that something is running or launching.
+- anything you are unsure about. Dropping a useful block is worse than keeping a useless one, so most notes need few or no drops.
+
+"⟦xref:Heading¦label⟧" is a cross-reference to another section, shown to readers as "label".
+
+Examples, adapted from a real note:
+- DROP: "- **Readouts on the goal-conditioned organism**, and through it on the coding agent with a side task: running." Reason: run status only.
+- KEEP: "- Status: a deception probe on these organisms stayed below its gate (AUROC 0.55 against 0.70). The transfer run is piloted and being launched." Reason: it holds a result, so the status sentence stays with it.
+- KEEP: "- Not yet measured: the compute cost of producing each readout. Resolved by measured cost per method in ⟦xref:8.4 Milestones¦M1⟧." Reason: an open question and the plan that settles it.
+
+Answer with one JSON object and nothing else:
+{"drop": [{"id": "B12", "reason": "one short line"}]}
+Use only ids from the input. Return {"drop": []} when nothing qualifies."""
+
+
+def has_result(text: str) -> bool:
+    return bool(RESULT_RE.search(re.sub(r"⟦xref:[^⟧]*⟧", "", text)))
+
+
+class CleanRefused(Exception):
+    """The model's drops failed verification: nothing may be uploaded. .report says what was proposed."""
+
+    def __init__(self, msg: str, report: dict):
+        super().__init__(msg)
+        self.report = report
+
+
+class CleanUnavailable(Exception):
+    """The model could not be reached or gave no usable answer."""
+
+
+class Block:
+    __slots__ = ("depth", "gap", "id", "kind", "lines", "parent", "section")
+
+    def __init__(self, id: int, kind: str, lines: list[str], gap: list[str], depth: int, parent: int | None, section: str):
+        self.id, self.kind, self.lines, self.gap = id, kind, lines, gap
+        self.depth, self.parent, self.section = depth, parent, section
+
+    @property
+    def text(self) -> str:
+        return "\n".join(self.lines)
+
+
+def split_blocks(text: str) -> tuple[list[Block], list[str]]:
+    """Split the share copy into blocks and the blank lines after the last one. Each block keeps the
+    blank lines before it (gap), so render(blocks, ...) with nothing dropped gives text back byte for
+    byte. Kinds: heading, para, item (one list item with its continuation lines; children are blocks
+    of their own, linked by parent), table, figure (an image line), caption ("**Figure N: ..."),
+    callout (the whole ⟦callout⟧ region), code, rule."""
+    lines = text.split("\n")
+    blocks: list[Block] = []
+    gap: list[str] = []
+    heads: list[tuple[int, str]] = []  # (level, heading text) breadcrumb
+    stack: list[tuple[int, int]] = []  # (indent, block id) of open list items
+    i = 0
+
+    def starts_block(ln: str) -> bool:
+        s = ln.lstrip()
+        return (not s or s.startswith(("```", "⟦callout:", "|", "![")) or bool(re.match(r"#{1,6}\s", ln))
+                or is_item(ln) or bool(re.fullmatch(r"\s*(?:-{3,}|\*{3,}|_{3,})\s*", ln)))
+
+    while i < len(lines):
+        ln = lines[i]
+        if not ln.strip():
+            gap.append(ln)
+            i += 1
+            continue
+        s = ln.lstrip()
+        j = i + 1
+        depth, parent = 0, None
+        if s.startswith("```"):
+            kind = "code"
+            while j < len(lines) and not lines[j].lstrip().startswith("```"):
+                j += 1
+            j = min(j + 1, len(lines))
+        elif s.startswith("⟦callout:"):
+            kind = "callout"
+            while j < len(lines) and lines[j].strip() != "⟦/callout⟧":
+                j += 1
+            j = min(j + 1, len(lines))
+        elif m := re.match(r"(#{1,6})\s+(.*)", ln):
+            kind = "heading"
+            level = len(m.group(1))
+            heads = [h for h in heads if h[0] < level] + [(level, m.group(2).strip())]
+        elif s.startswith("|"):
+            kind = "table"
+            while j < len(lines) and lines[j].lstrip().startswith("|"):
+                j += 1
+        elif s.startswith("!["):
+            kind = "figure"
+        elif re.fullmatch(r"\s*(?:-{3,}|\*{3,}|_{3,})\s*", ln):
+            kind = "rule"
+        elif is_item(ln):
+            kind = "item"
+            depth = indent_of(ln)
+            # continuation lines: more indented than the item and not items themselves
+            while j < len(lines) and lines[j].strip() and not is_item(lines[j]) and indent_of(lines[j]) > depth:
+                j += 1
+            while stack and stack[-1][0] >= depth:
+                stack.pop()
+            parent = stack[-1][1] if stack else None
+        else:
+            kind = "caption" if re.match(r"\*{1,2}(?:Figure|Table)\s+\d", s) else "para"
+            while j < len(lines) and not starts_block(lines[j]):
+                j += 1
+        if kind == "item":
+            stack.append((depth, len(blocks)))
+        else:
+            stack = []
+        section = " > ".join(h[1] for h in heads) if kind != "heading" else ""
+        blocks.append(Block(len(blocks), kind, lines[i:j], gap, depth, parent, section))
+        gap = []
+        i = j
+    return blocks, gap
+
+
+def descendants(blocks: list[Block], bid: int) -> list[int]:
+    out, frontier = [], {bid}
+    for b in blocks[bid + 1:]:
+        if b.parent in frontier:
+            out.append(b.id)
+            frontier.add(b.id)
+        elif b.kind != "item":
+            break
+    return out
+
+
+def render(blocks: list[Block], tail: list[str], dropped: set[int]) -> str:
+    """The blocks not in dropped, in order. Where blocks were removed, the widest gap in the removed
+    stretch stands between the survivors, so a paragraph break is never lost; two paragraphs left with
+    no gap get one blank line, or they would merge."""
+    out: list[str] = []
+    span: list[list[str]] = []
+    prev: Block | None = None
+    for b in blocks:
+        span.append(b.gap)
+        if b.id in dropped:
+            continue
+        gap = max(span, key=len)
+        if prev is not None and not gap and prev.kind in ("para", "caption") and b.kind in ("para", "caption") and len(span) > 1:
+            gap = [""]
+        out += gap + b.lines
+        span, prev = [], b
+    out += max(span + [tail], key=len) if span else tail
+    return "\n".join(out)
+
+
+def cap_for(n_offered: int) -> int:
+    return min(LLM_CAP_BLOCKS, max(LLM_CAP_FLOOR, int(n_offered * LLM_CAP_SHARE)))
+
+
+def verify(original: str, output: str, dropped: set[int], offered: set[int]) -> list[str]:
+    """Problems with output as a deletion-only clean-up of original; [] means it may be uploaded.
+    The output is re-split independently, so any added, reworded or reordered text shows up as a
+    block that is not the next surviving input block."""
+    blocks, _ = split_blocks(original)
+    out_blocks, _ = split_blocks(output)
+    problems = []
+    unknown = sorted(d for d in dropped if d not in offered)
+    if unknown:
+        problems.append(f"drops ids the model was not offered: {', '.join(f'B{d}' for d in unknown)}")
+    for d in sorted(dropped):
+        if d < len(blocks) and blocks[d].kind not in OFFERED_KINDS:
+            problems.append(f"drops a {blocks[d].kind}: B{d} {blocks[d].text[:60]!r}")
+    for d in sorted(dropped):
+        if d < len(blocks):
+            orphans = [c for c in descendants(blocks, d) if c not in dropped]
+            if orphans:
+                problems.append(f"drops B{d} but keeps its children {orphans}")
+    n_offered = sum(1 for b in blocks if b.kind in OFFERED_KINDS)
+    if len(dropped) > cap_for(n_offered):
+        problems.append(f"drops {len(dropped)} blocks, over the cap of {cap_for(n_offered)} "
+                        f"({LLM_CAP_SHARE:.0%} of {n_offered} offered, at least {LLM_CAP_FLOOR}, at most {LLM_CAP_BLOCKS})")
+    want = [b.text for b in blocks if b.id not in dropped]
+    got = [b.text for b in out_blocks]
+    if got != want:
+        texts = [b.text for b in blocks]
+        k = next((n for n, (g, w) in enumerate(zip(got, want)) if g != w), min(len(got), len(want)))
+        g = got[k] if k < len(got) else None
+        if g is not None and g not in texts:
+            problems.append(f"output block {k} is not in the input (added or reworded): {g[:80]!r}")
+        elif not is_subsequence(got, texts):
+            problems.append(f"output blocks are reordered against the input, first at output block {k}")
+        else:
+            problems.append(f"output is not the input minus exactly the dropped blocks (first difference at block {k})")
+    return problems
+
+
+def is_subsequence(sub: list[str], seq: list[str]) -> bool:
+    it = iter(seq)
+    return all(any(x == y for y in it) for x in sub)
+
+
+def block_key(b: Block) -> str:
+    return hashlib.sha256(f"{LLM_MODEL}\0{LLM_PROMPT_VERSION}\0{b.section}\0{b.text}".encode()).hexdigest()[:24]
+
+
+def api_key() -> str:
+    """ANTHROPIC_API_KEY from the environment, else from dotfiles-secrets (the path the approval
+    classifier uses), so the launchd sync, whose environment holds no key, still reaches the API."""
+    import os
+
+    if os.environ.get("ANTHROPIC_API_KEY"):
+        return os.environ["ANTHROPIC_API_KEY"]
+    helper = Path(__file__).resolve().parents[4] / "custom_bins" / "dotfiles-secrets"
+    env = {**os.environ, "PATH": f"{helper.parent}:{Path.home() / '.local/bin'}:/opt/homebrew/bin:/usr/local/bin:{os.environ.get('PATH', '')}"}
+    try:
+        res = subprocess.run([str(helper), "get-value", "ANTHROPIC_API_KEY"], capture_output=True, text=True, timeout=30, env=env, check=False)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise CleanUnavailable(f"no API key: dotfiles-secrets did not run ({type(e).__name__})") from e
+    key = res.stdout.strip()
+    if res.returncode or not key:
+        raise CleanUnavailable(f"no API key: dotfiles-secrets exited {res.returncode}: {res.stderr.strip()[-200:]}")
+    os.environ["ANTHROPIC_API_KEY"] = key  # post_anthropic reads it from here
+    return key
+
+
+def ask_model(chunk: list[Block], blocks: list[Block]) -> tuple[list[dict], dict]:
+    """One request: the chunk's blocks in, a list of {"id", "reason"} out. Raises CleanUnavailable on
+    a transport or HTTP error, or an answer that is not the JSON asked for (after one retry)."""
+    import urllib.error
+
+    hooks = Path(__file__).resolve().parents[3] / "hooks"  # claude/hooks: the approval classifier's API path
+    if str(hooks) not in sys.path:
+        sys.path.insert(0, str(hooks))
+    from approval_classifier import post_anthropic
+
+    parts = []
+    for b in chunk:
+        attrs = f'id="B{b.id}" section="{html.escape(b.section, quote=True)}"'
+        if b.parent is not None:
+            attrs += f' parent="{html.escape(blocks[b.parent].text.strip()[:150], quote=True)}"'
+        parts.append(f"<block {attrs}>\n{b.text}\n</block>")
+    body = json.dumps({"model": LLM_MODEL, "max_tokens": 2000, "system": LLM_SYSTEM,
+                       "messages": [{"role": "user", "content": "\n\n".join(parts)}]}).encode()
+    usage = {"input_tokens": 0, "output_tokens": 0, "requests": 0}
+    api_key()
+    for attempt in range(2):
+        try:
+            raw = post_anthropic(body, timeout=LLM_TIMEOUT, remaining=lambda: float(LLM_TIMEOUT))
+        except urllib.error.HTTPError as e:
+            raise CleanUnavailable(f"HTTP {e.code} from the API: {e.read()[:300]!r}") from e
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
+            raise CleanUnavailable(f"API unreachable: {e}") from e
+        resp = json.loads(raw)
+        usage["requests"] += 1
+        for k in ("input_tokens", "output_tokens"):
+            usage[k] += resp.get("usage", {}).get(k, 0)
+        text = "".join(c.get("text", "") for c in resp.get("content", []) if c.get("type") == "text")
+        try:
+            ans = json.loads(text[text.find("{"):text.rfind("}") + 1])
+            drops = ans["drop"]
+            if not isinstance(drops, list) or not all(isinstance(d, dict) and isinstance(d.get("id"), str) for d in drops):
+                raise ValueError("drop is not a list of {id, reason}")
+            return [{"id": d["id"], "reason": str(d.get("reason", ""))[:200]} for d in drops], usage
+        except (ValueError, KeyError, TypeError) as e:
+            if attempt:
+                raise CleanUnavailable(f"the model's answer is not the JSON asked for ({e}): {text[:200]!r}") from e
+    raise AssertionError
+
+
+def llm_clean(text: str, out: Path) -> tuple[str, dict]:
+    """Drop internal working material from the share copy with the model, deletion only.
+
+    Decisions are cached per block in out/llm-clean-cache.json, keyed by model, prompt version, section
+    and block text, so an unchanged note sends nothing. Raises CleanRefused when the drops fail
+    verify(). If the model is unavailable, the run keeps every block it could not judge (cached drops
+    still apply) and reports "unavailable", so the doc gets the rule-filtered text for new blocks only."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    blocks, tail = split_blocks(text)
+    assert render(blocks, tail, set()) == text, "block split is not lossless"
+    offered = [b for b in blocks if b.kind in OFFERED_KINDS]
+    cache_file = out / "llm-clean-cache.json"
+    try:
+        cache = json.loads(cache_file.read_text()).get("decisions", {}) if cache_file.exists() else {}
+    except ValueError:
+        cache = {}
+    todo = [b for b in offered if block_key(b) not in cache]
+    chunks, cur, size = [], [], 0
+    for b in todo:
+        if cur and size + len(b.text) > LLM_CHUNK_CHARS:
+            chunks.append(cur)
+            cur, size = [], 0
+        cur.append(b)
+        size += len(b.text)
+    if cur:
+        chunks.append(cur)
+    usage = {"input_tokens": 0, "output_tokens": 0, "requests": 0}
+    fresh: dict[str, dict] = {}
+    unavailable: list[str] = []
+    unjudged = 0
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        futures = [(c, pool.submit(ask_model, c, blocks)) for c in chunks]
+        for chunk, fut in futures:
+            try:
+                drops, u = fut.result()
+            except CleanUnavailable as e:
+                unavailable.append(str(e))
+                unjudged += len(chunk)
+                continue
+            for k in usage:
+                usage[k] += u[k]
+            ids = {f"B{b.id}": b for b in chunk}
+            reasons = {}
+            for d in drops:
+                if d["id"] not in ids:  # an id outside this chunk: keep it for verify() to refuse
+                    fresh[f"bad:{d['id']}"] = {"drop": True, "reason": d["reason"], "bad_id": d["id"]}
+                    continue
+                reasons[d["id"]] = d["reason"]
+            for bid, b in ids.items():
+                fresh[block_key(b)] = {"drop": bid in reasons, "reason": reasons.get(bid, "")}
+    decisions = {**cache, **fresh}
+    proposed: dict[int, tuple[str, bool]] = {}  # block id -> (reason, from cache)
+    for b in offered:
+        d = decisions.get(block_key(b))
+        if d and d["drop"]:
+            proposed[b.id] = (d["reason"], block_key(b) not in fresh)
+    bad = [v["bad_id"] for v in fresh.values() if "bad_id" in v]
+    vetoed = []
+    for bid in sorted(proposed):  # a result anywhere in the subtree keeps it
+        subtree = [bid] + descendants(blocks, bid)
+        if any(has_result(blocks[k].text) for k in subtree):
+            vetoed.append({"id": f"B{bid}", "text": blocks[bid].text.strip()[:120], "reason": proposed.pop(bid)[0]})
+    dropped = set(proposed)
+    for bid in list(proposed):
+        dropped.update(descendants(blocks, bid))
+    offered_ids = {b.id for b in offered}
+    for x in bad:
+        m = re.fullmatch(r"B(\d+)", x)
+        dropped.add(int(m.group(1)) if m else -1)
+    result = render(blocks, tail, {d for d in dropped if 0 <= d < len(blocks)})
+    problems = verify(text, result, dropped, offered_ids)
+    spans = [{"id": f"B{d}", "text": blocks[d].text.strip()[:120],
+              "reason": proposed[d][0] if d in proposed else "child of a dropped item",
+              "cached": proposed[d][1] if d in proposed else None, "section": blocks[d].section}
+             for d in sorted(x for x in dropped if 0 <= x < len(blocks))]
+    report = {"model": LLM_MODEL, "blocks": len(blocks), "offered": len(offered), "sent": len(todo) - unjudged,
+              "unjudged": unjudged, "requests": usage["requests"], "input_tokens": usage["input_tokens"],
+              "output_tokens": usage["output_tokens"],
+              "cost_usd": round((usage["input_tokens"] * LLM_PRICE[0] + usage["output_tokens"] * LLM_PRICE[1]) / 1e6, 5),
+              "dropped": spans, "vetoed_results": vetoed, "unavailable": unavailable, "problems": problems,
+              "cap": cap_for(len(offered))}
+    with open(out / "dropped_spans.jsonl", "w") as f:
+        f.writelines(json.dumps(s, ensure_ascii=False) + "\n" for s in spans)
+    if problems:
+        raise CleanRefused("; ".join(problems), report)
+    keep = {block_key(b) for b in offered}
+    cache_file.write_text(json.dumps({"model": LLM_MODEL, "prompt_version": LLM_PROMPT_VERSION,
+                                      "decisions": {k: v for k, v in decisions.items() if k in keep}}, indent=0))
+    return result, report
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Export a Bear note to a collaborator-facing Google Doc.")
     ap.add_argument("note_id")
@@ -600,6 +1015,7 @@ def main() -> int:
     ap.add_argument("--patch", action="store_true", help="no-op: --doc-id always patches in place (kept for old commands)")
     ap.add_argument("--rebuild", action="store_true", help="with --doc-id: manual escape hatch; replace the whole body, detaching every open comment")
     ap.add_argument("--if-changed", action="store_true", help="skip the upload if share-copy.html matches the last upload from --out")
+    ap.add_argument("--no-llm-clean", action="store_true", help="skip the deletion-only LLM clean-up pass (rule filters only)")
     a = ap.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
     try:
@@ -610,11 +1026,31 @@ def main() -> int:
     (a.out / "note-snapshot.md").write_text(raw)
     log = dict.fromkeys(["tag_lines", "inline_tags", "model_comments", "quote_comments", "struck_items", "callouts_flattened", "wikilink_pointers", "vault_pointers", "wikilinks_unlinked", "owner_asides", "local_paths", "placeholders", "heading_links", "working_notes", "scratch", "run_costs", "run_names", "thread_pointers", "prereg_dates"], 0)
     shared = share_filter(raw, a.drop_section, log, a.owner)
+    (a.out / "share-copy.rules.md").write_text(shared)  # after the rule filters, before the LLM pass
+    clean: dict = {"skipped": "--no-llm-clean"}
+    if not a.no_llm_clean:
+        try:
+            shared, clean = llm_clean(shared, a.out)
+        except CleanRefused as e:
+            print(json.dumps({"stripped": log, "llm_clean": e.report}, indent=1, ensure_ascii=False))
+            for s in e.report["dropped"]:
+                print(f"llm-clean proposed {s['id']}: {s['text'][:120]!r} -- {s['reason']}", file=sys.stderr)
+            print(f"llm-clean REFUSED, nothing uploaded: {e}", file=sys.stderr)
+            return 4
+        for s in clean["dropped"]:
+            print(f"llm-clean dropped {s['id']}{' (cached)' if s['cached'] else ''}: {s['text'][:120]!r} -- {s['reason']}", file=sys.stderr)
+        for s in clean["vetoed_results"]:
+            print(f"llm-clean kept {s['id']} (holds a result) though proposed: {s['text'][:120]!r} -- {s['reason']}", file=sys.stderr)
+        if clean["unavailable"]:
+            print(f"llm-clean unavailable: {clean['unjudged']} new block(s) kept unjudged (rule filters only); "
+                  f"{'; '.join(clean['unavailable'])[:400]}", file=sys.stderr)
+        print(f"llm-clean: {len(clean['dropped'])} dropped, {clean['sent']} of {clean['offered']} blocks sent, "
+              f"{clean['input_tokens']}+{clean['output_tokens']} tokens, ${clean['cost_usd']:.4f}", file=sys.stderr)
     (a.out / "share-copy.md").write_text(shared)
     left = leftovers(shared)
     page = to_html(shared, a.note_id, a.out)
     (a.out / "share-copy.html").write_text(page)
-    print(json.dumps({"stripped": log, "leftovers": left}, indent=1, ensure_ascii=False))
+    print(json.dumps({"stripped": log, "llm_clean": clean, "leftovers": left}, indent=1, ensure_ascii=False))
     if left and a.strict:
         return 1
     if a.dry_run:

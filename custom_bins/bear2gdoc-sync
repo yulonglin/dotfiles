@@ -4,7 +4,9 @@
 Each registered note's doc is patched in place with the bear skill's bear2gdoc.py every 30 minutes by
 a launchd agent, so collaborators' comments stay anchored; it never rebuilds the whole doc. A run
 patches only when the share copy changed (--if-changed) and refuses to upload when
-internal markup is left (--strict), since nobody reviews the diff. An entry past its expiry is
+internal markup is left (--strict), since nobody reviews the diff. The exporter's deletion-only LLM
+clean-up runs on every sync; a drop that fails its verifier blocks the upload (exit 4), and every
+dropped block is logged. An entry past its expiry is
 dropped without touching the doc; when none are left, the agent removes itself. A desktop
 notification fires when a sync expires and the first time a run is blocked or fails.
 
@@ -173,22 +175,36 @@ def sync_one(note_id: str, e: dict) -> None:
     res = subprocess.run(cmd, check=False, capture_output=True, text=True, env={**os.environ, "PATH": PATH})
     e["last_run"] = now().isoformat(timespec="seconds")
     before = e.get("status", "")
+    # the LLM clean-up's lines: every dropped block, any kept result, and whether the model was reachable
+    clean = [ln for ln in res.stderr.splitlines() if ln.startswith("llm-clean")]
+    unavailable = any(ln.startswith("llm-clean unavailable") for ln in clean)
     if res.returncode == 0:
         e["status"] = "unchanged" if "upload skipped" in res.stderr else "uploaded"
         if e["status"] == "uploaded":
             e["last_upload"] = e["last_run"]
+        if unavailable:  # rule filters only for blocks the model has not judged yet; the next run retries
+            e["status"] += " (LLM clean-up unavailable: new blocks had rule filters only; see the log)"
     elif res.returncode == 1:
         e["status"] = "blocked (exit 1): internal markup left, or a patch left differences; see the log"
     elif res.returncode == 3:
         e["status"] = "blocked (exit 3): the patcher cannot express this change yet; doc left unchanged, see the log"
+    elif res.returncode == 4:
+        e["status"] = "blocked (exit 4): the LLM clean-up failed verification; nothing uploaded, see the log"
     else:
         e["status"] = f"failed (exit {res.returncode})"
     log(f"{note_id} -> {e['status']}")
+    if clean and (e["status"].startswith("uploaded") or unavailable) and not res.returncode:
+        print("\n".join(clean), flush=True)
+    if unavailable and not res.returncode and e["status"] != before:
+        notify("Bear → Google Doc: LLM clean-up unavailable", note_id,
+               f"{when(e['last_run'])}: the model could not be reached, so new blocks went out with rule filters only. "
+               "Retries every 30 min.", e)
     if res.returncode:
-        print((res.stdout + res.stderr)[-1500:], flush=True)
+        print((res.stdout + res.stderr)[-1500:] if res.returncode != 4 else "\n".join(clean)[-3000:], flush=True)
         if e["status"] != before:  # once per new problem, not every 30 minutes
             short = {1: "internal markup left, or the patch was incomplete",
-                     3: "the patcher cannot express this change yet; doc left unchanged"}.get(res.returncode, f"exporter failed (exit {res.returncode})")
+                     3: "the patcher cannot express this change yet; doc left unchanged",
+                     4: "the LLM clean-up failed verification; nothing uploaded"}.get(res.returncode, f"exporter failed (exit {res.returncode})")
             notify("Bear → Google Doc sync blocked", note_id,
                    f"Blocked {when(e['last_run'])}: {short}. Doc last updated {when(e.get('last_upload'))}; "
                    f"retries every 30 min until {when(e['expires'])}.", e)
