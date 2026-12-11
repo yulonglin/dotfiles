@@ -38,6 +38,7 @@ _claude_mode_view() {
 # claude-tools is taken (custom_bins/claude-tools), hence claude-tooling.
 # The trailing comment on each line is what `claude-aliases` prints for it.
 claude-tooling()  { _claude_mode_view "$HOME/code" "$@"; }  # dotfiles and tool repos (~/code)
+claude-dotfiles() { _claude_mode_view "${DOT_DIR:-$HOME/code/dotfiles}" "$@"; }  # this dotfiles repo only, worktrees included
 claude-life()     { _claude_mode_view "$HOME/Documents" "$@"; }  # all life admin: admin, comms, health (~/Documents)
 claude-admin()    { _claude_mode_view "$HOME/Documents/admin" "$@"; }  # taxes, bills, forms, official paperwork
 claude-comms()    { _claude_mode_view "$HOME/Documents/comms" --add-dir "$HOME/vault" "$@"; }  # emails and messages, with the vault
