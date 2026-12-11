@@ -270,6 +270,8 @@ gws drive permissions create --params '{"fileId":"DOC_ID"}' --json '{"type":"any
 
 **Keep the doc in sync on a timer with `bear2gdoc-sync`**, once the doc exists and a dry run shows no leftovers. A launchd agent patches each registered note's doc every 30 minutes until its expiry, then drops it; when no entry is left, the agent removes itself.
 
+**A synced note opens with a Scratch callout that states the sync** (Yulong, 11 Dec 2026), so whoever edits the note knows a doc mirrors it: the doc's title and link, the schedule (every 30 minutes, until which local date and time), that the doc is built only from the note and never edited by hand, what the export drops, and how a blocked run shows (`bear2gdoc-sync list`). Put it inside the note's top `> [!NOTE] Scratch` callout, so the export drops it; add it at `bear2gdoc-sync add` time and update the expiry when it is extended.
+
 ```
 bear2gdoc-sync add NOTE_ID --doc-id DOC_ID --expires 7d   # or 12h, or a local date such as 2026-12-16
 bear2gdoc-sync list                                        # expiry, last run and its result
