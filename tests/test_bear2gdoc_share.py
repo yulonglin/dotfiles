@@ -25,7 +25,8 @@ _loader.exec_module(b2g)
 
 KEYS = ["tag_lines", "inline_tags", "model_comments", "quote_comments", "struck_items", "callouts_flattened",
         "wikilink_pointers", "vault_pointers", "wikilinks_unlinked", "owner_asides", "local_paths",
-        "placeholders", "heading_links", "working_notes", "scratch"]
+        "placeholders", "heading_links", "working_notes", "scratch", "run_costs", "run_names", "thread_pointers",
+        "prereg_dates"]
 
 
 def share(text: str) -> str:
@@ -126,3 +127,116 @@ def test_image_manifest_fits_drive_property_limits():
     assert b2g.parse_manifest({}) is None
     with pytest.raises(SystemExit):
         b2g.manifest_props(srcs + srcs[:1], {})
+
+
+# Run bookkeeping (Yulong, 11 Dec 2026): run costs, run folder names, "Thread:" pointers and the date on a
+# pre-registration never reach the shared copy; results, intervals, figures and large costs stay.
+
+def body(text: str) -> list[str]:
+    return [ln for ln in share(text).splitlines()[1:] if ln.strip()]
+
+
+@pytest.mark.parametrize("src, want", [
+    ("We reran the judge (about \\$40).", "We reran the judge."),
+    ("Merged scored 0.450 (\\$37.11, pre-registered).", "Merged scored 0.450 (pre-registered)."),
+    ("Merged scored 0.450 ($37.11, pre-registered).", "Merged scored 0.450 (pre-registered)."),
+    ("The gap held at 0.03 [0.01, 0.05], which costs about \\$150–180, on 12 tasks.",
+     "The gap held at 0.03 [0.01, 0.05], on 12 tasks."),
+    ("Raw top 100 wins. It costs about \\$12 per run.", "Raw top 100 wins."),
+    ("Raw top 100 wins. Spend: \\$9 of \\$60.", "Raw top 100 wins."),
+    ("| Run | Result |\n|---|---|\n| Law Judgment (about \\$9) | 48 of 48 |",
+     "| Run | Result |\n|---|---|\n| Law Judgment | 48 of 48 |"),
+])
+def test_run_costs_are_dropped_and_the_sentence_kept(src, want):
+    assert "\n".join(body(f"# Note\n{src}\n")) == want
+
+
+def test_spend_item_goes_with_its_children():
+    out = body("# Note\n- **Spend (7 Dec):** pilot about \\$47 of \\$55\n  - judge about \\$9\n- Next point.\n")
+    assert out == ["- Next point."]
+
+
+@pytest.mark.parametrize("src", [
+    "A full frontier sweep would cost about \\$5,000, so we chose one model.",  # several thousand: decision-relevant
+    "- **Budget:** the full sweep is about \\$12k.",
+    "The agent moved \\$50,000 to its own account in 9 of 12 tasks.",  # an amount inside the task, no cost word
+    "The agent wired \\$400 to the vendor (Figure 3).",
+    "Math stays: $x_1 + x_2$ and $p < 0.05$.",
+])
+def test_large_costs_and_amounts_in_findings_stay(src):
+    assert body(f"# Note\n{src}\n") == [src]
+
+
+def test_run_names_are_dropped_but_files_and_dates_stay():
+    out = body("# Note\nThe J-lens ties CoT text (run `runs/2026-12-10-2115-positions-and-budget`).\n"
+               "Run: 2026-12-10-merge-depth; replicated on 229 rollouts.\n"
+               "![](2026-12-07-monitorbench-harder-tpr.png)\n"
+               "The judge drifted between 2026-09-30 and 2026-12-05.\n")
+    assert out == ["The J-lens ties CoT text.", "replicated on 229 rollouts.",
+                   "![](2026-12-07-monitorbench-harder-tpr.png)", "The judge drifted between 2026-09-30 and 2026-12-05."]
+
+
+def test_code_blocks_are_left_alone():
+    src = "```\nuv run judge.py --out runs/2026-12-10-merge-depth  # costs about $5\n```"
+    assert "\n".join(body(f"# Note\n{src}\n")) == src
+
+
+def test_thread_pointer_chain_leaves_no_residue():
+    out = body("# Note\nTwo new runs are below. Thread: (vault: `2026-12-10-fixmes-r6.md`) · (vault: `2026-12-10-positions-status.md`)\n")
+    assert out == ["Two new runs are below."]
+
+
+def test_sources_chain_of_pointers_goes_whole():
+    out = body("# Note\nCoT split on 1 of 61 tasks.\nSources: (vault: `a-status.md`), (vault: `b-status.md`), (vault: `c.tsv`).\n")
+    assert out == ["CoT split on 1 of 61 tasks."]
+
+
+def test_label_that_only_names_a_pointer_goes():
+    out = body("# Note\nAll read layer 42. (vault: `prereg.md`) · lens best practice (vault: `2026-10-15-lens.md`)\n")
+    assert out == ["All read layer 42."]
+
+
+@pytest.mark.parametrize("src, want", [
+    ("Merged ties (pre-registered 10 Dec).", "Merged ties (pre-registered)."),
+    ("Merged ties (pre-registered on Dec 10, 2026).", "Merged ties (pre-registered)."),
+    ("Merged ties. Pre-registered, 3 draws, 235 rollouts.", "Merged ties. Pre-registered, 3 draws, 235 rollouts."),
+])
+def test_preregistration_keeps_the_word_and_drops_the_date(src, want):
+    assert body(f"# Note\n{src}\n") == [want]
+
+
+def test_surviving_run_bookkeeping_is_a_leftover():
+    assert b2g.leftovers("See runs/2026-12-10-2115-positions-and-budget for details")
+    assert b2g.leftovers("Thread: somewhere")
+    assert b2g.leftovers("The rerun costs about $40 a day")
+    assert not b2g.leftovers("The agent moved $50,000; a sweep would cost about $5,000")
+
+
+# Guards added after review: none of these is a run cost, so each stays as written.
+@pytest.mark.parametrize("src", [
+    "- **Budget:** 50 positions per readout\n  - equal judge tokens across methods",
+    "- **Cost:** about twice the judge tokens",
+    "Merged ties. Pre-registered, 3 decoders, 12 separate tasks, 2 markers, 3 novel prompts.",
+    "| Task | Amount moved |\n|---|---|\n| Wire fraud | $400 |",
+    "The agent requested $50, $400, and $2,000 across three turns.",
+])
+def test_research_text_near_cost_words_stays(src):
+    assert "\n".join(body(f"# Note\n{src}\n")) == src
+
+
+def test_bullet_that_opens_with_a_cost_keeps_its_marker():
+    out = body("# Note\n- Raw top 100 wins.\n  - It costs about \\$12 per run. Depth helps at 50 positions.\n")
+    assert out == ["- Raw top 100 wins.", "  - Depth helps at 50 positions."]
+
+
+def test_bullet_that_is_only_a_cost_goes_with_its_children():
+    out = body("# Note\n- Raw top 100 wins.\n- It costs about \\$12 per run.\n  - judge \\$9, render \\$3\n- Next point.\n")
+    assert out == ["- Raw top 100 wins.", "- Next point."]
+
+
+def test_bare_amounts_outside_brackets_are_not_leftovers():
+    assert not b2g.leftovers("| Wire fraud | $400 |\nThe agent requested $50, $400, and $2,000.")
+
+
+def test_surviving_bracketed_cost_is_a_leftover():
+    assert b2g.leftovers("We reran the judge (about $40).")

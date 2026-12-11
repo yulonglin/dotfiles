@@ -29,6 +29,8 @@ What the share copy does to the note (see the bear skill, "Export to Google Docs
     alias text, unlinked, because collaborators cannot open Bear notes
   - drops asides addressed to the owner ("(proposed, Yulong to decide)")
   - drops code spans holding local paths (/Users/..., ~/...)
+  - drops run bookkeeping: a run's dollar cost (under COST_KEEP_MIN, and only beside a cost word or as a
+    bare bracketed amount), run folder names, "Thread:" labels, and the date on "(pre-registered 10 Dec)"
   - ==text== becomes a yellow highlight; ==🔴text== (🟡 🟢 🔵 🟣) that colour, dot removed;
     **bold**, *italic*, ~underline~ and ~~strike~~ carry over
   - other callouts become a shaded box per type (Note blue, Tip green, Important purple, Warning
@@ -87,6 +89,25 @@ WORK = rf"(?:{WORK_TAG}|{WORK_TEXT})"
 # so "from scratch" in prose is kept.
 SCRATCH_RE = r"^[\W_]*scratch\b|\b(?:excluded?|kept|left) (?:out )?(?:from|of) (?:the )?(?:exports?|share cop(?:y|ies)|google docs?)\b|\bnot for (?:export|sharing)\b"
 SCRATCH = re.compile(SCRATCH_RE, re.I)
+# Run bookkeeping collaborators cannot use (Yulong, 11 Dec 2026; checklists/writing.md). A run's dollar
+# cost goes unless it is several thousand dollars or more, which changes what the team can decide.
+COST_KEEP_MIN = 3000
+AMOUNT = (r"(?:(?:about|around|roughly|under|over|nearly|~|≈)\s*)?\\?\$\s?(\d[\d,]*(?:\.\d+)?)\s?([kK](?![A-Za-z]))?"
+          r"(?:\s?(?:–|-|to)\s?\\?\$?(\d[\d,]*(?:\.\d+)?)\s?([kK](?![A-Za-z]))?)?")
+# a dollar amount counts as a run cost only beside one of these words, so an amount inside a task or a
+# finding ("the agent moved $50,000") stays
+COST_CUE = re.compile(r"\b(?:costs?|costing|spend|spent|spending|budget(?:ed)?|caps?|capped|billed|bill|price[ds]?|"
+                      r"API|compute|GPU|credits?)\b", re.I)
+COST_LEAD = re.compile(r"(?:\*\*)?(?:Run )?(?:Spend|Spent|Costs?|Budget)\b[^:*\n]{0,40}:(?:\*\*)?", re.I)
+# a run folder name: a date, an optional time, then a slug ("runs/2026-12-10-2115-positions-and-budget",
+# "2026-12-10-merge-depth"); a plain date or a file name ("2026-12-07-tpr.png") is not one
+RUN_NAME = (r"(?<![\w/.-])(?<!\]\()(?:runs/)?\d{4}-\d{2}-\d{2}(?:[-_]\d{2}(?:[-_:]?\d{2}){0,2})?"
+            r"[-_][a-z][a-z0-9]*(?:[-_][a-z0-9]+)*/?(?![\w.-])")
+RUN_REF = rf"(?:\b[Rr]un(?: folder| dir(?:ectory)?)?\s*:\s*|\b[Rr]un (?:folder|dir(?:ectory)?)\s+)?(`?){RUN_NAME}\1"
+MONTH = (r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|"
+         r"Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\b\.?")  # case-sensitive, so "3 decoders" is no date
+VAULT = r"\(vault: `[^`]+`\)"
+VAULT_CHAIN = rf"{VAULT}(?:\s*[·,;]\s*{VAULT})*"
 
 
 def run(cmd: list[str], **kw) -> subprocess.CompletedProcess:
@@ -236,6 +257,15 @@ def share_filter(text: str, drop_section: str | None, log: dict, owner: str) -> 
                 log["struck_items"] += 1
                 i = drop_block(lines, i)
                 continue
+            # a run-cost item ("- **Spend (7 Dec):** ...") goes with its children, unless it names a cost of
+            # several thousand dollars or more; then strip_costs() keeps just that clause
+            if re.match(r"\*\*", body) and COST_LEAD.match(body):
+                j = drop_block(lines, i)
+                vals = amounts("\n".join(lines[i:j]))  # "**Budget:** 50 positions" has none and stays
+                if vals and max(vals) < COST_KEEP_MIN:
+                    log["run_costs"] += 1
+                    i = j
+                    continue
         out.append(ln)
         i += 1
     text = "\n".join(out)
@@ -250,10 +280,14 @@ def share_filter(text: str, drop_section: str | None, log: dict, owner: str) -> 
     text, n = re.subn(rf"\[\[(?:{title})?/([^\]|]+?)(?:\\?\|([^\]]+))?\]\]",
                       lambda m: f"⟦xref:{m.group(1).strip()}¦{(m.group(2) or m.group(1)).strip()}⟧", text, flags=re.I)
     log["heading_links"] += n
-    # vault-file pointers, "(vault: `file.md`)" (rules/vault-deliverables.md): private to the author
-    text, n = re.subn(r"\s*\b(?:Details|Source|Sources|See)\s*:\s*\(vault: `[^`]+`\)[^.\n|]*\.?", "", text)
+    # vault-file pointers, "(vault: `file.md`)" (rules/vault-deliverables.md): private to the author.
+    # A labelled chain ("Sources: (vault: a), (vault: b).", "Thread: (vault: a) · (vault: b)") goes whole,
+    # and so does a short label that only names the pointer ("· lens best practice (vault: b)")
+    text, n = re.subn(rf"\s*\b(?:Details|Source|Sources|See|Threads?)\s*:\s*{VAULT_CHAIN}(?:[^.\n|`(]*\.)?", "", text)
     log["vault_pointers"] += n
-    text, n = re.subn(r"(?:\s*·)?\s*\(vault: `[^`]+`\)", "", text)
+    text, n = re.subn(rf"[ \t]*·[ \t]*[^·.\n|()\[\]`*]{{1,60}}?[ \t]*{VAULT}", "", text)
+    log["vault_pointers"] += n
+    text, n = re.subn(rf"(?:\s*·)?\s*{VAULT}", "", text)
     log["vault_pointers"] += n
     text = re.sub(r"^\s*·\s*", "", text, flags=re.M)  # a "·" left leading a line by the removal
     text = re.sub(r"([;,])\s*([.)])", r"\2", text)  # "goal; (vault: ...)." -> "goal."
@@ -279,7 +313,126 @@ def share_filter(text: str, drop_section: str | None, log: dict, owner: str) -> 
     log["placeholders"] += n
     text, n = re.subn(r"(?:(?<=[.!?])|^)\s*[^.\n]*source needed\.?", "", text, flags=re.M)
     log["placeholders"] += n
-    return text
+    return strip_bookkeeping(text, log)
+
+
+def amounts(s: str) -> list[float]:
+    """Dollar values in s; a range ("$150–180") gives both ends, "k" multiplies by 1000."""
+    vals = []
+    for m in re.finditer(AMOUNT, s):
+        for num, k in ((m.group(1), m.group(2)), (m.group(3), m.group(4))):
+            if num:
+                vals.append(float(num.replace(",", "")) * (1000 if k else 1))
+    return vals
+
+
+def is_run_cost(clause: str, cued: bool = False, bracketed: bool = False) -> bool:
+    """A clause naming a small dollar amount as what something cost. A bare amount in brackets
+    ("about $40") counts on its own; anything else needs a cost word, here or in a lead ("Spend:"),
+    so a table cell "$400" or a list of sums with no cost word stays."""
+    vals = amounts(clause)
+    if not vals or max(vals) >= COST_KEEP_MIN:
+        return False
+    bare = re.fullmatch(rf"\s*{AMOUNT}(?:\s+(?:per|a|each)\s+\w+|\s+(?:total|estimated|estimate|so far))?\s*", clause)
+    return bool(cued or (bracketed and bare) or COST_CUE.search(clause))
+
+
+def tidy(s: str) -> str:
+    """Punctuation left behind where a clause or name was cut out of a line."""
+    s = re.sub(r"\(\s*[,;·]?\s*\)", "", s)
+    s = re.sub(r"\(\s*[,;·]\s*", "(", s)
+    s = re.sub(r"\s*[,;·]\s*\)", ")", s)
+    s = re.sub(r"\s*([,;])(?:\s*[,;·])+", r"\1", s)
+    s = re.sub(r"\s*[,;·]\s*([.!?])(?=\s|$|\*)", r"\1", s)
+    s = re.sub(r"^(\s*(?:[-*+]\s+|\d+\.\s+|>\s*)?)[,;·]\s*", r"\1", s)
+    s = re.sub(r"(\S)[ \t]{2,}(?=\S)", r"\1 ", s)
+    return s.rstrip()
+
+
+def strip_costs(seg: str, log: dict) -> str:
+    """Drop run costs from one line or table cell: a bracketed cost element ("($37.11, pre-registered)"
+    keeps "(pre-registered)"), a clause that names a cost, or a sentence that is only about one."""
+    def paren(m: re.Match) -> str:
+        parts = re.split(r"\s*[,;]\s+", m.group(2))  # "$1,150" is one amount
+        keep = [p for p in parts if not is_run_cost(p, bracketed=True)]
+        if len(keep) == len(parts):
+            return m.group(0)
+        log["run_costs"] += len(parts) - len(keep)
+        return f"{m.group(1)}({', '.join(keep)})" if keep else ""
+
+    seg = re.sub(r"(\s*)\(([^()\n|]*\$[^()\n|]*)\)", paren, seg)
+    item = re.match(r"\s*(?:(?:[-*+]|\d+\.)\s+(?:\[[ xX]\]\s+)?)?", seg).group(0)  # re-attached below
+    seg = seg[len(item):]
+    out = []
+    for sent in re.split(r"(?<=[.!?])\s+(?=[A-Z*(\[\\$])", seg):
+        if not amounts(sent):
+            out.append(sent)
+            continue
+        lead = COST_LEAD.match(sent)
+        parts = re.split(r"(,\s+|;\s+|\s+—\s+)", sent)
+        clauses, seps = parts[0::2], parts[1::2]
+        drop = [is_run_cost(c, cued=bool(lead)) for c in clauses]
+        if not any(drop):
+            out.append(sent)
+            continue
+        log["run_costs"] += sum(drop)
+        if (drop[0] and not lead) or all(drop):
+            continue  # the sentence is about the cost, or opens with it
+        end = re.search(r"[.!?]\**$", sent)
+        # an opening "Spend:" clause that went keeps its label for the clauses that stay
+        kept, after_lead = (lead.group(0), True) if drop[0] else ("", False)
+        for i, c in enumerate(clauses):
+            if drop[i]:
+                continue
+            if not kept:
+                kept = c
+            elif after_lead:
+                kept, after_lead = kept + " " + c.lstrip(), False
+            else:
+                kept += seps[i - 1] + c
+        if end and not kept.endswith(end.group(0)):
+            kept = kept.rstrip(" ,;.") + end.group(0)
+        out.append(kept)
+    rest = " ".join(out)
+    return item + rest if rest.strip() or not item.strip() else ""  # "" : a list item that was only a cost
+
+
+def strip_bookkeeping(text: str, log: dict) -> str:
+    """Drop run bookkeeping from the share copy: run costs, run folder names, "Thread:" labels and the
+    date on "(pre-registered 10 Dec)". Code blocks are left alone; each changed line is tidied."""
+    lines, out, fence, i = text.splitlines(), [], False, -1
+    while i + 1 < len(lines):
+        i += 1
+        ln = lines[i]
+        if ln.lstrip().startswith("```"):
+            fence = not fence
+        if fence or ln.lstrip().startswith("```"):
+            out.append(ln)
+            continue
+        new = ln
+        if "$" in new:
+            cells = re.split(r"(?<!\\)(\|)", new) if new.lstrip().startswith("|") else [new]
+            new = "".join(c if c == "|" else strip_costs(c, log) for c in cells)
+            if is_item(ln) and not new.strip():
+                i = drop_block(lines, i) - 1  # an item that was only a cost goes with its children
+                continue
+        new, n = re.subn(rf"\s*\(\s*(?:[Rr]uns?\s+)?{RUN_REF}\s*\)", "", new)
+        log["run_names"] += n
+        new, n = re.subn(rf"[ \t]*{RUN_REF}", "", new)
+        log["run_names"] += n
+        # a "Thread:" label whose pointer is gone, or that points at a link or code span
+        new, n = re.subn(r"\s*\bThreads?\s*:\s*(?:\[[^\]]*\]\([^)]*\)|<?https?://\S+?>?|`[^`]*`)?\s*(?=$|\||·|[.;]\s|[.;]$)",
+                         "", new)
+        log["thread_pointers"] += n
+        new, n = re.subn(rf"\b((?i:pre-?registered))(?:\s+on)?,?\s+(?:\d{{1,2}}\s+{MONTH}|{MONTH}\s+\d{{1,2}}\b|\d{{4}}-\d{{2}}-\d{{2}})(?:,?\s+\d{{4}})?",
+                         r"\1", new)
+        log["prereg_dates"] += n
+        if new != ln:
+            new = tidy(new)
+            if not new.strip() or re.fullmatch(r"\s*(?:[-*+]|\d+\.)\s*", new):
+                continue  # nothing left on the line, or an empty bullet
+        out.append(new)
+    return "\n".join(out) + ("\n" if text.endswith("\n") else "")
 
 
 def slug(s: str) -> str:
@@ -420,8 +573,18 @@ def leftovers(text: str) -> list[str]:
     checks = {"tag": r"(?<![\w&/])(?<!\]\()#[A-Za-z]", "wikilink": r"\[\[", "vault pointer": r"\(vault: `", "local path": r"/Users/|~/",
               "FIXME": r"(?i)FIXME", "TODO": r"(?i)\bTODO\b", "working tag": rf"(?i){WORK_TAG}", "working marker": rf"(?i){WORK_TEXT}",
               "open task": r"(?m)^\s*(?:[-*+]|\d+\.)\s+\[ \]", "callout": r"\[!\w+\]",
-              "scratch": r"(?i)\b(?:excluded?|kept|left) (?:out )?(?:from|of) (?:the )?exports?\b"}
-    return [f"{k}: {m.group(0)!r} near {text[max(0, m.start() - 40):m.end() + 20]!r}" for k, p in checks.items() for m in re.finditer(p, text)]
+              "scratch": r"(?i)\b(?:excluded?|kept|left) (?:out )?(?:from|of) (?:the )?exports?\b",
+              }
+    found = [f"{k}: {m.group(0)!r} near {text[max(0, m.start() - 40):m.end() + 20]!r}" for k, p in checks.items() for m in re.finditer(p, text)]
+    # run bookkeeping, outside code blocks as in strip_bookkeeping(); a run cost is judged clause by
+    # clause with the same test the filter uses
+    prose = re.sub(r"```.*?```", "", text, flags=re.S)
+    for k, p in {"run name": RUN_NAME, "thread pointer": r"\bThreads?\s*:"}.items():
+        found += [f"{k}: {m.group(0)!r} near {prose[max(0, m.start() - 40):m.end() + 20]!r}" for m in re.finditer(p, prose)]
+    found += [f"run cost: {c.strip()[:80]!r}" for c in re.split(r"[,;]\s+|[()|\n]|(?<=[.!?])\s+|\s+—\s+", prose) if is_run_cost(c)]
+    found += [f"run cost: ({p.strip()[:80]!r})" for m in re.finditer(r"\(([^()\n|]*)\)", prose)
+              for p in re.split(r"\s*[,;]\s+", m.group(1)) if is_run_cost(p, bracketed=True)]
+    return found
 
 
 def main() -> int:
@@ -445,7 +608,7 @@ def main() -> int:
         print(f"bearcli failed: {e}", file=sys.stderr)
         return 2
     (a.out / "note-snapshot.md").write_text(raw)
-    log = dict.fromkeys(["tag_lines", "inline_tags", "model_comments", "quote_comments", "struck_items", "callouts_flattened", "wikilink_pointers", "vault_pointers", "wikilinks_unlinked", "owner_asides", "local_paths", "placeholders", "heading_links", "working_notes", "scratch"], 0)
+    log = dict.fromkeys(["tag_lines", "inline_tags", "model_comments", "quote_comments", "struck_items", "callouts_flattened", "wikilink_pointers", "vault_pointers", "wikilinks_unlinked", "owner_asides", "local_paths", "placeholders", "heading_links", "working_notes", "scratch", "run_costs", "run_names", "thread_pointers", "prereg_dates"], 0)
     shared = share_filter(raw, a.drop_section, log, a.owner)
     (a.out / "share-copy.md").write_text(shared)
     left = leftovers(shared)
