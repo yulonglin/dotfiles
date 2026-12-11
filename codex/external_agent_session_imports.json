@@ -2618,6 +2618,69 @@
       "source_modified_at": 1796777427208212667,
       "connector_names": [],
       "title": "Which model are you? Reply with your model family and version in at most six words."
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/3b78da34-2da2-40bf-b5db-6e0f1f77e489.jsonl",
+      "content_sha256": "139b228856ed911402f0f725e96e43528726a687ea8f13cf19fe125b8f13e575",
+      "imported_thread_id": "01a26242-d286-70c2-b1f1-ac98d9c1fede",
+      "imported_at": 1796944876,
+      "source_modified_at": 1796942086823000000,
+      "connector_names": [],
+      "title": "session-sweep-daily"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/ca93e05b-7cb5-49c4-bdf8-57e25d9cd166.jsonl",
+      "content_sha256": "de0afa087edffbc43a5d34d7943b87cd40d9ad5ba49df813ce9b51568749faf2",
+      "imported_thread_id": "01a26242-d284-79b0-b54c-8861619e4c8b",
+      "imported_at": 1796944876,
+      "source_modified_at": 1796943092355000000,
+      "connector_names": [],
+      "title": "dotfiles/Post-Quantum SSH Migration"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault-research-monitorability/30c3ff1c-2404-48e5-99f6-6af0e2b92439.jsonl",
+      "content_sha256": "c915777fde27b9667cc76e62669dbb75c5ad62a96a2e97c8568ee57913b818cb",
+      "imported_thread_id": "01a26242-d2ca-7ba0-9bae-f01f7227b52e",
+      "imported_at": 1796944876,
+      "source_modified_at": 1796942086820000000,
+      "connector_names": [],
+      "title": "monitorability/Consistency Evidence Review"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault-research-monitorability/60630d81-a273-4c9e-b5cb-d16b08c59734.jsonl",
+      "content_sha256": "489790f71e2263894cc5e1ff3c768bc3c5887dca1c47077b50bbe6587f852128",
+      "imported_thread_id": "01a26242-d2e2-7611-a1a0-346dc33e1687",
+      "imported_at": 1796944876,
+      "source_modified_at": 1796923340601771610,
+      "connector_names": [],
+      "title": "icml-note-merge-conflicts"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault-research-monitorability/14093e6c-d7f6-4ae8-8fdc-39c38fc64dd2.jsonl",
+      "content_sha256": "b01ec510af72d285015eea496f9cd68dd7641c687562511a616e0b5b49120f4d",
+      "imported_thread_id": "01a26242-d2eb-7263-b2fb-7bd6b44502a0",
+      "imported_at": 1796944876,
+      "source_modified_at": 1796922159784007285,
+      "connector_names": [],
+      "title": "project-status-mentors-gdoc-title"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault-research-monitorability/4316961f-3ee1-4f3b-8e69-b240ecaa7ad6.jsonl",
+      "content_sha256": "e43c770633e6d6782c52f50b3600cada4e2a31e4d8b8fcdbf5c0a1d3cdb9808d",
+      "imported_thread_id": "01a26242-d30d-7ba2-8680-0194682c0714",
+      "imported_at": 1796944876,
+      "source_modified_at": 1796922155618436466,
+      "connector_names": [],
+      "title": "monitorability/Project Status Update Meeting"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault-research-monitorability/775ed65b-f152-4aa9-b55e-d088bf109146.jsonl",
+      "content_sha256": "8da1095f1daae619faf953bd335f68eaafc3cd323c0f44f21c635cd758acd9df",
+      "imported_thread_id": "01a26242-d2f9-7bd3-9431-6efee5135013",
+      "imported_at": 1796944876,
+      "source_modified_at": 1796943032654000000,
+      "connector_names": [],
+      "title": "monitorability/Address fixmes in Bear"
     }
   ],
   "detected_connector_records": []

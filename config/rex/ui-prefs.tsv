@@ -7,6 +7,8 @@ activityGrouping	string	priority
 activityGroupingResetToPriority	bool	true
 animationStyle	string	snappy
 appIconVisibility	string	dockAndMenuBar
+cursorShader	string	comet
+cursorShadersEnabled	bool	false
 darkThemeID	string	static-noir
 experiments.isAdvancedAppearanceEnabled	bool	true
 experiments.reflectsHighlightedEdges	bool	false
@@ -26,6 +28,7 @@ tabIconTintMode	string	off
 tabStyle	string	horizontal
 tabsFillAvailableSpace	bool	false
 terminalAllowsLigatures	bool	true
+terminalBoldBrightColors	string	always
 terminalCopyOnSelect	bool	true
 terminalCursorStyle	string	bar
 terminalFontName	string	Menlo
@@ -34,6 +37,8 @@ terminalFontSmoothing	bool	true
 terminalPaddingColor	string	extend-always
 terminalPaddingX	float	10
 terminalPaddingY	float	10
+terminalSmoothScrolling	bool	true
+terminalUsesDisplayP3	bool	true
 toolbarBehavior	string	alwaysShow
 usesAdvancedCustomization	bool	false
 usesPaneGlass	bool	true
