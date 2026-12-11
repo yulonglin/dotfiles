@@ -24,7 +24,7 @@ Keys are reached through one command, `secrets`, backed by Bitwarden Secrets Man
 
 Only trash: Workspace deletions are irreversible, so the user does any permanent deletion in the UI. Only draft email, even when told to send it. Hooks match the Bash `gws` path only, so MCP tool calls are governed by this file alone.
 
-**Never post a comment or reply on a Google Doc, Sheet or Slides file as Yulong**, even after he picks an option that says "Claude posts a reply": draft the text in chat and he posts it himself (Yulong, 2026-12-11: "never add comments for me"). A posted reply cannot be removed by Claude, since the deletion hook blocks it.
+**Never act in a comment thread on a shared Docs, Sheets or Slides file as Yulong** — no create, reply, edit, resolve or reopen, through `gws` or the Drive MCP tools (`add_comment_reply`, `resolve_comment_thread`). Draft the text in chat and he posts it himself (Yulong, 2026-12-11: "never add comments for me"). Collaborators are emailed the moment a reply lands, and Claude cannot delete one.
 
 ## Ask before anything that seizes the desktop
 
