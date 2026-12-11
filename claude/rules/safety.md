@@ -24,6 +24,8 @@ Keys are reached through one command, `secrets`, backed by Bitwarden Secrets Man
 
 Only trash: Workspace deletions are irreversible, so the user does any permanent deletion in the UI. Only draft email, even when told to send it. Hooks match the Bash `gws` path only, so MCP tool calls are governed by this file alone.
 
+**Never post a comment or reply on a Google Doc, Sheet or Slides file as Yulong**, even after he picks an option that says "Claude posts a reply": draft the text in chat and he posts it himself (Yulong, 2026-12-11: "never add comments for me"). A posted reply cannot be removed by Claude, since the deletion hook blocks it.
+
 ## Ask before anything that seizes the desktop
 
 Ask before anything that launches a GUI app, moves focus or the cursor, types keystrokes, or rearranges windows — keystrokes land wherever focus is, and authorization is per-task. Read-only screenshots and listing calls need no permission. `dangerouslyDisableSandbox` grants filesystem access, never permission to seize the cursor; the sandbox cannot tell whether the user is at the machine. Prefer the CLI or MCP path when one exists; it removes the question.
