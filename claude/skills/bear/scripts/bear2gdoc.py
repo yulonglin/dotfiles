@@ -620,6 +620,9 @@ LLM_PROMPT_VERSION = "3"  # bump when the rubric changes: it is part of every ca
 # per-block cache is what keeps a decision stable from run to run.
 LLM_CHUNK_CHARS = 40_000  # block text per request
 LLM_TIMEOUT = 120
+# Haiku 5.5 thinks before it answers, and max_tokens covers the thinking: on a 29k-token chunk of the
+# 7 Dec note it spent 1,363 of 1,372 output tokens thinking (11 Dec 2026). 2,000 left too little room.
+LLM_MAX_TOKENS = 8000
 # Cap on drops (cached and new together) per document: 5% of the blocks offered, at least 3 and at most
 # 12. The rule filters already remove everything tagged, so the model is a backstop for untagged
 # chatter: on the 7 Dec ICML note (352 offerable blocks, cap 12) it proposed 1 block on the first run and
@@ -919,7 +922,7 @@ def ask_model(chunk: list[Block], blocks: list[Block]) -> tuple[list[dict], dict
         if b.parent is not None:
             attrs += f' parent="{html.escape(blocks[b.parent].text.strip()[:150], quote=True)}"'
         parts.append(f"<block {attrs}>\n{b.text}\n</block>")
-    body = json.dumps({"model": LLM_MODEL, "max_tokens": 2000, "system": LLM_SYSTEM,
+    body = json.dumps({"model": LLM_MODEL, "max_tokens": LLM_MAX_TOKENS, "system": LLM_SYSTEM,
                        "messages": [{"role": "user", "content": "\n\n".join(parts)}]}).encode()
     usage = {"input_tokens": 0, "output_tokens": 0, "requests": 0}
     api_key()
@@ -946,7 +949,8 @@ def ask_model(chunk: list[Block], blocks: list[Block]) -> tuple[list[dict], dict
             return [{"id": d["id"], "reason": str(d.get("reason", ""))[:200]} for d in drops], usage
         except (ValueError, KeyError, TypeError) as e:
             if attempt:
-                raise CleanUnavailable(f"the model's answer is not the JSON asked for ({e}): {text[:200]!r}") from e
+                raise CleanUnavailable(f"the model's answer is not the JSON asked for ({e}, stop_reason "
+                                       f"{resp.get('stop_reason')}): {text[:200]!r}") from e
     raise AssertionError
 
 
