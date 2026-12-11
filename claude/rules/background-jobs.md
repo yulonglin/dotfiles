@@ -15,6 +15,8 @@ The escape hatch is not asking in prose — it is not asking: when the decision 
 
 Unscoped, irreversible or security-sensitive calls stay the user's however obvious one option looks; on conflict, ask. A subagent without `AskUserQuestion` returns the options plus a recommendation flagged `AMBIGUOUS:` for its caller to raise.
 
+**A background job edits in a worktree by default; it is a default, not a hard block.** Call `EnterWorktree` before the first edit in a repo with commits, so parallel jobs and Yulong's working copy stay apart. Edit in place when a worktree cannot hold the files: a repo with no commits, or untracked files such as the `~/Documents/admin` packs, or files outside any repo. Say in the reply that the edit was made in place. The CLI no longer enforces this (`worktree.bgIsolation: "none"` in settings, since its hard block left admin jobs unable to edit at all, 2026-12-11).
+
 In worktree-isolated jobs, the CLI's git guard requires command text to prove all touched paths stay inside the worktree. It refuses:
 
 - `git -C` outside the worktree, even reads — inspect parent refs with `git log main`, `git diff main...HEAD`, or `gh pr view`.

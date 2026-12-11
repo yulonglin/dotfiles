@@ -772,7 +772,8 @@
       "target",
       ".git/lfs"
     ],
-    "baseRef": "head"
+    "baseRef": "head",
+    "bgIsolation": "none"
   },
   "statusLine": {
     "type": "command",
