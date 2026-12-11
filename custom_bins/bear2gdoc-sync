@@ -175,11 +175,15 @@ def sync_one(note_id: str, e: dict) -> None:
     res = subprocess.run(cmd, check=False, capture_output=True, text=True, env={**os.environ, "PATH": PATH})
     e["last_run"] = now().isoformat(timespec="seconds")
     before = e.get("status", "")
-    # the LLM clean-up's lines: every dropped block, any kept result, and whether the model was reachable
-    clean = [ln for ln in res.stderr.splitlines() if ln.startswith("llm-clean")]
+    # the LLM clean-up's lines: every dropped block, any kept proposal, and whether the model was reachable
+    err = res.stderr.splitlines()
+    clean = [ln for ln in err if ln.startswith("llm-clean")]
     unavailable = any(ln.startswith("llm-clean unavailable") for ln in clean)
+    # decisions made this run, not replayed from the cache; logged even when the doc is unchanged
+    fresh = [ln for ln in clean if not re.match(r"llm-clean (?:dropped|kept) B\d+ \(cached\)", ln)
+             and not ln.startswith("llm-clean: ")]
     if res.returncode == 0:
-        e["status"] = "unchanged" if "upload skipped" in res.stderr else "uploaded"
+        e["status"] = "unchanged" if any(ln.startswith("upload skipped") for ln in err) else "uploaded"
         if e["status"] == "uploaded":
             e["last_upload"] = e["last_run"]
         if unavailable:  # rule filters only for blocks the model has not judged yet; the next run retries
@@ -193,14 +197,14 @@ def sync_one(note_id: str, e: dict) -> None:
     else:
         e["status"] = f"failed (exit {res.returncode})"
     log(f"{note_id} -> {e['status']}")
-    if clean and (e["status"].startswith("uploaded") or unavailable) and not res.returncode:
-        print("\n".join(clean), flush=True)
+    if not res.returncode and (fresh or (clean and e["status"].startswith("uploaded"))):
+        print("\n".join(clean if e["status"].startswith("uploaded") else fresh), flush=True)
     if unavailable and not res.returncode and e["status"] != before:
         notify("Bear → Google Doc: LLM clean-up unavailable", note_id,
                f"{when(e['last_run'])}: the model could not be reached, so new blocks went out with rule filters only. "
                "Retries every 30 min.", e)
     if res.returncode:
-        print((res.stdout + res.stderr)[-1500:] if res.returncode != 4 else "\n".join(clean)[-3000:], flush=True)
+        print((res.stdout + res.stderr)[-1500:] if res.returncode != 4 else "\n".join(clean), flush=True)
         if e["status"] != before:  # once per new problem, not every 30 minutes
             short = {1: "internal markup left, or the patch was incomplete",
                      3: "the patcher cannot express this change yet; doc left unchanged",

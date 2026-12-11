@@ -43,7 +43,7 @@ internal working material the rules cannot see: status chatter, notes to the aut
 process bookkeeping, unresolved to-dos. The model returns block IDs only; verify() refuses (exit 4,
 nothing uploaded) unless the output is the input minus whole paragraph or list-item blocks, with no
 heading, table, figure, caption, callout or code dropped and no more than the cap. A proposed block that
-holds a result is kept. Every drop goes to stderr and DIR/dropped_spans.jsonl; decisions are cached per
+holds a result or a link, or whose nested items were not all proposed, is kept. Every drop goes to stderr and DIR/dropped_spans.jsonl; decisions are cached per
 block in DIR/llm-clean-cache.json, so an unchanged note sends nothing. If the model cannot be reached,
 blocks it has not judged are kept (cached drops still apply), stderr says "llm-clean unavailable", and
 the next run retries. DIR/share-copy.rules.md is the copy before this pass.
@@ -615,7 +615,7 @@ LLM_MODEL = "claude-haiku-5-5"
 # $/MTok (input, output) for prompts up to 100,000 tokens, platform.claude.com/docs/en/about-claude/pricing,
 # read 11 Dec 2026. Chunks stay far below that size, so the higher long-prompt price never applies.
 LLM_PRICE = (0.10, 0.50)
-LLM_PROMPT_VERSION = "1"  # bump when the rubric changes: it is part of every cache key
+LLM_PROMPT_VERSION = "3"  # bump when the rubric changes: it is part of every cache key
 # No temperature: Haiku 5.5 rejects it ("`temperature` is deprecated for this model", 11 Dec 2026). The
 # per-block cache is what keeps a decision stable from run to run.
 LLM_CHUNK_CHARS = 40_000  # block text per request
@@ -630,6 +630,10 @@ LLM_CAP_BLOCKS = 12
 LLM_CAP_FLOOR = 3
 LLM_CAP_SHARE = 0.05
 OFFERED_KINDS = ("para", "item")  # headings, tables, figures, captions, callouts, code and rules are never offered
+# ...nor a paragraph or item holding a line Markdown would render as one of those: an image, a table row or
+# delimiter, a callout marker, a code fence, a caption, or a setext heading underline (Bear has no setext
+# headings, but python-markdown renders them)
+LOCKED_LINE = re.compile(r"^\s*(?:!\[|\||⟦|```|\*{1,2}(?:Figure|Table)\s+\d)|^\s*(?:=+|-{2,})\s*$|^\s*\|?\s*:?-{3,}:?\s*\|", re.M)
 # A block holding a result is kept even if the model proposes it: a value below 1 ("0.59", ".03"), a
 # decimal ratio ("1.44×"), a percentage, "±", "k of n", a p-value, a bracketed interval, or a metric name
 # followed by a number. Section numbers ("4.3", "section 5.1") and cross-reference targets are not
@@ -649,8 +653,11 @@ You get the note's blocks, each with an id, the section it sits in, and for a ne
 Never drop:
 - a result or finding, or any block with numbers, counts, intervals or p-values. A block that mixes a result with status chatter is KEPT whole.
 - methods, definitions, settings, caveats, limitations, risks, mitigations, open questions, questions to the mentors or readers
+- a sentence that says what is measured or reported, or points readers to a results page, paper, dataset or figure they can open
 - plans and milestones written for collaborators: what will be done, in which order, with which gate or fallback. In a plan or "not done yet" section, drop an item only when it says nothing but that something is running or launching.
 - anything you are unsure about. Dropping a useful block is worse than keeping a useless one, so most notes need few or no drops.
+
+A nested item goes with its parent: propose a parent item only if every item nested under it also qualifies, and list those ids too.
 
 "⟦xref:Heading¦label⟧" is a cross-reference to another section, shown to readers as "label".
 
@@ -666,6 +673,12 @@ Use only ids from the input. Return {"drop": []} when nothing qualifies."""
 
 def has_result(text: str) -> bool:
     return bool(RESULT_RE.search(re.sub(r"⟦xref:[^⟧]*⟧", "", text)))
+
+
+def has_link(text: str) -> bool:
+    """A web link is for readers (a results page, a paper); chatter rarely carries one. On the 7 Dec note
+    the model once proposed the sentence that names the headline metric and links the results page."""
+    return bool(re.search(r"https?://", text))
 
 
 class CleanRefused(Exception):
@@ -756,6 +769,14 @@ def split_blocks(text: str) -> tuple[list[Block], list[str]]:
                 j += 1
         if kind == "item":
             stack.append((depth, len(blocks)))
+        elif kind != "heading" and indent_of(ln) > 0 and stack:
+            # an indented paragraph, image or table after a blank line still belongs to the list item above
+            depth = indent_of(ln)
+            while stack and stack[-1][0] >= depth:
+                stack.pop()
+            parent = stack[-1][1] if stack else None
+            if parent is None:
+                stack = []
         else:
             stack = []
         section = " > ".join(h[1] for h in heads) if kind != "heading" else ""
@@ -768,12 +789,20 @@ def split_blocks(text: str) -> tuple[list[Block], list[str]]:
 def descendants(blocks: list[Block], bid: int) -> list[int]:
     out, frontier = [], {bid}
     for b in blocks[bid + 1:]:
+        if b.parent is None:  # back at the top level: nothing after this is nested under bid
+            break
         if b.parent in frontier:
             out.append(b.id)
             frontier.add(b.id)
-        elif b.kind != "item":
-            break
     return out
+
+
+def offerable(blocks: list[Block], b: Block) -> bool:
+    """A block the model may propose: a paragraph or list item with no figure, table, heading or code
+    line in it, and not a paragraph that a following "---" would turn into a setext heading."""
+    nxt = blocks[b.id + 1] if b.id + 1 < len(blocks) else None
+    return (b.kind in OFFERED_KINDS and not LOCKED_LINE.search(b.text)
+            and not (b.kind == "para" and nxt is not None and nxt.kind == "rule" and not nxt.gap))
 
 
 def render(blocks: list[Block], tail: list[str], dropped: set[int]) -> str:
@@ -811,14 +840,15 @@ def verify(original: str, output: str, dropped: set[int], offered: set[int]) -> 
     if unknown:
         problems.append(f"drops ids the model was not offered: {', '.join(f'B{d}' for d in unknown)}")
     for d in sorted(dropped):
-        if d < len(blocks) and blocks[d].kind not in OFFERED_KINDS:
-            problems.append(f"drops a {blocks[d].kind}: B{d} {blocks[d].text[:60]!r}")
+        if 0 <= d < len(blocks) and not offerable(blocks, blocks[d]):
+            what = blocks[d].kind if blocks[d].kind not in OFFERED_KINDS else f"{blocks[d].kind} holding a figure, table, heading or code line"
+            problems.append(f"drops a {what}: B{d} {blocks[d].text[:60]!r}")
     for d in sorted(dropped):
-        if d < len(blocks):
+        if 0 <= d < len(blocks):
             orphans = [c for c in descendants(blocks, d) if c not in dropped]
             if orphans:
                 problems.append(f"drops B{d} but keeps its children {orphans}")
-    n_offered = sum(1 for b in blocks if b.kind in OFFERED_KINDS)
+    n_offered = sum(1 for b in blocks if offerable(blocks, b))
     if len(dropped) > cap_for(n_offered):
         problems.append(f"drops {len(dropped)} blocks, over the cap of {cap_for(n_offered)} "
                         f"({LLM_CAP_SHARE:.0%} of {n_offered} offered, at least {LLM_CAP_FLOOR}, at most {LLM_CAP_BLOCKS})")
@@ -842,8 +872,15 @@ def is_subsequence(sub: list[str], seq: list[str]) -> bool:
     return all(any(x == y for y in it) for x in sub)
 
 
-def block_key(b: Block) -> str:
-    return hashlib.sha256(f"{LLM_MODEL}\0{LLM_PROMPT_VERSION}\0{b.section}\0{b.text}".encode()).hexdigest()[:24]
+def block_key(b: Block, blocks: list[Block]) -> str:
+    """Model, prompt version, section, the chain of parent items, and the block's text: the same words
+    under a different parent are a different decision."""
+    chain, p = [], b.parent
+    while p is not None:
+        chain.append(blocks[p].text)
+        p = blocks[p].parent
+    ctx = "\0".join([LLM_MODEL, LLM_PROMPT_VERSION, b.section, *chain, b.text])
+    return hashlib.sha256(ctx.encode()).hexdigest()[:24]
 
 
 def api_key() -> str:
@@ -893,7 +930,10 @@ def ask_model(chunk: list[Block], blocks: list[Block]) -> tuple[list[dict], dict
             raise CleanUnavailable(f"HTTP {e.code} from the API: {e.read()[:300]!r}") from e
         except (urllib.error.URLError, TimeoutError, OSError) as e:
             raise CleanUnavailable(f"API unreachable: {e}") from e
-        resp = json.loads(raw)
+        try:
+            resp = json.loads(raw)
+        except ValueError as e:
+            raise CleanUnavailable(f"the API answered with something that is not JSON: {raw[:200]!r}") from e
         usage["requests"] += 1
         for k in ("input_tokens", "output_tokens"):
             usage[k] += resp.get("usage", {}).get(k, 0)
@@ -921,13 +961,13 @@ def llm_clean(text: str, out: Path) -> tuple[str, dict]:
 
     blocks, tail = split_blocks(text)
     assert render(blocks, tail, set()) == text, "block split is not lossless"
-    offered = [b for b in blocks if b.kind in OFFERED_KINDS]
+    offered = [b for b in blocks if offerable(blocks, b)]
     cache_file = out / "llm-clean-cache.json"
     try:
         cache = json.loads(cache_file.read_text()).get("decisions", {}) if cache_file.exists() else {}
     except ValueError:
         cache = {}
-    todo = [b for b in offered if block_key(b) not in cache]
+    todo = [b for b in offered if block_key(b, blocks) not in cache]
     chunks, cur, size = [], [], 0
     for b in todo:
         if cur and size + len(b.text) > LLM_CHUNK_CHARS:
@@ -960,43 +1000,44 @@ def llm_clean(text: str, out: Path) -> tuple[str, dict]:
                     continue
                 reasons[d["id"]] = d["reason"]
             for bid, b in ids.items():
-                fresh[block_key(b)] = {"drop": bid in reasons, "reason": reasons.get(bid, "")}
+                fresh[block_key(b, blocks)] = {"drop": bid in reasons, "reason": reasons.get(bid, "")}
     decisions = {**cache, **fresh}
     proposed: dict[int, tuple[str, bool]] = {}  # block id -> (reason, from cache)
     for b in offered:
-        d = decisions.get(block_key(b))
+        d = decisions.get(block_key(b, blocks))
         if d and d["drop"]:
-            proposed[b.id] = (d["reason"], block_key(b) not in fresh)
-    bad = [v["bad_id"] for v in fresh.values() if "bad_id" in v]
+            proposed[b.id] = (d["reason"], block_key(b, blocks) not in fresh)
+    bad = sorted({v["bad_id"] for v in fresh.values() if "bad_id" in v})
+    # Vetoes keep a proposed block: one that holds a result or a web link, or an item with a nested block that was not
+    # itself proposed (a child added since the parent's cached decision, or a figure or table under it).
+    # Deepest first, so a vetoed child also keeps its parent.
     vetoed = []
-    for bid in sorted(proposed):  # a result anywhere in the subtree keeps it
-        subtree = [bid] + descendants(blocks, bid)
-        if any(has_result(blocks[k].text) for k in subtree):
-            vetoed.append({"id": f"B{bid}", "text": blocks[bid].text.strip()[:120], "reason": proposed.pop(bid)[0]})
+    for bid in sorted(proposed, reverse=True):
+        kids = descendants(blocks, bid)
+        why = ("holds a result" if has_result(blocks[bid].text) else
+               "holds a link" if has_link(blocks[bid].text) else
+               "a nested block was not proposed" if any(k not in proposed for k in kids) else None)
+        if why:
+            reason, cached = proposed.pop(bid)
+            vetoed.append({"id": f"B{bid}", "text": blocks[bid].text.strip()[:120], "reason": reason, "kept_because": why, "cached": cached})
+    vetoed.reverse()
     dropped = set(proposed)
-    for bid in list(proposed):
-        dropped.update(descendants(blocks, bid))
     offered_ids = {b.id for b in offered}
-    for x in bad:
-        m = re.fullmatch(r"B(\d+)", x)
-        dropped.add(int(m.group(1)) if m else -1)
-    result = render(blocks, tail, {d for d in dropped if 0 <= d < len(blocks)})
-    problems = verify(text, result, dropped, offered_ids)
-    spans = [{"id": f"B{d}", "text": blocks[d].text.strip()[:120],
-              "reason": proposed[d][0] if d in proposed else "child of a dropped item",
-              "cached": proposed[d][1] if d in proposed else None, "section": blocks[d].section}
-             for d in sorted(x for x in dropped if 0 <= x < len(blocks))]
+    result = render(blocks, tail, dropped)
+    problems = ([f"the model returned ids it was not sent: {', '.join(bad)}"] if bad else []) + verify(text, result, dropped, offered_ids)
+    spans = [{"id": f"B{d}", "text": blocks[d].text.strip()[:120], "reason": proposed[d][0],
+              "cached": proposed[d][1], "section": blocks[d].section} for d in sorted(dropped)]
     report = {"model": LLM_MODEL, "blocks": len(blocks), "offered": len(offered), "sent": len(todo) - unjudged,
               "unjudged": unjudged, "requests": usage["requests"], "input_tokens": usage["input_tokens"],
               "output_tokens": usage["output_tokens"],
               "cost_usd": round((usage["input_tokens"] * LLM_PRICE[0] + usage["output_tokens"] * LLM_PRICE[1]) / 1e6, 5),
-              "dropped": spans, "vetoed_results": vetoed, "unavailable": unavailable, "problems": problems,
+              "dropped": spans, "vetoed": vetoed, "unavailable": unavailable, "problems": problems,
               "cap": cap_for(len(offered))}
     with open(out / "dropped_spans.jsonl", "w") as f:
         f.writelines(json.dumps(s, ensure_ascii=False) + "\n" for s in spans)
     if problems:
         raise CleanRefused("; ".join(problems), report)
-    keep = {block_key(b) for b in offered}
+    keep = {block_key(b, blocks) for b in offered}
     cache_file.write_text(json.dumps({"model": LLM_MODEL, "prompt_version": LLM_PROMPT_VERSION,
                                       "decisions": {k: v for k, v in decisions.items() if k in keep}}, indent=0))
     return result, report
@@ -1039,8 +1080,9 @@ def main() -> int:
             return 4
         for s in clean["dropped"]:
             print(f"llm-clean dropped {s['id']}{' (cached)' if s['cached'] else ''}: {s['text'][:120]!r} -- {s['reason']}", file=sys.stderr)
-        for s in clean["vetoed_results"]:
-            print(f"llm-clean kept {s['id']} (holds a result) though proposed: {s['text'][:120]!r} -- {s['reason']}", file=sys.stderr)
+        for s in clean["vetoed"]:
+            print(f"llm-clean kept {s['id']}{' (cached)' if s['cached'] else ''} though proposed ({s['kept_because']}): "
+                  f"{s['text'][:120]!r} -- {s['reason']}", file=sys.stderr)
         if clean["unavailable"]:
             print(f"llm-clean unavailable: {clean['unjudged']} new block(s) kept unjudged (rule filters only); "
                   f"{'; '.join(clean['unavailable'])[:400]}", file=sys.stderr)
