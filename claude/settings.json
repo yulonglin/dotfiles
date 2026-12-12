@@ -1019,6 +1019,12 @@
     "astra-fast": {
       "autoCompactWindow": 258400
     },
+    "gpt-6.3-astra": {
+      "autoCompactWindow": 258400
+    },
+    "gpt-6.3-astra-fast": {
+      "autoCompactWindow": 258400
+    },
     "gpt-6-astra": {
       "autoCompactWindow": 258400
     },

@@ -31,7 +31,7 @@ terminalAllowsLigatures	bool	true
 terminalBoldBrightColors	string	always
 terminalCopyOnSelect	bool	true
 terminalCursorStyle	string	bar
-terminalFontName	string	Menlo
+terminalFontName	string	Fira Code
 terminalFontPointSize	float	16
 terminalFontSmoothing	bool	true
 terminalPaddingColor	string	extend-always

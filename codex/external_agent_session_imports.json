@@ -2681,6 +2681,258 @@
       "source_modified_at": 1796943032654000000,
       "connector_names": [],
       "title": "monitorability/Address fixmes in Bear"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/9a88f325-620d-4163-8a4a-49b0e4db2aae.jsonl",
+      "content_sha256": "cd190dbb5feb9bbdf48be022a7ad3c24f26b228eee8e682ea7ebece6b1701c5b",
+      "imported_thread_id": "01a265d0-52da-7533-94ad-30087160ec84",
+      "imported_at": 1797059726,
+      "source_modified_at": 1797056723743000000,
+      "connector_names": [],
+      "title": "australia-trip-flights"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault-research-monitorability/c8b9be21-2eab-46a4-9c9e-dd00e73aae1b.jsonl",
+      "content_sha256": "cabf87a5ae0de68c0ccc2387b9ca067d9ebfcf6d5f271b223de8adf16eba89a7",
+      "imported_thread_id": "01a265d0-52e5-76f1-a470-bff8aded347f",
+      "imported_at": 1797059726,
+      "source_modified_at": 1797056724124000000,
+      "connector_names": [],
+      "title": "monitorability/Address Bear Fixmes"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-scratch/8edf8948-b787-4c5a-993b-afd4b32a294a.jsonl",
+      "content_sha256": "73b7a9dd0487972539f36ae57448fe36be75990e938822bb763b7021d26abafa",
+      "imported_thread_id": "01a265d0-533b-7c32-9fc3-2f0378b4d4d6",
+      "imported_at": 1797004481,
+      "source_modified_at": 1797003355818000000,
+      "connector_names": [],
+      "title": "afk-journey-phantimal-team-rule"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/ba55a7bd-c36d-4c5b-9639-38e6216e01df.jsonl",
+      "content_sha256": "6e35a7fa4475e02369b24f3f3dc1145af98ad0236af52f4fbc7efb649db13e57",
+      "imported_thread_id": "01a265d0-533f-7e11-bc9a-0f67d06ba240",
+      "imported_at": 1797059726,
+      "source_modified_at": 1797057764809000000,
+      "connector_names": [],
+      "title": "admin/Insurance Coverage for Travel Rejections"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-scratch/5bc29762-a81f-4a27-99ba-300af4071144.jsonl",
+      "content_sha256": "1a601ceba942e5d0f8604192bc49238b6c881f2fce880287bc1d093abd99e470",
+      "imported_thread_id": "01a265d0-536d-7143-96dc-7794df7a0a1e",
+      "imported_at": 1797004481,
+      "source_modified_at": 1796989776665450792,
+      "connector_names": [],
+      "title": "Bear Notes Read/Edit Playbook"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/f8161781-a545-4a4d-bde6-d55ddec4358c.jsonl",
+      "content_sha256": "e61e3c23ad5bab5dac1e91031974628ba5b9d78b8b1d1a77f45131ba20c7cfc4",
+      "imported_thread_id": "01a265d0-534b-7163-8648-68f3d4c01ea9",
+      "imported_at": 1797004481,
+      "source_modified_at": 1796993718645519601,
+      "connector_names": [],
+      "title": "rex plugin recommendations"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code/54e02909-996f-44e2-a9f6-56fbdd6a0c4e.jsonl",
+      "content_sha256": "2ef3e307f0a61cdabb3105cbe61d207037a80de9c2325c18970b16c8c4ebff6c",
+      "imported_thread_id": "01a265d0-53a4-7ba0-94b0-a4d7093b8f4e",
+      "imported_at": 1797059726,
+      "source_modified_at": 1797034531695459068,
+      "connector_names": [],
+      "title": "focus-modes admin messaging conflict"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-claude-dotfiles-view/f5473009-cf4b-4c6f-8782-22c9efe1b5a5.jsonl",
+      "content_sha256": "dc2c1fb063629de2769d45012abda71ea6090220da1614ab203efd00e746fdc4",
+      "imported_thread_id": "01a265d0-538d-73a2-b21d-ab32f416608a",
+      "imported_at": 1797004481,
+      "source_modified_at": 1796987865666557498,
+      "connector_names": [],
+      "title": "claude-alias-directory-scope"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-comms/99717128-36ec-4edf-837b-237852ec530e.jsonl",
+      "content_sha256": "bc2bc320180c36d00b253d53d5d1fb18a76ac46529798ac691585f909730c750",
+      "imported_thread_id": "01a265d0-539c-7ae2-8b66-b8fc45edfc75",
+      "imported_at": 1797004481,
+      "source_modified_at": 1796981997689864411,
+      "connector_names": [],
+      "title": "statistical-power-replication-tasks"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/f62a643e-8847-48c5-8dd1-5fa54c943c88.jsonl",
+      "content_sha256": "7031be5a286e4d4c10a3745f7eb3a838902d906279f1614a3b800448ef83dea9",
+      "imported_thread_id": "01a265d0-53b3-7582-abe4-0631424f2971",
+      "imported_at": 1797004481,
+      "source_modified_at": 1796962335744779543,
+      "connector_names": [],
+      "title": "rex-discord-claude-code-mod-post"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/c8c7d960-db4f-459f-992e-e163cfdd72bc.jsonl",
+      "content_sha256": "139ba94f16533ec9490d753298531822f501f40e3a60844f875ae399cea970f2",
+      "imported_thread_id": "01a265d0-532a-7ee1-bf71-6f5c7f16dc2a",
+      "imported_at": 1797059724,
+      "source_modified_at": 1797059641632000000,
+      "connector_names": [],
+      "title": "admin/Flight Booking Strategy Guide"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/81627484-27ef-436c-9484-5c69c9a60dfa.jsonl",
+      "content_sha256": "6ad93c769d0ff8156efa497af5c25bb5805ff0f678b48499430ae50aed3e1381",
+      "imported_thread_id": "01a2691b-4a7e-7e43-9053-1f356ca4b3e0",
+      "imported_at": 1797059726,
+      "source_modified_at": 1797059641635000000,
+      "connector_names": [],
+      "title": "alfred-shortcut-lookup-speed"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-scratch/fa6a27aa-aee9-4149-ba80-c8141bef702e.jsonl",
+      "content_sha256": "380f1d1febf60de4e83db379ec4da58943f8e8dfd5606dfb17b925e60b1d8dcb",
+      "imported_thread_id": "01a2691b-4abe-7f81-ae57-acf30f8eeb49",
+      "imported_at": 1797059726,
+      "source_modified_at": 1797059641633000000,
+      "connector_names": [],
+      "title": "Baden and Recent Heroes"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/bab6870a-8129-4e17-a379-6062b634d5df.jsonl",
+      "content_sha256": "13f40a17e845ee1a2f35198bbe6077a9fdfd9624d5cc8f2e480b1d249f332ff9",
+      "imported_thread_id": "01a2691b-4a90-7e40-a544-48277b22139a",
+      "imported_at": 1797059726,
+      "source_modified_at": 1797059641634000000,
+      "connector_names": [],
+      "title": "flight miles earning by alliance"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/54c1ea48-16ac-40c5-ab10-e295f124240e.jsonl",
+      "content_sha256": "7e49f0e737650c890835276c4b7417494c33867075c0a50e856cb7e819447022",
+      "imported_thread_id": "01a2691b-4aba-7051-9c47-f7cf28e1e967",
+      "imported_at": 1797059726,
+      "source_modified_at": 1797059641633000000,
+      "connector_names": [],
+      "title": "alfred rex.app keyword alias"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault-research-monitorability/cc7df5b5-0745-4907-a10d-a75f7e7e79c0.jsonl",
+      "content_sha256": "8c3f1f3639524965619649fd611c422f3437a7f405cee66f7f4245f455c3bc62",
+      "imported_thread_id": "01a2691b-4ae6-71c2-a644-3e5982e15d3f",
+      "imported_at": 1797059726,
+      "source_modified_at": 1797059641627000000,
+      "connector_names": [],
+      "title": "monitorability/Address Fixmes and Cleanup"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/531c13a3-f943-4c6b-a15a-aac1cace5c4d.jsonl",
+      "content_sha256": "df2756925d006b5d73075bbb5694d96f1b44b3d6820b7d9b1584ed787aac93dd",
+      "imported_thread_id": "01a2691b-4afa-72d1-96c7-1cef4f33fdac",
+      "imported_at": 1797059726,
+      "source_modified_at": 1797056724146000000,
+      "connector_names": [],
+      "title": "admin/Air Canada Account Check"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/dbae7428-533e-4a5a-996a-a73f2cfca698.jsonl",
+      "content_sha256": "f6edc5c6d02a8c85aa7e67cdacda073b919cec9ad91ecdae69da4578c0d60851",
+      "imported_thread_id": "01a2691b-4af0-7831-b807-11c93cc7ce86",
+      "imported_at": 1797059726,
+      "source_modified_at": 1797057764920000000,
+      "connector_names": [],
+      "title": "dotfiles/Airline Miles Audit"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/173831f3-8f27-45dd-ac4d-12d47f1cf7d0.jsonl",
+      "content_sha256": "2529ddaf555878aaf7574ebf0d7429724457906fbba45d6dd6fd4fd6805a18db",
+      "imported_thread_id": "01a2691b-4b10-7c80-a752-7256712919e2",
+      "imported_at": 1797059726,
+      "source_modified_at": 1797056724145000000,
+      "connector_names": [],
+      "title": "admin/MATS Form 587 Clarification"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/52ed4894-467e-4af5-9f37-1a792e5a1f83.jsonl",
+      "content_sha256": "a427fec08c34e061314d8dd36e3e913ba36b04194486a1553824a8f21cca4cdc",
+      "imported_thread_id": "01a2691b-4b1a-7033-9818-4706f9b656f9",
+      "imported_at": 1797059726,
+      "source_modified_at": 1797056724133000000,
+      "connector_names": [],
+      "title": "openrouter-appeal-negotiation"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault-research-monitorability/4c0980e2-f43a-42e5-be2f-c248da7670ef.jsonl",
+      "content_sha256": "2d48661819457e2b8890d32338f6b1dd94cb40e669dea82adb3f7ca56a3cc574",
+      "imported_thread_id": "01a2691b-4b4a-74b1-9d96-5201e145b8e0",
+      "imported_at": 1797059726,
+      "source_modified_at": 1797050624671406669,
+      "connector_names": [],
+      "title": "monitorability/Deleted Content Recovery Discussion"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/c3efb29f-beb3-4268-a165-cbe7d65b61e6.jsonl",
+      "content_sha256": "24234a747f2b196c4ea83dd2f9c997ad9fe4876440556cb7f80ddb9cf835e3ea",
+      "imported_thread_id": "01a2691b-4b4c-73f2-8bc3-4d70b582fe2d",
+      "imported_at": 1797059726,
+      "source_modified_at": 1797046941284730497,
+      "connector_names": [],
+      "title": "dotfiles/Link Stripper for Safari"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/230c614a-1cbf-4cf8-8261-801db35f71f4.jsonl",
+      "content_sha256": "6f5e74744a8ffaea77d07672cb78923356f28510ff98eced0c48b226730800da",
+      "imported_thread_id": "01a2691b-4b72-75f1-9ab6-066a5e00eddd",
+      "imported_at": 1797059726,
+      "source_modified_at": 1797034044791696182,
+      "connector_names": [],
+      "title": "dotfiles/Router and LLM Council Integration"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/07804c80-5e47-4c0d-8d20-2a3e7efee949.jsonl",
+      "content_sha256": "b90f4cb585637a94b447cfcfb5419e6e384a83556ea9700f40abb0e4bb16f668",
+      "imported_thread_id": "01a2691b-4b84-7cd1-94e6-286433865ef6",
+      "imported_at": 1797059726,
+      "source_modified_at": 1797024956607728215,
+      "connector_names": [],
+      "title": "Use the Task tool to run the agent named probe with the prompt: Which model are you? Reply with your model family and..."
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/c0c205c8-ff4d-4daf-b19d-9556054cf827.jsonl",
+      "content_sha256": "c0ded607096de17f1ecc1f7225a1be20e36bc65a129d88634b86edbb49a75ddb",
+      "imported_thread_id": "01a2691b-4b91-7c60-b3ce-6407e635932e",
+      "imported_at": 1797059726,
+      "source_modified_at": 1797024938457640247,
+      "connector_names": [],
+      "title": "Which model are you? Reply with your model family and version in at most six words."
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/acbb7f0e-f24b-4afc-a7cf-651978266972.jsonl",
+      "content_sha256": "6c825ac670c23199f5c3cdbb89ce1d08b7aa1b248075529f11fb33181764a532",
+      "imported_thread_id": "01a2691b-4b8f-72f0-9185-41beeb6c8216",
+      "imported_at": 1797059726,
+      "source_modified_at": 1797024947514874630,
+      "connector_names": [],
+      "title": "Use the Task tool to run the agent named probe with the prompt: Which model are you? Reply with your model family and..."
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code/903a4a0f-02e5-4a3e-aa7e-7e4a2d9cc49f.jsonl",
+      "content_sha256": "0096a5ba3d1e8b33886ab82377bb29215c49f976d9a0fa30f6c4bdbb2ec3af76",
+      "imported_thread_id": "01a2691b-4bc2-7952-a840-72d2400b8226",
+      "imported_at": 1797059726,
+      "source_modified_at": 1797015858626591041,
+      "connector_names": [],
+      "title": "Bear Fullscreen Performance Issue"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/7a6e1366-118a-4779-9a6c-16c8f456e71b.jsonl",
+      "content_sha256": "db4f7bf8af5355e9d56e9868687c33d604fa2841568f184cc72187e2e85bfec0",
+      "imported_thread_id": "01a2691b-4bc8-73d1-be6e-e5ef6228c619",
+      "imported_at": 1797059726,
+      "source_modified_at": 1797006964651553629,
+      "connector_names": [],
+      "title": "things-paperwork-sync"
     }
   ],
   "detected_connector_records": []
