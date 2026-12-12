@@ -1,6 +1,6 @@
 ---
 name: fetch-walled-web
-description: Read public pages that refuse or garble scripted reads — X/Twitter posts and profiles (via `xpost` and the fxtwitter API), Reddit posts and comments (via the Arctic Shift archive), LessWrong and Alignment Forum comments (via GraphQL or greaterwrong), arXiv full text and PDFs, podcast transcript pages — from the sandbox, and verify a quote before stating it. Use when WebFetch or curl of x.com, twitter.com, reddit.com, xcancel or nitter fails or returns a login wall or 403, when WebFetch cannot read a PDF, when you need someone's tweets, Reddit posts or LessWrong comments verbatim, when a search snippet is the only evidence of a post, or when researching what a person has said in public.
+description: Read public pages that refuse or garble scripted reads — X/Twitter posts and profiles (via `xpost` and the fxtwitter API), what Reddit recommends or agrees on (via `reddit-consensus`), Reddit posts and comments verbatim (via the Arctic Shift archive), LessWrong and Alignment Forum comments (via GraphQL or greaterwrong), arXiv full text and PDFs, podcast transcript pages — from the sandbox, and verify a quote before stating it. Use when WebFetch or curl of x.com, twitter.com, reddit.com, xcancel or nitter fails or returns a login wall or 403, when WebFetch cannot read a PDF, when you need someone's tweets, Reddit posts or LessWrong comments verbatim, when a search snippet is the only evidence of a post, when asked "what does Reddit recommend / think" or "recommended on reddit?", or when researching what a person has said in public.
 ---
 
 # Fetch Walled Web
@@ -29,7 +29,17 @@ In the sandbox, pass `allowed_domains: ["api.fxtwitter.com"]`. Raw form, if the 
 
 A post you saw only as a search snippet is "unverified" until `xpost` returns its text.
 
-## Reddit: use the Arctic Shift archive
+## Reddit: `reddit-consensus` for opinions, Arctic Shift for verbatim text
+
+**"What does Reddit recommend / think about X?" goes to `reddit-consensus` first**, not to archive search. It asks Codex's web search (which can reach reddit.com) to open several threads and report where commenters agree, how strongly, and the main dissent, with thread links. Codex crashes inside the macOS sandbox, so run it with `dangerouslyDisableSandbox: true`; it takes minutes, so background it.
+
+```
+reddit-consensus -r macapps -r Safari -n 8 -o "$TMPDIR/rc.md" "<question>"
+```
+
+Its report is Codex's summary: quote a comment only after fetching it verbatim through the archive below. Arctic Shift's full-text `query=` and `title=` search often times out ("Timeout. Maybe slow down a bit", observed 2026-12-11), so use the archive for known post IDs, not for discovery.
+
+### Arctic Shift archive
 
 reddit.com refuses this server: www, old and `.json` all return 403, even with a custom user agent, and WebFetch reports it "unable to fetch". Pullpush sits behind a Cloudflare challenge. The Arctic Shift API answers plain curl with JSON (`allowed_domains: ["arctic-shift.photon-reddit.com"]`):
 
