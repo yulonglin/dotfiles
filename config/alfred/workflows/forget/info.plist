@@ -8,11 +8,11 @@
 	<string>Tools</string>
 	<key>connections</key>
 	<dict>
-		<key>F0A1B2C3-0001-4E5F-8A9B-FORGET000001</key>
+		<key>586C5CDB-FC33-4778-BF65-368307BE5A78</key>
 		<array>
 			<dict>
 				<key>destinationuid</key>
-				<string>F0A1B2C3-0002-4E5F-8A9B-FORGET000002</string>
+				<string>0F68088F-AFC9-447A-9E33-420A875C0192</string>
 				<key>modifiers</key>
 				<integer>0</integer>
 				<key>modifiersubtext</key>
@@ -21,11 +21,11 @@
 				<false/>
 			</dict>
 		</array>
-		<key>F0A1B2C3-0002-4E5F-8A9B-FORGET000002</key>
+		<key>0F68088F-AFC9-447A-9E33-420A875C0192</key>
 		<array>
 			<dict>
 				<key>destinationuid</key>
-				<string>F0A1B2C3-0003-4E5F-8A9B-FORGET000003</string>
+				<string>79989C42-E191-471E-A840-8DA5BDCCF581</string>
 				<key>modifiers</key>
 				<integer>0</integer>
 				<key>modifiersubtext</key>
@@ -84,7 +84,7 @@
 			<key>type</key>
 			<string>alfred.workflow.input.scriptfilter</string>
 			<key>uid</key>
-			<string>F0A1B2C3-0001-4E5F-8A9B-FORGET000001</string>
+			<string>586C5CDB-FC33-4778-BF65-368307BE5A78</string>
 			<key>version</key>
 			<integer>3</integer>
 		</dict>
@@ -107,7 +107,7 @@
 			<key>type</key>
 			<string>alfred.workflow.action.script</string>
 			<key>uid</key>
-			<string>F0A1B2C3-0002-4E5F-8A9B-FORGET000002</string>
+			<string>0F68088F-AFC9-447A-9E33-420A875C0192</string>
 			<key>version</key>
 			<integer>2</integer>
 		</dict>
@@ -128,7 +128,7 @@
 			<key>type</key>
 			<string>alfred.workflow.output.notification</string>
 			<key>uid</key>
-			<string>F0A1B2C3-0003-4E5F-8A9B-FORGET000003</string>
+			<string>79989C42-E191-471E-A840-8DA5BDCCF581</string>
 			<key>version</key>
 			<integer>1</integer>
 		</dict>
@@ -137,21 +137,21 @@
 	<string>Type "forget" plus part of a URL, then press Return on the one to drop. It is deleted from Alfred's URL history (urlhistory.alfdb) and its learned ranking (knowledge.alfdb rows "features.websearch.urls.&lt;url&gt;"). The logic lives in forget.zsh; this workflow is versioned in ~/code/dotfiles/config/alfred/workflows/forget.</string>
 	<key>uidata</key>
 	<dict>
-		<key>F0A1B2C3-0001-4E5F-8A9B-FORGET000001</key>
+		<key>586C5CDB-FC33-4778-BF65-368307BE5A78</key>
 		<dict>
 			<key>xpos</key>
 			<real>30.0</real>
 			<key>ypos</key>
 			<real>30.0</real>
 		</dict>
-		<key>F0A1B2C3-0002-4E5F-8A9B-FORGET000002</key>
+		<key>0F68088F-AFC9-447A-9E33-420A875C0192</key>
 		<dict>
 			<key>xpos</key>
 			<real>260.0</real>
 			<key>ypos</key>
 			<real>30.0</real>
 		</dict>
-		<key>F0A1B2C3-0003-4E5F-8A9B-FORGET000003</key>
+		<key>79989C42-E191-471E-A840-8DA5BDCCF581</key>
 		<dict>
 			<key>xpos</key>
 			<real>490.0</real>

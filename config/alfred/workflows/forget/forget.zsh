@@ -39,6 +39,7 @@ list() {
         'title', url, 'arg', url, 'autocomplete', url,
         'subtitle', CASE src WHEN 'history' THEN '↵ Forget: remove from URL history and learned ranking'
                              ELSE '↵ Forget: remove learned ranking (already gone from URL history)' END,
+        'quicklookurl', url,
         'text', json_object('copy', url, 'largetype', url)))
       END)
     FROM hits;" 2>/dev/null || print -r -- '{"items":[{"title":"Could not read Alfred databases","subtitle":"'"$db_dir"'","valid":false}]}'

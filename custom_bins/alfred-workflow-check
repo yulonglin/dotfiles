@@ -1,0 +1,169 @@
+#!/usr/bin/env python3
+"""Check versioned Alfred workflows for the basics: icon, metadata, discoverable keywords, sound wiring.
+
+Usage: alfred-workflow-check [WORKFLOW_DIR ...]
+       alfred-workflow-check --help
+
+With no arguments it checks every folder under config/alfred/workflows/ in this repo.
+Exit 0 when no ERROR is found, 1 otherwise, 2 on bad usage. WARN lines never fail.
+The rules and why they exist are in claude/skills/alfred-workflows/SKILL.md.
+"""
+
+from __future__ import annotations
+
+import os
+import plistlib
+import re
+import shutil
+import struct
+import subprocess
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+DEFAULT_ROOT = REPO / "config" / "alfred" / "workflows"
+INPUT_TYPES = {"alfred.workflow.input.keyword", "alfred.workflow.input.scriptfilter"}
+SCRIPT_TYPES = {"alfred.workflow.input.scriptfilter", "alfred.workflow.action.script"}
+UUID_RE = re.compile(r"^[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}$")
+LOCAL_SCRIPT_RE = re.compile(r"\./([\w.\-]+)")
+
+
+def paint(text: str, code: str) -> str:
+    if sys.stdout.isatty() and not os.environ.get("NO_COLOR"):
+        return f"\033[{code}m{text}\033[0m"
+    return text
+
+
+def png_size(path: Path) -> tuple[int, int] | None:
+    head = path.read_bytes()[:24]
+    if head[:8] != b"\x89PNG\r\n\x1a\n":
+        return None
+    return struct.unpack(">II", head[16:24])
+
+
+def check(wf: Path, keywords: dict[str, str]) -> tuple[list[str], list[str]]:
+    errors: list[str] = []
+    warns: list[str] = []
+    plist_path = wf / "info.plist"
+    if not plist_path.is_file():
+        return [f"no info.plist"], warns
+    try:
+        p = plistlib.loads(plist_path.read_bytes())
+    except Exception as exc:  # noqa: BLE001 - any parse failure is the finding
+        return [f"info.plist does not parse: {exc}"], warns
+
+    # Metadata a reader sees in Alfred Preferences.
+    for key in ("name", "description", "createdby", "readme"):
+        if not str(p.get(key, "")).strip():
+            errors.append(f"'{key}' is empty")
+    bundle = str(p.get("bundleid", ""))
+    if not bundle.startswith("com.yulong"):
+        errors.append(f"bundleid '{bundle}' should start with com.yulong")
+    rel = f"config/alfred/workflows/{wf.name}"
+    if rel not in str(p.get("readme", "")):
+        warns.append(f"readme does not name its repo home ({rel})")
+
+    # Icon: the visual cue in Alfred's result list and preferences.
+    icon = wf / "icon.png"
+    if not icon.is_file():
+        errors.append("no icon.png")
+    else:
+        size = png_size(icon)
+        if size is None:
+            errors.append("icon.png is not a PNG")
+        elif size[0] != size[1] or size[0] < 256:
+            errors.append(f"icon.png is {size[0]}x{size[1]}; want square, at least 256x256")
+
+    # Objects and wiring.
+    objects = p.get("objects", [])
+    uids = [o.get("uid", "") for o in objects]
+    for uid in uids:
+        if not UUID_RE.match(uid):
+            errors.append(f"object uid '{uid}' is not an uppercase UUID (use uuidgen)")
+    dupes = {u for u in uids if uids.count(u) > 1}
+    if dupes:
+        errors.append(f"duplicate object uids: {sorted(dupes)}")
+    for src, conns in p.get("connections", {}).items():
+        if src not in uids:
+            errors.append(f"connection from unknown uid {src}")
+        for c in conns:
+            if c.get("destinationuid") not in uids:
+                errors.append(f"connection to unknown uid {c.get('destinationuid')}")
+    uidata = p.get("uidata", {})
+    for uid in uids:
+        if uid not in uidata:
+            warns.append(f"object {uid} has no uidata position (piles up at 0,0 in the editor)")
+
+    # Keywords may be '{var:name}', filled from the user-configuration default.
+    defaults = {
+        v.get("variable"): str(v.get("config", {}).get("default", ""))
+        for v in p.get("userconfigurationconfig", [])
+    }
+
+    for o in objects:
+        typ, cfg = o.get("type", ""), o.get("config", {})
+        short = typ.rsplit(".", 1)[-1]
+        if typ in INPUT_TYPES:
+            raw = str(cfg.get("keyword", "") or "").strip()
+            if not raw:
+                continue  # no keyword: an internal step reached by an external trigger, not typed
+            kw = re.sub(r"\{var:(\w+)\}", lambda m: defaults.get(m.group(1), m.group(0)), raw)
+            if kw in keywords and keywords[kw] != wf.name:
+                errors.append(f"keyword '{kw}' is also used by workflow '{keywords[kw]}'")
+            else:
+                keywords[kw] = wf.name
+            title = cfg.get("title") or cfg.get("text")
+            if not str(title or "").strip():
+                errors.append(f"{short} '{kw}' has no title, so the keyword row is blank")
+            if not str(cfg.get("subtext", "")).strip():
+                errors.append(f"{short} '{kw}' has no subtext saying what it does")
+        if typ == "alfred.workflow.input.scriptfilter":
+            if not cfg.get("queuedelayimmediatelyinitially", False):
+                warns.append(f"scriptfilter '{cfg.get('keyword')}' does not run immediately on the first keystroke")
+            if not str(cfg.get("runningsubtext", "")).strip():
+                warns.append(f"scriptfilter '{cfg.get('keyword')}' has no runningsubtext")
+        if typ in SCRIPT_TYPES:
+            script = str(cfg.get("script", ""))
+            files = LOCAL_SCRIPT_RE.findall(script)
+            if cfg.get("scriptfile"):
+                files.append(str(cfg["scriptfile"]))
+            for name in files:
+                f = wf / name
+                if not f.is_file():
+                    errors.append(f"{short} runs ./{name}, which is missing")
+                    continue
+                shell = {".zsh": "zsh", ".sh": "bash"}.get(f.suffix)
+                if shell and shutil.which(shell):
+                    r = subprocess.run([shell, "-n", str(f)], capture_output=True, text=True)
+                    if r.returncode:
+                        errors.append(f"{name} fails {shell} -n: {r.stderr.strip()[:200]}")
+    return errors, warns
+
+
+def main(argv: list[str]) -> int:
+    if any(a in ("-h", "--help") for a in argv):
+        print(__doc__.strip())
+        return 0
+    dirs = [Path(a) for a in argv] or sorted(
+        d for d in DEFAULT_ROOT.iterdir() if d.is_dir() and not d.name.startswith(".")
+    )
+    missing = [d for d in dirs if not d.is_dir()]
+    if missing:
+        print(f"not a directory: {', '.join(map(str, missing))}", file=sys.stderr)
+        return 2
+    keywords: dict[str, str] = {}
+    failed = 0
+    for wf in dirs:
+        errors, warns = check(wf, keywords)
+        status = paint("FAIL", "31") if errors else paint("ok", "32")
+        print(f"{paint(wf.name, '1')}: {status}")
+        for e in errors:
+            print(f"  {paint('ERROR', '31')} {e}")
+        for w in warns:
+            print(f"  {paint('WARN', '33')} {w}")
+        failed += bool(errors)
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

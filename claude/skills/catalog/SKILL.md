@@ -143,6 +143,7 @@ The `research-integrity` skill (formerly the always-on `claude/rules/research-co
 
 | Skill | Use when |
 |---|---|
+| `alfred-workflows` | Building, editing or reviewing an Alfred workflow under `config/alfred/workflows/` — icon, keyword, Script Filter basics, `alfred-workflow-check`, install command |
 | `apple-reminders` | Reading, adding, rescheduling or tidying Apple Reminders, repeating habits included, with `rem` (macOS) |
 | `bear` | Reading or editing Bear notes (macOS) |
 | `focus-modes` | Switching or changing the Cold Turkey and ScreenZen blocking modes (research, writing, admin) through `focus` and its vault note |
