@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>bundleid</key>
+	<string>com.yulong.forget-url</string>
+	<key>category</key>
+	<string>Tools</string>
+	<key>connections</key>
+	<dict>
+		<key>F0A1B2C3-0001-4E5F-8A9B-FORGET000001</key>
+		<array>
+			<dict>
+				<key>destinationuid</key>
+				<string>F0A1B2C3-0002-4E5F-8A9B-FORGET000002</string>
+				<key>modifiers</key>
+				<integer>0</integer>
+				<key>modifiersubtext</key>
+				<string></string>
+				<key>vitoclose</key>
+				<false/>
+			</dict>
+		</array>
+		<key>F0A1B2C3-0002-4E5F-8A9B-FORGET000002</key>
+		<array>
+			<dict>
+				<key>destinationuid</key>
+				<string>F0A1B2C3-0003-4E5F-8A9B-FORGET000003</string>
+				<key>modifiers</key>
+				<integer>0</integer>
+				<key>modifiersubtext</key>
+				<string></string>
+				<key>vitoclose</key>
+				<false/>
+			</dict>
+		</array>
+	</dict>
+	<key>createdby</key>
+	<string>Yulong Lin</string>
+	<key>description</key>
+	<string>Forget a URL Alfred suggests (e.g. a typo that ranks first)</string>
+	<key>disabled</key>
+	<false/>
+	<key>name</key>
+	<string>Forget URL</string>
+	<key>objects</key>
+	<array>
+		<dict>
+			<key>config</key>
+			<dict>
+				<key>alfredfiltersresults</key>
+				<false/>
+				<key>argumenttype</key>
+				<integer>1</integer>
+				<key>escaping</key>
+				<integer>102</integer>
+				<key>keyword</key>
+				<string>forget</string>
+				<key>queuedelaycustom</key>
+				<integer>3</integer>
+				<key>queuedelayimmediatelyinitially</key>
+				<true/>
+				<key>queuedelaymode</key>
+				<integer>0</integer>
+				<key>queuemode</key>
+				<integer>1</integer>
+				<key>runningsubtext</key>
+				<string>Reading Alfred's URL memory…</string>
+				<key>script</key>
+				<string>/bin/zsh ./forget.zsh list "$1"</string>
+				<key>scriptargtype</key>
+				<integer>1</integer>
+				<key>scriptfile</key>
+				<string></string>
+				<key>subtext</key>
+				<string>Remove a remembered URL from Alfred's suggestions</string>
+				<key>title</key>
+				<string>Forget URL</string>
+				<key>type</key>
+				<integer>0</integer>
+				<key>withspace</key>
+				<true/>
+			</dict>
+			<key>type</key>
+			<string>alfred.workflow.input.scriptfilter</string>
+			<key>uid</key>
+			<string>F0A1B2C3-0001-4E5F-8A9B-FORGET000001</string>
+			<key>version</key>
+			<integer>3</integer>
+		</dict>
+		<dict>
+			<key>config</key>
+			<dict>
+				<key>concurrently</key>
+				<false/>
+				<key>escaping</key>
+				<integer>102</integer>
+				<key>script</key>
+				<string>/bin/zsh ./forget.zsh delete "$1"</string>
+				<key>scriptargtype</key>
+				<integer>1</integer>
+				<key>scriptfile</key>
+				<string></string>
+				<key>type</key>
+				<integer>0</integer>
+			</dict>
+			<key>type</key>
+			<string>alfred.workflow.action.script</string>
+			<key>uid</key>
+			<string>F0A1B2C3-0002-4E5F-8A9B-FORGET000002</string>
+			<key>version</key>
+			<integer>2</integer>
+		</dict>
+		<dict>
+			<key>config</key>
+			<dict>
+				<key>lastpathcomponent</key>
+				<false/>
+				<key>onlyshowifquerypopulated</key>
+				<true/>
+				<key>removeextension</key>
+				<false/>
+				<key>text</key>
+				<string>{query}</string>
+				<key>title</key>
+				<string>Forget URL</string>
+			</dict>
+			<key>type</key>
+			<string>alfred.workflow.output.notification</string>
+			<key>uid</key>
+			<string>F0A1B2C3-0003-4E5F-8A9B-FORGET000003</string>
+			<key>version</key>
+			<integer>1</integer>
+		</dict>
+	</array>
+	<key>readme</key>
+	<string>Type "forget" plus part of a URL, then press Return on the one to drop. It is deleted from Alfred's URL history (urlhistory.alfdb) and its learned ranking (knowledge.alfdb rows "features.websearch.urls.&lt;url&gt;"). The logic lives in forget.zsh; this workflow is versioned in ~/code/dotfiles/config/alfred/workflows/forget.</string>
+	<key>uidata</key>
+	<dict>
+		<key>F0A1B2C3-0001-4E5F-8A9B-FORGET000001</key>
+		<dict>
+			<key>xpos</key>
+			<real>30.0</real>
+			<key>ypos</key>
+			<real>30.0</real>
+		</dict>
+		<key>F0A1B2C3-0002-4E5F-8A9B-FORGET000002</key>
+		<dict>
+			<key>xpos</key>
+			<real>260.0</real>
+			<key>ypos</key>
+			<real>30.0</real>
+		</dict>
+		<key>F0A1B2C3-0003-4E5F-8A9B-FORGET000003</key>
+		<dict>
+			<key>xpos</key>
+			<real>490.0</real>
+			<key>ypos</key>
+			<real>30.0</real>
+		</dict>
+	</dict>
+	<key>version</key>
+	<string>1.0</string>
+	<key>webaddress</key>
+	<string></string>
+</dict>
+</plist>
