@@ -36,7 +36,7 @@ list() {
     SELECT json_object('items', CASE WHEN count(*) = 0
       THEN json_array(json_object('title', 'No remembered URL matches', 'subtitle', 'Alfred has nothing to forget for this text', 'valid', json('false')))
       ELSE json_group_array(json_object(
-        'uid', url, 'title', url, 'arg', url, 'autocomplete', url,
+        'title', url, 'arg', url, 'autocomplete', url,
         'subtitle', CASE src WHEN 'history' THEN '↵ Forget: remove from URL history and learned ranking'
                              ELSE '↵ Forget: remove learned ranking (already gone from URL history)' END,
         'text', json_object('copy', url, 'largetype', url)))
