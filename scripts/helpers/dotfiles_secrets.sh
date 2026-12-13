@@ -63,7 +63,7 @@ _dotfiles_secrets_iter() {
 # Decrypt token.enc with KEY (from the environment variable _DFS_TOKEN_KEY).
 _dotfiles_secrets_decrypt_enc() {
     local enc="$1" mode="$2"
-    sed -n '2p' "$enc" | openssl enc -d -aes-256-cbc -pbkdf2 -iter "$(_dotfiles_secrets_iter "$mode")" \
+    sed -n '2p' "$enc" | openssl enc -d -aes-256-cbc -md sha256 -pbkdf2 -iter "$(_dotfiles_secrets_iter "$mode")" \
         -a -A -pass env:_DFS_TOKEN_KEY 2>/dev/null
 }
 
@@ -121,7 +121,7 @@ _dotfiles_secrets_keyring_store() {
 # in the Keychain; elsewhere the user types a passphrase twice. Atomic write,
 # mode 600. The token and key never appear on a command line.
 dotfiles_secrets_write_encrypted_token() {
-    local token enc mode key confirm tmp
+    local token enc mode key confirm tmp check
     IFS= read -r token || [[ -n "$token" ]]
     [[ -n "$token" ]] || { echo "empty token" >&2; return 1; }
     command -v openssl >/dev/null 2>&1 || { echo "openssl is required to encrypt the token" >&2; return 1; }
@@ -129,11 +129,6 @@ dotfiles_secrets_write_encrypted_token() {
     if [[ "$(uname -s)" == Darwin ]] && command -v security >/dev/null 2>&1; then
         mode=keychain
         key=$(openssl rand -hex 32) || return 1
-        # `security -i` reads the command from stdin, so the key stays off argv.
-        printf 'add-generic-password -U -s %s -a %s -w %s\n' \
-            "$DOTFILES_SECRETS_KEYCHAIN_SERVICE" "$DOTFILES_SECRETS_KEYCHAIN_ACCOUNT" "$key" \
-            | security -i >/dev/null 2>&1 \
-            || { echo "Could not store the token key in the login Keychain" >&2; return 1; }
     else
         mode=passphrase
         command -v keyctl >/dev/null 2>&1 \
@@ -147,10 +142,25 @@ dotfiles_secrets_write_encrypted_token() {
     tmp=$(umask 077; mktemp "$(dirname "$enc")/.token.enc.XXXXXX") || return 1
     {
         printf 'dfs-token-v1 %s\n' "$mode"
-        printf '%s' "$token" | _DFS_TOKEN_KEY="$key" openssl enc -aes-256-cbc -pbkdf2 \
+        printf '%s' "$token" | _DFS_TOKEN_KEY="$key" openssl enc -aes-256-cbc -md sha256 -pbkdf2 \
             -iter "$(_dotfiles_secrets_iter "$mode")" -salt -a -A -pass env:_DFS_TOKEN_KEY
         printf '\n'
     } > "$tmp" || { rm -f "$tmp"; return 1; }
+    # Read the new file back BEFORE anything replaces the old key or file, so a
+    # failure here leaves the previous token.enc and Keychain key working.
+    check=$(_DFS_TOKEN_KEY="$key" _dotfiles_secrets_decrypt_enc "$tmp" "$mode")
+    if [[ "$check" != "$token" ]]; then
+        rm -f "$tmp"
+        echo "The encrypted token did not read back; nothing was changed" >&2
+        return 1
+    fi
+    if [[ "$mode" == keychain ]]; then
+        # `security -i` reads the command from stdin, so the key stays off argv.
+        printf 'add-generic-password -U -s %s -a %s -w %s\n' \
+            "$DOTFILES_SECRETS_KEYCHAIN_SERVICE" "$DOTFILES_SECRETS_KEYCHAIN_ACCOUNT" "$key" \
+            | security -i >/dev/null 2>&1 \
+            || { rm -f "$tmp"; echo "Could not store the token key in the login Keychain; nothing was changed" >&2; return 1; }
+    fi
     chmod 600 "$tmp" && mv -f "$tmp" "$enc"
     if [[ "$mode" == passphrase ]]; then
         printf '%s' "$token" | _dotfiles_secrets_keyring_store \

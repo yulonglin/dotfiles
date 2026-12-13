@@ -73,6 +73,8 @@ def openssl(mode: str, data: bytes, token: str) -> bytes | None:
         exe,
         "enc",
         "-aes-256-cbc",
+        "-md",
+        "sha256",
         "-pbkdf2",
         "-iter",
         "10000",
