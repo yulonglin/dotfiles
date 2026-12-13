@@ -19,6 +19,9 @@ cleanup() {
     fi
 }
 trap cleanup EXIT
+# Most cases count live bws calls, so the encrypted list cache is off unless a
+# case turns it on.
+export DOTFILES_BWS_CACHE_TTL=0
 
 pass=0
 fail=0
@@ -246,6 +249,36 @@ failure_state=$(
         bash -c 'watch_file() { :; }; source ./.envrc >/dev/null 2>&1; printf "%s|%s|%s" "${HF_TOKEN-unset}" "${LOCAL_HF-unset}" "${LOCAL_OPENAI-unset}"'
 )
 check "failed resolution does not retain stale values" "unset|unset|unset" "$failure_state"
+
+printf '== encrypted BWS list cache ==\n'
+CACHE_BARRIER="$TEST_HOME/cache-barrier"
+mkdir -p "$CACHE_BARRIER"
+CACHE_FILE="$TEST_HOME/cache/bws-list.enc"
+list_with_cache() {
+    env HOME="$TEST_HOME" PATH="$FAKE_BIN:/usr/bin:/bin:$(dirname "$(command -v openssl)")" \
+        BWS_ACCESS_TOKEN="${1:-test-token}" BWS_TEST_BARRIER="$CACHE_BARRIER" \
+        DOTFILES_BWS_CACHE_TTL=600 DOTFILES_BWS_CACHE_FILE="$CACHE_FILE" \
+        "$DOT_DIR/scripts/helpers/bws_secret_list.py" "${@:2}"
+}
+attempts() { cat "$CACHE_BARRIER"/project-a.attempts 2>/dev/null | wc -l | tr -d ' '; }
+first=$(list_with_cache test-token)
+check "cold read goes live" "1" "$(attempts)"
+check "cache file is written" "yes" "$([[ -f "$CACHE_FILE" ]] && echo yes)"
+check "cache file is private" "600" "$(stat -f %Lp "$CACHE_FILE" 2>/dev/null || stat -c %a "$CACHE_FILE")"
+check "cache holds no plaintext value" "0" "$(grep -c -a -e alpha -e ALPHA_TOKEN "$CACHE_FILE" || true)"
+second=$(list_with_cache test-token)
+check "warm read skips bws" "1" "$(attempts)"
+check "warm read returns the same list" "$first" "$second"
+list_with_cache other-token >/dev/null
+check "a different token cannot read the cache" "2" "$(attempts)"
+list_with_cache other-token --fresh >/dev/null
+check "--fresh always goes live" "3" "$(attempts)"
+list_with_cache other-token --clear
+check "--clear removes the cache" "no" "$([[ -f "$CACHE_FILE" ]] && echo yes || echo no)"
+mkdir -p "$TEST_HOME/cache" && printf 'garbage' > "$CACHE_FILE"
+garbage_out=$(list_with_cache test-token 2>"$TEST_HOME/garbage.err")
+check "a corrupt cache falls back to a live read" "$first" "$garbage_out"
+check "a corrupt cache prints no error" "" "$(<"$TEST_HOME/garbage.err")"
 
 printf '\nPassed: %d  Failed: %d\n' "$pass" "$fail"
 exit "$fail"
