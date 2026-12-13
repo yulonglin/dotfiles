@@ -2684,21 +2684,12 @@
     },
     {
       "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/9a88f325-620d-4163-8a4a-49b0e4db2aae.jsonl",
-      "content_sha256": "cd190dbb5feb9bbdf48be022a7ad3c24f26b228eee8e682ea7ebece6b1701c5b",
+      "content_sha256": "1fe37e6c8cfc8d89e22ca3be0408c117d92492e841d894c59ef905199f31cf68",
       "imported_thread_id": "01a265d0-52da-7533-94ad-30087160ec84",
-      "imported_at": 1797059726,
-      "source_modified_at": 1797056723743000000,
+      "imported_at": 1797142351,
+      "source_modified_at": 1797106980910217982,
       "connector_names": [],
       "title": "australia-trip-flights"
-    },
-    {
-      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault-research-monitorability/c8b9be21-2eab-46a4-9c9e-dd00e73aae1b.jsonl",
-      "content_sha256": "cabf87a5ae0de68c0ccc2387b9ca067d9ebfcf6d5f271b223de8adf16eba89a7",
-      "imported_thread_id": "01a265d0-52e5-76f1-a470-bff8aded347f",
-      "imported_at": 1797059726,
-      "source_modified_at": 1797056724124000000,
-      "connector_names": [],
-      "title": "monitorability/Address Bear Fixmes"
     },
     {
       "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-scratch/8edf8948-b787-4c5a-993b-afd4b32a294a.jsonl",
@@ -2774,37 +2765,37 @@
     },
     {
       "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/c8c7d960-db4f-459f-992e-e163cfdd72bc.jsonl",
-      "content_sha256": "139ba94f16533ec9490d753298531822f501f40e3a60844f875ae399cea970f2",
+      "content_sha256": "6c5dea17349934d9135f88173de86fc13158981b3e0504c9f81732368641f6b9",
       "imported_thread_id": "01a265d0-532a-7ee1-bf71-6f5c7f16dc2a",
-      "imported_at": 1797059724,
-      "source_modified_at": 1797059641632000000,
+      "imported_at": 1797142351,
+      "source_modified_at": 1797141563521000000,
       "connector_names": [],
       "title": "admin/Flight Booking Strategy Guide"
     },
     {
       "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/81627484-27ef-436c-9484-5c69c9a60dfa.jsonl",
-      "content_sha256": "6ad93c769d0ff8156efa497af5c25bb5805ff0f678b48499430ae50aed3e1381",
+      "content_sha256": "de83764743327ff57b675314fe3d66c8b06edb845508e26ab5fbc1de1c610db5",
       "imported_thread_id": "01a2691b-4a7e-7e43-9053-1f356ca4b3e0",
-      "imported_at": 1797059726,
-      "source_modified_at": 1797059641635000000,
+      "imported_at": 1797142351,
+      "source_modified_at": 1797120468260941121,
       "connector_names": [],
       "title": "alfred-shortcut-lookup-speed"
     },
     {
       "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-scratch/fa6a27aa-aee9-4149-ba80-c8141bef702e.jsonl",
-      "content_sha256": "380f1d1febf60de4e83db379ec4da58943f8e8dfd5606dfb17b925e60b1d8dcb",
+      "content_sha256": "ea617915a2429a0230399875020965a26e0f5fcacef78e72bf09d2d09bf9e747",
       "imported_thread_id": "01a2691b-4abe-7f81-ae57-acf30f8eeb49",
-      "imported_at": 1797059726,
-      "source_modified_at": 1797059641633000000,
+      "imported_at": 1797142351,
+      "source_modified_at": 1797125669000389388,
       "connector_names": [],
       "title": "Baden and Recent Heroes"
     },
     {
       "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/bab6870a-8129-4e17-a379-6062b634d5df.jsonl",
-      "content_sha256": "13f40a17e845ee1a2f35198bbe6077a9fdfd9624d5cc8f2e480b1d249f332ff9",
+      "content_sha256": "7b0ad49aebb9338711736f522650b7d9a946028acc8de7bd6af286bb9eaac2ff",
       "imported_thread_id": "01a2691b-4a90-7e40-a544-48277b22139a",
-      "imported_at": 1797059726,
-      "source_modified_at": 1797059641634000000,
+      "imported_at": 1797142351,
+      "source_modified_at": 1797141563511000000,
       "connector_names": [],
       "title": "flight miles earning by alliance"
     },
@@ -2837,10 +2828,10 @@
     },
     {
       "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/dbae7428-533e-4a5a-996a-a73f2cfca698.jsonl",
-      "content_sha256": "f6edc5c6d02a8c85aa7e67cdacda073b919cec9ad91ecdae69da4578c0d60851",
+      "content_sha256": "1a5ff2f0478c254083875c7194f93026a413dba0965cd6c497f860c1df69696f",
       "imported_thread_id": "01a2691b-4af0-7831-b807-11c93cc7ce86",
-      "imported_at": 1797059726,
-      "source_modified_at": 1797057764920000000,
+      "imported_at": 1797142351,
+      "source_modified_at": 1797138934543000000,
       "connector_names": [],
       "title": "dotfiles/Airline Miles Audit"
     },
@@ -2855,10 +2846,10 @@
     },
     {
       "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/52ed4894-467e-4af5-9f37-1a792e5a1f83.jsonl",
-      "content_sha256": "a427fec08c34e061314d8dd36e3e913ba36b04194486a1553824a8f21cca4cdc",
+      "content_sha256": "62bc7d18d13013c3a8efd087e7de58ef25a0c523d4e93fc41062142a40c92a96",
       "imported_thread_id": "01a2691b-4b1a-7033-9818-4706f9b656f9",
-      "imported_at": 1797059726,
-      "source_modified_at": 1797056724133000000,
+      "imported_at": 1797142351,
+      "source_modified_at": 1797138679535421379,
       "connector_names": [],
       "title": "openrouter-appeal-negotiation"
     },
@@ -2933,6 +2924,42 @@
       "source_modified_at": 1797006964651553629,
       "connector_names": [],
       "title": "things-paperwork-sync"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault-research-monitorability/c8b9be21-2eab-46a4-9c9e-dd00e73aae1b.jsonl",
+      "content_sha256": "cabf87a5ae0de68c0ccc2387b9ca067d9ebfcf6d5f271b223de8adf16eba89a7",
+      "imported_thread_id": "01a265d0-52e5-76f1-a470-bff8aded347f",
+      "imported_at": 1797142349,
+      "source_modified_at": 1797141563529000000,
+      "connector_names": [],
+      "title": "monitorability/Address Bear Fixmes"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault-research-monitorability/4f83b03f-3a90-4a99-91b3-0845137f921b.jsonl",
+      "content_sha256": "9da09d784eb761e270d98a0346182278e7e3ace7e73e48d37934cc0be48f8555",
+      "imported_thread_id": "01a26e08-0f8e-7120-a324-a4ae9b7aec3a",
+      "imported_at": 1797142352,
+      "source_modified_at": 1797141848458000000,
+      "connector_names": [],
+      "title": "monitorability/Document Comparison and Slack Review"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-scratch/9f38e08b-ab68-4433-9e1c-747ced3ca5d2.jsonl",
+      "content_sha256": "569fb3fbae88eacc43a8ef7d649507b41e1cc906eab192b4ceff2cb0a01004a2",
+      "imported_thread_id": "01a26e08-0fc8-7352-b7b3-440aa101c525",
+      "imported_at": 1797142352,
+      "source_modified_at": 1797139298254000000,
+      "connector_names": [],
+      "title": "Stargazing Value Analysis"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/d8e34352-211c-48f2-ba99-4c1b87538246.jsonl",
+      "content_sha256": "77f176549b51f86543c5a710d0ded758f253d5dd77dd3116ea11613859fe1263",
+      "imported_thread_id": "01a26e08-0fbc-7d02-baa7-26c07a8dbc2f",
+      "imported_at": 1797142352,
+      "source_modified_at": 1797141100742000000,
+      "connector_names": [],
+      "title": "dotfiles/Clear URL from Alfred History"
     }
   ],
   "detected_connector_records": []

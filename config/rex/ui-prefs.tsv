@@ -15,6 +15,7 @@ experiments.reflectsHighlightedEdges	bool	false
 experiments.usesNewQuickSwitcher	bool	true
 inactivePaneFadeMode	string	both
 interfaceStyle	string	useTheme
+lastTabCloseBehavior	string	keepSession
 launchKeyboardLayoutID	string	com.apple.keylayout.ABC
 lightThemeID	string	merino-light
 notificationPosition	string	top-center
@@ -40,6 +41,7 @@ terminalPaddingY	float	10
 terminalSmoothScrolling	bool	true
 terminalUsesDisplayP3	bool	true
 toolbarBehavior	string	alwaysShow
+undoCloseSeconds	int	300
 usesAdvancedCustomization	bool	false
 usesPaneGlass	bool	true
 usesStandardInactiveWindowPaneStyles	bool	true
