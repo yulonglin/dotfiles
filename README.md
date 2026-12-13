@@ -177,13 +177,15 @@ All personal values are centralized in [`config.sh`](./config.sh) — edit `DOTF
 
 ### Encrypted Secrets (Bitwarden Secrets Manager)
 
-API keys are stored in [Bitwarden Secrets Manager](https://bitwarden.com/products/secrets-manager/) (BWS) — a hosted, team-shareable secrets vault. The CLI (`bws`) fetches secrets on demand; nothing is written to disk except a machine access token (at `~/.config/bws/token`).
+API keys are stored in [Bitwarden Secrets Manager](https://bitwarden.com/products/secrets-manager/) (BWS) — a hosted, team-shareable secrets vault. The CLI (`bws`) fetches secrets on demand. On disk there are only two files, both encrypted: the machine access token (`~/.config/bws/token.enc`, AES-256, unlocked by the login Keychain on macOS or by `secrets unlock` and a passphrase on Linux) and a 10-minute cache of the BWS list (`~/.cache/dotfiles-secrets/bws-list.enc`, keyed from the token).
 
 **One command, `secrets`.** Typing it bare prints a status header — backend, token path, this repo's bindings, ambiguous env names, permission problems — and then offers a menu (`claude-tools select`, a committed binary, so nothing to install), but only at an interactive terminal. Piped or scripted (`secrets | cat`), it prints the header and exits 0, so a hook or CI job can call it unconditionally.
 
 ```bash
 secrets                  # Status header, plus a menu at an interactive terminal
-secrets init             # First-time setup on this machine: save the BWS access token
+secrets init             # First-time setup on this machine: save the BWS access token, encrypted
+secrets encrypt-token    # Encrypt an older plaintext token, then remove the plaintext
+secrets unlock           # Linux: type the passphrase; the token stays in the kernel keyring 12 h
 secrets set KEY [VALUE]  # Add or update one secret
 secrets edit             # Browse, add, update or delete secrets (fzf TUI)
 secrets ls [ENV]         # Env names, their active BWS key, blocked siblings

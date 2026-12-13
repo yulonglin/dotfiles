@@ -419,8 +419,10 @@ if [[ "${DEPLOY_SECRETS_ENV:-false}" == "true" ]]; then
     else
         local bws_token_file
         bws_token_file="$(dotfiles_secrets_bws_token_file)"
-        if [[ -f "$bws_token_file" ]]; then
-            log_success "BWS token found at $bws_token_file"
+        if [[ -f "$(dotfiles_secrets_bws_token_enc_file)" ]]; then
+            log_success "BWS token found (encrypted, $(dotfiles_secrets_token_mode))"
+        elif [[ -f "$bws_token_file" ]]; then
+            log_success "BWS token found at $bws_token_file (plaintext — run: secrets encrypt-token)"
         else
             log_info "No BWS token at $bws_token_file — run: secrets init"
         fi
@@ -1813,8 +1815,10 @@ if [[ "${DEPLOY_BWS:-false}" == "true" ]]; then
 
     # ── Token setup hint ──
     BWS_TOKEN_FILE="${BWS_TOKEN_FILE:-$HOME/.config/bws/token}"
-    if [[ -f "$BWS_TOKEN_FILE" ]]; then
-        log_success "BWS token already configured at ${BWS_TOKEN_FILE}"
+    if [[ -f "${BWS_TOKEN_ENC_FILE:-$HOME/.config/bws/token.enc}" ]]; then
+        log_success "BWS token already configured (encrypted)"
+    elif [[ -f "$BWS_TOKEN_FILE" ]]; then
+        log_success "BWS token configured at ${BWS_TOKEN_FILE} (plaintext — run: secrets encrypt-token)"
     else
         log_info "Run 'secrets init' to store your BWS access token"
     fi

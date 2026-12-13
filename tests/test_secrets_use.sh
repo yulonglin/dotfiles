@@ -17,6 +17,8 @@
 # quietly eat the user's comments and ordering.
 
 set -uo pipefail
+# Fake bws backends change between cases; never reuse a cached list.
+export DOTFILES_BWS_CACHE_TTL=0
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 USE_BIN="$REPO/custom_bins/secrets-use"

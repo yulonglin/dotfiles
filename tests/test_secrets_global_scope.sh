@@ -13,6 +13,8 @@
 # backend dies instead of falling back, which is asserted below.
 
 set -uo pipefail
+# Fake bws backends change between cases; never reuse a cached list.
+export DOTFILES_BWS_CACHE_TTL=0
 
 BIN="$(cd "$(dirname "$0")/.." && pwd)/custom_bins/dotfiles-secrets"
 PASS=0

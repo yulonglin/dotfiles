@@ -496,6 +496,9 @@ write_envrc() {
         local _bws_token
         _bws_token=$(printf '%s\n' "$_paths_output" | sed -n 's/^BWS_TOKEN_FILE=//p')
         [[ -n "$_bws_token" ]] && printf 'watch_file %q\n' "$_bws_token"
+        local _bws_token_enc
+        _bws_token_enc=$(printf '%s\n' "$_paths_output" | sed -n 's/^BWS_TOKEN_ENC_FILE=//p')
+        [[ -n "$_bws_token_enc" ]] && printf 'watch_file %q\n' "$_bws_token_enc"
         # Pin backend override if explicitly set at generation time
         if [[ -n "${DOTFILES_SECRETS_BACKEND:-}" ]]; then
             printf 'export DOTFILES_SECRETS_BACKEND=%q\n' "$DOTFILES_SECRETS_BACKEND"
