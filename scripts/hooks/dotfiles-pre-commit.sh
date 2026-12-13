@@ -29,6 +29,16 @@ if [[ -x "$VALIDATOR" ]]; then
     fi
 fi
 
+# ── Alfred workflows must meet the basics (icon, keyword, wiring) ──
+# Runs only when a workflow or the checker is staged; rules in claude/skills/alfred-workflows.
+
+if grep -qE '^(config/alfred/workflows/|custom_bins/alfred-workflow-check)' <<< "$(git diff --cached --name-only)"; then
+    if ! "$REPO_ROOT/custom_bins/alfred-workflow-check"; then
+        echo "pre-commit: alfred-workflow-check failed — fix the ERROR lines above, or see claude/skills/alfred-workflows/SKILL.md" >&2
+        exit 1
+    fi
+fi
+
 # ── Find all SKILL.md symlinks (non-portable, must be ignored) ──
 
 SYMLINKS=""
