@@ -290,7 +290,7 @@ It runs `bearcli`, so run it outside the sandbox; `gws` needs `www.googleapis.co
 | `![](fig.png)` attachment | Embedded image, 620 px wide (Drive's HTML import keeps `data:` URI images) |
 | `==text==` / `==🔴text==` | Yellow highlight / that colour's highlight, dot removed |
 | `**bold**`, `*italic*`, `~underline~`, `~~strike~~` | The same text style (a `~` not hugging its text, as in "~5 MB", stays literal) |
-| `> [!WARNING] text` callout | A shaded box with a left bar and a coloured bold **Warning:** label: Note blue, Tip green, Important purple, Warning amber, Caution red; bullets inside stay in the box. A model's callout is dropped (see model comments below) |
+| `> [!WARNING] Caption` callout | A shaded box with a left bar, coloured by type: Note blue, Tip green, Important purple, Warning amber, Caution red. The caption on the marker line becomes the box's coloured bold first line, and the type word ("Warning:") never shows; a callout with no caption has no label (Yulong, 14 Dec 2026: "we should just have our actual captions"). So write a caption that says what the box is (`> [!IMPORTANT] Open question: how should we compare readout methods fairly?`). Bullets inside stay in the box. A model's callout is dropped (see model comments below) |
 | `> quote` | Indented grey text with a grey left bar |
 | `[[note\|alias]]` | The alias as plain text; a trailing pointer (after a full stop, a `·`, or ending a table cell) or a `Details: [[note]]` sentence is dropped |
 | `` (vault: `file.md`) `` pointer | Dropped, with a `·` before it, a short label that only names it (`· lens best practice (vault: …)`), and a labelled chain (`Details:`, `Sources:` or `Thread:` followed by one or more pointers) |
