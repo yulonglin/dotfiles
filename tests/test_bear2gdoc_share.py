@@ -240,3 +240,15 @@ def test_bare_amounts_outside_brackets_are_not_leftovers():
 
 def test_surviving_bracketed_cost_is_a_leftover():
     assert b2g.leftovers("We reran the judge (about $40).")
+
+
+def test_callout_shows_its_caption_not_its_type():
+    """Yulong, 14 Dec 2026: no "Important:" or "Warning:" labels, just our actual captions."""
+    out = share("# Note\n> [!IMPORTANT] Open question: how to compare?\n> I am unsure.\n> - a point\n")
+    assert "Important" not in out and "**Open question: how to compare?**" in out
+    assert "I am unsure." in out and "a point" in out
+
+
+def test_callout_without_caption_has_no_label():
+    out = share("# Note\n> [!WARNING]\n> Body text only.\n")
+    assert "Warning" not in out and "Body text only." in out

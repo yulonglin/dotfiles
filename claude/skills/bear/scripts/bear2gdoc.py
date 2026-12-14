@@ -34,7 +34,8 @@ What the share copy does to the note (see the bear skill, "Export to Google Docs
   - ==text== becomes a yellow highlight; ==🔴text== (🟡 🟢 🔵 🟣) that colour, dot removed;
     **bold**, *italic*, ~underline~ and ~~strike~~ carry over
   - other callouts become a shaded box per type (Note blue, Tip green, Important purple, Warning
-    amber, Caution red) with a left bar and a coloured bold label ("Note:"); box_pass() adds the box
+    amber, Caution red) with a left bar; the caption on the marker line ("> [!NOTE] Open question")
+    becomes a coloured bold label, and the type word ("Note:") never shows; box_pass() adds the box
   - a plain "> quote" becomes indented grey text with a grey left bar
   - images are embedded from the note's attachments (Drive's HTML import keeps data-URI images)
 
@@ -66,7 +67,6 @@ from pathlib import Path
 import markdown
 
 HL = {"🔴": "#ffcdd2", "🟡": "#fff59d", "🟢": "#c8e6c9", "🔵": "#bbdefb", "🟣": "#e1bee7"}
-CALLOUT_LABEL = {"NOTE": "Note", "TIP": "Tip", "IMPORTANT": "Important", "WARNING": "Warning", "CAUTION": "Caution"}
 # (tint, accent) per callout type. Drive's HTML import drops paragraph shading and borders but keeps a
 # text background, so a callout arrives as tinted, indented text; box_pass() then finds each paragraph
 # by its tint and gives it a shaded box with a left bar. Tints must stay distinct from HL.
@@ -193,7 +193,8 @@ def share_filter(text: str, drop_section: str | None, log: dict, owner: str) -> 
         m = re.match(r">\s*\[!(\w+)\]\s*(.*)", s)
         if m:
             j = i + 1
-            body = [m.group(2)] if m.group(2) else []
+            caption = m.group(2).strip()
+            body = [caption] if caption else []
             # a callout straight under another, with no blank line, starts a new callout
             while j < len(lines) and lines[j].lstrip().startswith(">") and not re.match(r"\s*>\s*\[!\w+\]", lines[j]):
                 body.append(re.sub(r"^\s*>\s?", "", lines[j]))
@@ -204,7 +205,10 @@ def share_filter(text: str, drop_section: str | None, log: dict, owner: str) -> 
             elif MODEL_MARK.match(first.strip()):
                 log["model_comments"] += 1
             else:
-                label = CALLOUT_LABEL.get(m.group(1).upper(), m.group(1).title())
+                # the caption on the marker line is the label; the type word ("Important:") never shows
+                # (Yulong, 14 Dec 2026: "we should just have our actual captions")
+                if caption:
+                    body = body[1:]
                 # prose lines join into the lead paragraph; list lines keep their own line and indent
                 block: list[str] = []
                 for b in body:
@@ -223,13 +227,12 @@ def share_filter(text: str, drop_section: str | None, log: dict, owner: str) -> 
                 block = [("  " * indents.index(len(x) - len(x.lstrip())) + x.lstrip())
                          if re.match(r"\s*(?:\d+[.)]|[-*+])\s", x) else x for x in block]
                 kind = m.group(1).upper() if m.group(1).upper() in CALLOUT_COLOR else "NOTE"
-                lead = f"**{label}:**"  # to_html colours it; a "#hex" here would be stripped as a tag
-                if block:
-                    block[0] = f"{lead} " + block[0]
-                else:
-                    block = [lead]
+                if caption:
+                    # its own paragraph, bold; to_html colours it. A "#hex" here would be stripped as a tag
+                    block = [f"**{caption}**", "", *block]
                 # markers on paragraphs of their own; to_html turns them into a tinted wrapper
-                out.extend(["", f"⟦callout:{kind}⟧", "", *block, "", "⟦/callout⟧", ""])
+                marker = f"⟦callout:{kind}:cap⟧" if caption else f"⟦callout:{kind}⟧"
+                out.extend(["", marker, "", *block, "", "⟦/callout⟧", ""])
                 log["callouts_flattened"] += 1
             i = j
             continue
@@ -548,11 +551,12 @@ def to_html(md: str, note_id: str, out: Path) -> str:
     # background into a text background); a wrapping <div> would import as an extra empty paragraph
     def callout(m: re.Match) -> str:
         tint, accent = CALLOUT_COLOR[m.group(1)]
-        inner = re.sub(r"<p>", f'<p style="background-color:{tint};padding-left:12pt;margin:0 0 10pt 0">', m.group(2))
+        inner = re.sub(r"<p>", f'<p style="background-color:{tint};padding-left:12pt;margin:0 0 10pt 0">', m.group(3))
         inner = re.sub(r"<li>", f'<li style="background-color:{tint};margin:0 0 4pt 0">', inner)
-        return re.sub(r"<strong>", f'<strong style="color:{accent}">', inner, count=1)
+        # only a caption is coloured; a callout without one keeps its bold text plain
+        return re.sub(r"<strong>", f'<strong style="color:{accent}">', inner, count=1) if m.group(2) else inner
 
-    body = re.sub(r"<p>⟦callout:(\w+)⟧</p>\s*(.*?)\s*<p>⟦/callout⟧</p>", callout, body, flags=re.S)
+    body = re.sub(r"<p>⟦callout:(\w+)(:cap)?⟧</p>\s*(.*?)\s*<p>⟦/callout⟧</p>", callout, body, flags=re.S)
     # block quotes: the import keeps only inline styling of a <blockquote>, so indent and grey it here
     body = body.replace("<blockquote>", f'<blockquote style="margin:0;padding-left:12pt;color:{QUOTE_FG}">')
     # Drive's import keeps only inline margins, so space paragraphs, list items and headings here
