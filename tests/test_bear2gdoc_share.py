@@ -252,3 +252,12 @@ def test_callout_shows_its_caption_not_its_type():
 def test_callout_without_caption_has_no_label():
     out = share("# Note\n> [!WARNING]\n> Body text only.\n")
     assert "Warning" not in out and "Body text only." in out
+
+
+@pytest.mark.parametrize("tag", ["", " #claude"])
+def test_model_answer_in_table_cell_is_cut(tag):
+    """14 Dec 2026: an answer written into a table cell reached the share copy."""
+    row = f"| x | Why the difference?<br><br>**Answer (Claude Opus 5.5, 14 Dec):**{tag} no reason recorded. |"
+    out = share("# Note\n\n| a | b |\n|---|---|\n" + row + "\n| **GPT-5.5** | kept |\n")
+    assert "no reason" not in out and "Answer" not in out and "claude" not in out.lower()
+    assert "Why the difference?" in out and "**GPT-5.5**" in out and "kept" in out
