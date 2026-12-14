@@ -17,6 +17,11 @@
 
 set -euo pipefail
 
+# Run start, for the "done in" line in last-run.log: it covers the inventory and
+# classification too, which happen before that log is truncated.
+zmodload zsh/datetime
+RUN_T0=$EPOCHREALTIME
+
 SCRIPT_DIR="${0:A:h}"
 CONFIG_FILE="${SCRIPT_DIR}/../config/app-lifecycle.yaml"
 CONFIG_HELPER="${SCRIPT_DIR}/app-lifecycle-config"
@@ -1239,6 +1244,7 @@ main() {
     # inherit a previous run's failures.
     FAILED_ACTIONS=()
     mkdir -p "${AX_TRACE_LOG:h}" && : > "$AX_TRACE_LOG" 2>/dev/null || true
+    ax_trace "run started $(strftime %H:%M:%S ${RUN_T0%.*}), $(printf %.2f $(( EPOCHREALTIME - RUN_T0 )))s to classify"
 
     # Quit apps in parallel (don't need focus).
     #
@@ -1321,6 +1327,7 @@ main() {
         close_app_selectively "$entry" "${protected_patterns[@]}" || FAILED_ACTIONS+=("close: $sname")
     done
 
+    ax_trace "done in $(printf %.2f $(( EPOCHREALTIME - RUN_T0 )))s"
     echo ""
     echo "Done."
     (( ${#no_touch_set} > 0 )) && echo "  No-touch: ${(k)no_touch_set}"

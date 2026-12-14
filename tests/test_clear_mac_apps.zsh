@@ -332,6 +332,9 @@ check_not "and zsh ran nothing it shouldn't" "$OUT$ERR" "command not found"
 check    "by clicking the close button"     "$(cat "$STUB_AX_LOG" 2>/dev/null)" "AXCloseButton"
 check_eq "no keystroke, so no focus stolen" "$(cat "$STUB_KEY_LOG" 2>/dev/null)" ""
 check_eq "and nothing is remembered"        "$(cat "$AXCAP" 2>/dev/null)" ""
+RUNLOG="$ROOT/home/.cache/hide-idle-apps/last-run.log"
+check    "the log says when the run started" "$(cat "$RUNLOG" 2>/dev/null)" "s to classify"
+check    "and how long it took"              "$(cat "$RUNLOG" 2>/dev/null)" "done in "
 
 # The keystroke fallback activates the app, so only the idle job - which closes
 # only once the user has gone idle - is allowed it. Every run below that stands
