@@ -79,6 +79,23 @@ QUOTE_FG, QUOTE_BAR = "#5f6368", "#bdc1c6"  # a block quote: grey text, on which
 MODEL_MARK = re.compile(r"^\*\*(?:(?:Updated?|Proposed|Claude|GPT|Gemini)\b"
                         r"|[^*]{0,80}?\([^)]*\b(?:Claude|GPT|Gemini|Grok|Kimi|Muse)\b)")
 TAG = r"(?<![\w&/])(?<!\]\()#[A-Za-z][\w/-]*#?"  # not a Markdown link target "](#methods)"
+# A model comment inside a table cell runs from its bold label to the end of the cell. Narrower than
+# MODEL_MARK, so a bold studied-model name in a cell ("**GPT-5.5**") stays (Yulong, 14 Dec 2026).
+CELL_MODEL = re.compile(r"\*\*(?:(?:Answer|Updated?|Proposed)\b[^*]{0,80}"
+                        r"|[^*]{0,80}\([^)]*\b(?:Claude|GPT|Gemini|Grok|Kimi|Muse)\b[^)]*\):?)\*\*")
+
+
+def strip_cell_comments(row: str, log: dict) -> str:
+    """Cut each model comment out of a table row's cells, keeping the author's text before it."""
+    cells = re.split(r"(?<!\\)\|", row)
+    for k, cell in enumerate(cells):
+        m = CELL_MODEL.search(cell)
+        if m:
+            cells[k] = re.sub(r"(?:\s|<br\s*/?>)*$", "", cell[:m.start()]) + " "
+            log["model_comments"] += 1
+    return "|".join(cells)
+
+
 # Working notes the author keeps for themself: never in a shared copy, even glued to a word
 # ("Band#FIXME/run-experiments..." was in a note on 9 Dec 2026). Matched case-insensitively.
 WORK_TAG = r"(?<!\]\()#(?:FIXME|TODO|QUESTION|NOTE|XXX|HACK)(?![A-Za-z0-9])[\w/-]*#?"
@@ -169,6 +186,7 @@ def share_filter(text: str, drop_section: str | None, log: dict, owner: str) -> 
     log["scratch"] += sum(1 for ln in lines if re.match(r"#{1,6}\s", ln) and SCRATCH.search(re.sub(r"^#+\s*", "", ln)))
     lines = strip_sections(lines, rf"^#{{1,6}}\s+(?:{SCRATCH_RE.replace('^', '', 1)})")
     lines = strip_sections(lines, drop_section)
+    lines = [strip_cell_comments(ln, log) if ln.lstrip().startswith("|") else ln for ln in lines]
     out: list[str] = []
     i = 0
     while i < len(lines):
