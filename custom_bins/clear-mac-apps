@@ -21,6 +21,11 @@ set -euo pipefail
 # classification too, which happen before that log is truncated.
 zmodload zsh/datetime
 RUN_T0=$EPOCHREALTIME
+# Seconds since RUN_T0 at the end of each phase, as "phase=seconds". Written to
+# last-run.log and appended to run-times.log, which is never truncated, so a
+# slow run can be traced to its phase after the fact.
+typeset -ga PHASE_MARKS=()
+mark_phase() { PHASE_MARKS+=("$1=$(printf %.2f $(( EPOCHREALTIME - RUN_T0 )))") }
 
 SCRIPT_DIR="${0:A:h}"
 CONFIG_FILE="${SCRIPT_DIR}/../config/app-lifecycle.yaml"
@@ -929,6 +934,7 @@ main() {
     for key in "${ALC_APP_KEYS[@]}"; do
         [[ "${ALC_MANUAL[$key]}" == (close|hide|minimise) ]] && agent_names+=("${ALC_NAME[$key]}")
     done
+    mark_phase config
     if ! running=$(get_running_apps_retry "${agent_names[@]}"); then
         echo "Error: could not enumerate running applications — doing nothing" >&2
         # Recorded, not just returned. The bare invocation is the Shortcut, whose
@@ -939,6 +945,7 @@ main() {
         FAILED_ACTIONS+=("inventory: could not enumerate running applications")
         return 1
     fi
+    mark_phase inventory
     local -a running_entries=()
     while IFS='|' read -r name bid pid; do
         [[ -n "$name" ]] || continue
@@ -1072,6 +1079,7 @@ main() {
         done <<< "$titles_out"
     fi
 
+    mark_phase titles
     # Pass 2: decide.
     local -i idx=0
     for entry in "${running_entries[@]}"; do
@@ -1244,6 +1252,7 @@ main() {
     # inherit a previous run's failures.
     FAILED_ACTIONS=()
     mkdir -p "${AX_TRACE_LOG:h}" && : > "$AX_TRACE_LOG" 2>/dev/null || true
+    mark_phase classify
     ax_trace "run started $(strftime %H:%M:%S ${RUN_T0%.*}), $(printf %.2f $(( EPOCHREALTIME - RUN_T0 )))s to classify"
 
     # Quit apps in parallel (don't need focus).
@@ -1263,54 +1272,65 @@ main() {
         wait
     fi
 
-    # Hides in parallel: nothing here needs focus either. `wait` with no
-    # arguments discards every job's status, so collect the PIDs and wait on
-    # each one - otherwise a failed hide is indistinguishable from a clean run.
-    if (( ${#apps_hide} > 0 )); then
-        echo "Hiding ${#apps_hide} apps in parallel..."
-        run_parallel hide hide_app "${apps_hide[@]}"
-    fi
-    if (( ${#apps_minimise} > 0 )); then
-        echo "Minimising ${#apps_minimise} apps in parallel..."
-        run_parallel minimise minimise_app "${apps_minimise[@]}"
-    fi
+    mark_phase quit
 
-    # Closes in two phases. The click phase needs no focus, so it runs for every
-    # app at once; one at a time it cost about 0.35 s per app (6 apps, about 2 s,
-    # in the 2026-12-13 log). The capability file is written here, by this
-    # process alone, after the jobs finish: record_ax_unsupported rewrites the
-    # whole file, so two jobs writing it at once could drop each other's line.
-    # The fallback runs in parallel too when it only hides (the manual run);
-    # with --allow-focus-steal it activates and types, and two of those at once
-    # would fight over focus, so then it goes one app at a time.
-    if (( ${#apps_close_windows} > 0 )); then
-        local -a close_jobs=() close_fallback=()
-        local -i ci=0 crc=0
-        for entry in "${apps_close_windows[@]}"; do
-            echo "Closing windows: $(e_name "$entry")"
-            close_app_windows_ax "$entry" 3 &
-            close_jobs+=($!)
-        done
-        for (( ci = 1; ci <= ${#close_jobs}; ci++ )); do
-            crc=0
-            wait "${close_jobs[$ci]}" || crc=$?
-            (( crc == 0 )) && continue
+    # Hides, minimises and the click phase of closes all run as ONE wave of
+    # background jobs. None of them needs focus and each acts on a different
+    # app, so waiting for the hides before starting the minimises, and for those
+    # before the closes, only added their times together. Each job is waited on
+    # by PID, because `wait` with no arguments discards every job's status, and
+    # a failed hide or minimise must be told apart from a clean run.
+    #
+    # Closes have two phases. The click phase is in the wave; one app at a time
+    # it cost about 0.35 s per app (6 apps, about 2 s, in the 2026-12-13 log).
+    # The capability file is written here, by this process alone, after the
+    # wave: record_ax_unsupported rewrites the whole file, so two jobs writing it
+    # at once could drop each other's line. The fallback runs after the wave,
+    # in parallel when it only hides (the manual run); with --allow-focus-steal
+    # it activates and types, and two of those at once would fight over focus,
+    # so then it goes one app at a time.
+    local -a wave_pids=() wave_rungs=() wave_entries=() close_fallback=()
+    (( ${#apps_hide} > 0 )) && echo "Hiding ${#apps_hide} apps in parallel..."
+    for entry in "${apps_hide[@]}"; do
+        hide_app "$entry" &
+        wave_pids+=($!); wave_rungs+=(hide); wave_entries+=("$entry")
+    done
+    (( ${#apps_minimise} > 0 )) && echo "Minimising ${#apps_minimise} apps in parallel..."
+    for entry in "${apps_minimise[@]}"; do
+        minimise_app "$entry" &
+        wave_pids+=($!); wave_rungs+=(minimise); wave_entries+=("$entry")
+    done
+    for entry in "${apps_close_windows[@]}"; do
+        echo "Closing windows: $(e_name "$entry")"
+        close_app_windows_ax "$entry" 3 &
+        wave_pids+=($!); wave_rungs+=(close); wave_entries+=("$entry")
+    done
+    local -i wi=0 wrc=0
+    for (( wi = 1; wi <= ${#wave_pids}; wi++ )); do
+        wrc=0
+        wait "${wave_pids[$wi]}" || wrc=$?
+        (( wrc == 0 )) && continue
+        if [[ "${wave_rungs[$wi]}" == close ]]; then
             # 10 means the probe just failed. Any other status is not evidence
             # about the app, so it falls back without being recorded.
-            (( crc == 10 )) && record_ax_unsupported "$(e_name "${apps_close_windows[$ci]}")"
-            close_fallback+=("${apps_close_windows[$ci]}")
-        done
-        if (( ${#close_fallback} > 0 )); then
-            if $ALLOW_FOCUS_STEAL; then
-                for entry in "${close_fallback[@]}"; do
-                    local cname="$(e_name "$entry")"
-                    close_app_windows_fallback "$entry" 3 || { echo "  Warning: $cname still has windows"; FAILED_ACTIONS+=("close: $cname"); }
-                done
-            else
-                run_parallel close close_app_windows_fallback "${close_fallback[@]}"
-            fi
+            (( wrc == 10 )) && record_ax_unsupported "$(e_name "${wave_entries[$wi]}")"
+            close_fallback+=("${wave_entries[$wi]}")
+        else
+            FAILED_ACTIONS+=("${wave_rungs[$wi]}: $(e_name "${wave_entries[$wi]}")")
+        fi
+    done
+    mark_phase hide-minimise-close
+    if (( ${#close_fallback} > 0 )); then
+        if $ALLOW_FOCUS_STEAL; then
+            for entry in "${close_fallback[@]}"; do
+                local cname="$(e_name "$entry")"
+                close_app_windows_fallback "$entry" 3 || { echo "  Warning: $cname still has windows"; FAILED_ACTIONS+=("close: $cname"); }
+            done
+        else
+            run_parallel close close_app_windows_fallback "${close_fallback[@]}"
         fi
     fi
+    mark_phase fallback
 
     # Slow-quit apps in parallel: send quit, then poll each until exit (max 30s each).
     # No focus needed (the poll is a System Events lookup by unix id), so safe
@@ -1327,7 +1347,11 @@ main() {
         close_app_selectively "$entry" "${protected_patterns[@]}" || FAILED_ACTIONS+=("close: $sname")
     done
 
-    ax_trace "done in $(printf %.2f $(( EPOCHREALTIME - RUN_T0 )))s"
+    mark_phase slow-and-selective
+    local run_summary="done in $(printf %.2f $(( EPOCHREALTIME - RUN_T0 )))s (${PHASE_MARKS[*]})"
+    ax_trace "$run_summary"
+    print -r -- "$(strftime '%Y-%m-%d %H:%M:%S' $EPOCHSECONDS) ${ONLY_APPS:+--only ${(j:,:)ONLY_APPS} }$run_summary" \
+        >> "${AX_TRACE_LOG:h}/run-times.log" 2>/dev/null || true
     echo ""
     echo "Done."
     (( ${#no_touch_set} > 0 )) && echo "  No-touch: ${(k)no_touch_set}"

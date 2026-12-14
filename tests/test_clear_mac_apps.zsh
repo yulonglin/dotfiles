@@ -335,6 +335,8 @@ check_eq "and nothing is remembered"        "$(cat "$AXCAP" 2>/dev/null)" ""
 RUNLOG="$ROOT/home/.cache/hide-idle-apps/last-run.log"
 check    "the log says when the run started" "$(cat "$RUNLOG" 2>/dev/null)" "s to classify"
 check    "and how long it took"              "$(cat "$RUNLOG" 2>/dev/null)" "done in "
+check    "every run is kept, with its phases" "$(cat "${RUNLOG:h}/run-times.log" 2>/dev/null)" "--only Bear done in "
+check    "including the inventory"           "$(cat "${RUNLOG:h}/run-times.log" 2>/dev/null)" " inventory="
 
 # The keystroke fallback activates the app, so only the idle job - which closes
 # only once the user has gone idle - is allowed it. Every run below that stands
