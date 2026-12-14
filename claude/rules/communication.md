@@ -24,6 +24,8 @@ One paragraph is ONE line in `.md` files; blank lines separate paragraphs and re
 
 Drafting a message on Yulong's behalf: optimise for friendliness, then clarity, then persuasiveness. "Critique and improve" means apply all three and say what changed.
 
+**Anything a collaborator reads is written either paper-style or in Yulong's own voice**, first person, as in a LessWrong post — a doc, message or comment for a mentor or co-author never refers to him in the third person ("Yulong's doc") or reads as a neutral write-up by an outsider (Yulong, 2026-12-14). Turning his draft into such a page condenses it: keep every point he made, close to his wording, and list anything cut or added in the reply when the page is made — a rewrite for length or tone that drops his points is the failure (2026-12-14: a one-page doc for Wen and Tomek dropped six of his points unannounced).
+
 ## Bundle questions rather than drip them
 
 One or two rounds of ten to twenty. `AskUserQuestion` caps at four per call, so a bundle spans several calls in one message. The `interview-me` skill drives this for stress-testing a plan. `AskUserQuestion` questions and option labels never say "I", "you", "me" or "my", since the reader cannot tell whether Claude or Yulong is meant; name the actor.
