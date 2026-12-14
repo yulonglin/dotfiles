@@ -469,6 +469,25 @@ ax_close_app_windows() {
 close_app_windows() {
     local entry="$1"
     local patience="${2:-3}"
+    local rc=0
+    close_app_windows_ax "$entry" "$patience" || rc=$?
+    (( rc == 0 )) && return 0
+    (( rc == 10 )) && record_ax_unsupported "$(e_name "$entry")"
+    close_app_windows_fallback "$entry" "$patience"
+}
+
+# The focus-free half of close_app_windows, safe to run for several apps at
+# once: it clicks close buttons and never activates anything. It writes no
+# state, so parallel runs cannot clobber the capability file; the caller
+# records the verdict. Returns:
+#    0  closed, or the app had no windows to close
+#   10  the click probe failed just now: record the app, then fall back
+#   11  already recorded as click-proof (and it has windows): fall back
+#
+# Usage: close_app_windows_ax "<entry>" [patience]
+close_app_windows_ax() {
+    local entry="$1"
+    local patience="${2:-3}"
     local app="$(e_name "$entry")" pid="$(e_pid "$entry")"
     local count remaining
 
@@ -478,12 +497,22 @@ close_app_windows() {
     count=$(count_app_windows "$app" "$pid") || count=""
     [[ "$count" == 0 ]] && return 0
 
-    if ! ax_close_unsupported "$app"; then
-        if remaining=$(ax_close_app_windows "$app" "$pid" "$patience") && [[ "$remaining" == 0 ]]; then
-            return 0
-        fi
-        record_ax_unsupported "$app"
+    ax_close_unsupported "$app" && return 11
+    if remaining=$(ax_close_app_windows "$app" "$pid" "$patience") && [[ "$remaining" == 0 ]]; then
+        return 0
     fi
+    return 10
+}
+
+# The half that may need focus. Without --allow-focus-steal it only hides,
+# which needs no focus; with it, it activates the app and types Cmd+W, so
+# callers must run it for one app at a time.
+#
+# Usage: close_app_windows_fallback "<entry>" [patience]
+close_app_windows_fallback() {
+    local entry="$1"
+    local patience="${2:-3}"
+    local app="$(e_name "$entry")" pid="$(e_pid "$entry")"
     if ! $ALLOW_FOCUS_STEAL; then
         echo "  $app: windows cannot be closed without taking focus - hiding it instead"
         hide_app "$entry"
@@ -1240,13 +1269,42 @@ main() {
         run_parallel minimise minimise_app "${apps_minimise[@]}"
     fi
 
-    # Sequential, because the keystroke fallback needs focus and two of those in
-    # parallel would fight over it. The AX path itself needs no focus.
-    for entry in "${apps_close_windows[@]}"; do
-        local cname="$(e_name "$entry")"
-        echo "Closing windows: $cname"
-        close_app_windows "$entry" 3 || { echo "  Warning: $cname still has windows"; FAILED_ACTIONS+=("close: $cname"); }
-    done
+    # Closes in two phases. The click phase needs no focus, so it runs for every
+    # app at once; one at a time it cost about 0.35 s per app (6 apps, about 2 s,
+    # in the 2026-12-13 log). The capability file is written here, by this
+    # process alone, after the jobs finish: record_ax_unsupported rewrites the
+    # whole file, so two jobs writing it at once could drop each other's line.
+    # The fallback runs in parallel too when it only hides (the manual run);
+    # with --allow-focus-steal it activates and types, and two of those at once
+    # would fight over focus, so then it goes one app at a time.
+    if (( ${#apps_close_windows} > 0 )); then
+        local -a close_jobs=() close_fallback=()
+        local -i ci=0 crc=0
+        for entry in "${apps_close_windows[@]}"; do
+            echo "Closing windows: $(e_name "$entry")"
+            close_app_windows_ax "$entry" 3 &
+            close_jobs+=($!)
+        done
+        for (( ci = 1; ci <= ${#close_jobs}; ci++ )); do
+            crc=0
+            wait "${close_jobs[$ci]}" || crc=$?
+            (( crc == 0 )) && continue
+            # 10 means the probe just failed. Any other status is not evidence
+            # about the app, so it falls back without being recorded.
+            (( crc == 10 )) && record_ax_unsupported "$(e_name "${apps_close_windows[$ci]}")"
+            close_fallback+=("${apps_close_windows[$ci]}")
+        done
+        if (( ${#close_fallback} > 0 )); then
+            if $ALLOW_FOCUS_STEAL; then
+                for entry in "${close_fallback[@]}"; do
+                    local cname="$(e_name "$entry")"
+                    close_app_windows_fallback "$entry" 3 || { echo "  Warning: $cname still has windows"; FAILED_ACTIONS+=("close: $cname"); }
+                done
+            else
+                run_parallel close close_app_windows_fallback "${close_fallback[@]}"
+            fi
+        fi
+    fi
 
     # Slow-quit apps in parallel: send quit, then poll each until exit (max 30s each).
     # No focus needed (the poll is a System Events lookup by unix id), so safe

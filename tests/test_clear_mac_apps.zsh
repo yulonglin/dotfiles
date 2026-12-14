@@ -792,6 +792,21 @@ check     "the other app still quits"                   "$OUT" "Would QUIT (1):
   - Arc"
 unset STUB_WINDOW_TITLES
 
+print -r -- "23d. parallel closes record every click-proof app, and hide them all"
+cp "$REPO/tests/fixtures/app-lifecycle.yaml" "$ROOT/config/app-lifecycle.yaml"
+export STUB_APP_LIST="Bear|net.shinyfrog.bear|102
+Spotify|com.spotify.client|103
+"
+rm -f "$AXCAP"
+export STUB_WINDOW_COUNT=2 STUB_AX_RC=1
+run
+check     "Bear is recorded"           "$(cat "$AXCAP" 2>/dev/null)" "Bear"
+check     "and so is Spotify"        "$(cat "$AXCAP" 2>/dev/null)" "Spotify"
+check     "both are hidden instead"    "$OUT" "Spotify: windows cannot be closed without taking focus - hiding it instead"
+check_eq  "a clean run"                "$RC" "0"
+unset STUB_AX_RC
+rm -f "$AXCAP"
+
 print -r -- "24. a delimiter in a process name cannot redirect a quit"
 cat > "$ROOT/config/app-lifecycle.yaml" <<'YAML'
 defaults:
