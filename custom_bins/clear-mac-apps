@@ -129,10 +129,15 @@ load_config() {
     eval "$emitted"
 }
 
-# Get list of running GUI apps as "name|bundle_id|unix_id" per line.
+# Get list of running GUI apps as "name|bundle_id|unix_id" per line, followed
+# by the menu-bar agents named in the arguments that have a window open.
 #
 # Each property is read in BULK, one Apple event per property, as parallel
-# lists. Two other forms are wrong:
+# lists over EVERY process, and filtered here by index on `background only`.
+# A `whose background only is false` filter costs about 0.3 s per read, because
+# System Events re-evaluates it over every process; the same five reads
+# unfiltered took 0.30 s in total (measured 2026-12-13, ~190 processes, output
+# identical to the filtered form over 5 runs). Two other forms are wrong:
 #
 # - A STORED element list aliases. Reading a property per element off it
 #   resolves every same-named process to the FIRST process of that name, so two
@@ -159,75 +164,84 @@ load_config() {
 #
 # The unix id rides along because a NAME is not an address: the actions below
 # resolve each process by unix id, since two processes can share a name.
+#
+# Menu-bar agents (LSUIElement apps such as ScreenZen) are `background only` to
+# System Events even while a window is up, so the regular list never holds them
+# and their config entries were dead letters. The names passed as arguments -
+# the agents the config NAMES with a gentle action (close, hide, minimise) - are
+# picked out of the same bulk lists, and emitted after the regular apps when
+# they have at least one window open. Deliberately narrow:
+#   - only named apps: the `quit` default must never reach an agent the config
+#     does not mention - quitting a menu-bar agent turns off what it does.
+#   - only their windows are counted: counting every background process's
+#     windows took over two minutes on 2026-11-29 (some agents never answer).
+#   - only with a window: an agent with nothing on screen needs nothing done.
+# The names arrive as osascript arguments, never spliced into the script text,
+# so no character in a config name can break or alter the script.
+#
+# Each agent's window count is in its own `try`, so an agent that errors or
+# exits mid-read is dropped for this run and never fails the inventory: the
+# rungs only take things away, so missing an agent costs one closed window, not
+# a wrong action. It is addressed by INDEX, checked against the unix id read in
+# bulk both before and after the count, so a list that shifted under it drops
+# the agent rather than counting another process's windows. Index addressing
+# took 0.70 s for eight agents against 1.07 s for `first process whose unix id`.
+#
+# Usage: get_running_apps "<agent name>"...
 get_running_apps() {
-    osascript -e 'tell application "System Events"
-        set ids to unix id of every process whose background only is false
-        set nm to name of every process whose background only is false
-        set bids to bundle identifier of every process whose background only is false
-        set ids2 to unix id of every process whose background only is false
+    osascript -e 'on run agentNames
+    tell application "System Events"
+        set ids to unix id of every process
+        set bg to background only of every process
+        set nm to name of every process
+        set bids to bundle identifier of every process
+        set ids2 to unix id of every process
         if ids is not ids2 then error "process list changed during inventory"
-        if (count of nm) is not (count of ids) then error "process list changed during inventory"
-        if (count of bids) is not (count of ids) then error "process list changed during inventory"
+        set n to count of ids
+        if (count of bg) is not n or (count of nm) is not n or (count of bids) is not n then error "process list changed during inventory"
         set output to ""
-        repeat with i from 1 to count of nm
+        set agentOutput to ""
+        repeat with i from 1 to n
             set procBID to item i of bids
             if procBID is missing value then set procBID to ""
             set procPID to ""
             if item i of ids is not missing value then set procPID to (item i of ids) as text
-            set output to output & (item i of nm) & "|" & procBID & "|" & procPID & linefeed
+            if item i of bg is false then
+                set output to output & (item i of nm) & "|" & procBID & "|" & procPID & linefeed
+            else if agentNames contains (item i of nm) then
+                try
+                    set p to process i
+                    if unix id of p is (item i of ids) then
+                        set winCount to count windows of p
+                        if winCount > 0 and unix id of p is (item i of ids) then
+                            set agentOutput to agentOutput & (item i of nm) & "|" & procBID & "|" & procPID & linefeed
+                        end if
+                    end if
+                end try
+            end if
         end repeat
-        return output
-    end tell'
+        return output & agentOutput
+    end tell
+end run' "$@"
 }
 
-# Menu-bar agents (LSUIElement apps such as ScreenZen) are `background only` to
-# System Events even while a window is up, so get_running_apps never sees them
-# and their config entries were dead letters. This pass finds the ones the
-# config NAMES with a gentle action (close, hide, minimise) that have at least
-# one window open, and emits them in get_running_apps' format.
+# The id bracket in get_running_apps spans every process, so any app or agent
+# launching or exiting during its ~0.3 s fails it - the first of the timing runs
+# on 2026-12-13 did exactly that. A rerun is cheap and the failure is loud, so
+# retry a few times before giving up. Still fails closed: three failures in a row
+# return non-zero, and main() treats that as "do nothing".
 #
-# Deliberately narrow:
-#   - only named apps: the `quit` default must never reach an agent the config
-#     does not mention - quitting a menu-bar agent turns off what it does.
-#   - only by name, in one query: enumerating every background process and counting its
-#     windows took over two minutes on 2026-11-29 (some agents never answer).
-#   - only with a window: an agent with nothing on screen needs nothing done.
-# A failure here prints a warning and drops the agents for this run, never
-# fails the inventory: the rungs only take things away, so missing an agent
-# costs one closed window, not a wrong action.
-#
-# Usage: get_agent_apps "<name>"...
-get_agent_apps() {
-    local n
-    local -a terms=()
-    for n in "$@"; do
-        # A quote or backslash in a config name would break the script, and the
-        # parser does not forbid them. Skip such a name rather than escape it.
-        [[ "$n" == *[\"\\]* ]] && continue
-        terms+=("name is \"$n\"")
+# Usage: get_running_apps_retry "<agent name>"...
+get_running_apps_retry() {
+    local attempt out
+    for attempt in 1 2 3; do
+        if out=$(get_running_apps "$@"); then
+            print -rn -- "$out"
+            return 0
+        fi
+        (( attempt < 3 )) && sleep 0.2
     done
-    (( ${#terms} > 0 )) || return 0
-    # One `whose` over all names: a query per name cost 1.8 s for nine names
-    # on 2026-11-29, against 0.7 s combined.
-    # The matches are read into plain lists first: `repeat with p in (every
-    # process whose ...)` re-runs the query on every pass, which was slower
-    # and failed with "Invalid index" once the match list changed under it.
-    # A process that exits before its window count is read is skipped.
-    osascript -e "tell application \"System Events\"
-        set ids to unix id of every process whose background only is true and (${(j: or :)terms})
-        set output to \"\"
-        repeat with pid in ids
-            try
-                set p to first process whose unix id is pid
-                if (count windows of p) > 0 then
-                    set procBID to bundle identifier of p
-                    if procBID is missing value then set procBID to \"\"
-                    set output to output & (name of p) & \"|\" & procBID & \"|\" & (pid as text) & linefeed
-                end if
-            end try
-        end repeat
-        return output
-    end tell"
+    return 1
 }
 
 # The AppleScript specifier for one process, used by every System Events call
@@ -275,12 +289,23 @@ e_pid()  { [[ "$1" == *$'\t'*$'\t'* ]] || { print -r -- ""; return 0 }
 # unique per web app and names exactly the app the config was written about.
 #
 # Usage: quit_app "<name>" "<bundle_id>"
+#
+# The quit is sent without waiting for the reply (`ignoring application
+# responses`). Every caller already discards the status (see the comment on the
+# quit loop in main), and waiting bought nothing but delay: an app that holds on
+# a save or confirm prompt (Lettera, by design) keeps the reply back, which
+# stalled the whole run at the quit phase for up to the two-minute Apple event
+# timeout. slow_quit_and_wait polls for the exit itself.
 quit_app() {
     local app="$1" bid="${2:-}"
     if [[ -n "$bid" ]]; then
-        osascript -e "tell application id \"$bid\" to quit" 2>/dev/null || true
+        osascript -e "ignoring application responses
+            tell application id \"$bid\" to quit
+        end ignoring" 2>/dev/null || true
     else
-        osascript -e "tell application \"$app\" to quit" 2>/dev/null || true
+        osascript -e "ignoring application responses
+            tell application \"$app\" to quit
+        end ignoring" 2>/dev/null || true
     fi
 }
 
@@ -547,6 +572,28 @@ close_app_windows_keystroke() {
 get_app_frontmost_window_title() {
     local app="$1" pid="${2:-}"
     osascript -e "tell application \"System Events\" to tell $(ps_ref "$pid" "$app") to get name of window 1" 2>/dev/null
+}
+
+# The same title for many processes in one osascript, as "<pid><TAB><title>"
+# per line. One call per app cost about 0.28 s each during classification, run
+# one after another. A process whose title cannot be read - most often because
+# it has no window - is simply absent, which the caller reads as "no title",
+# exactly as it reads a failed get_app_frontmost_window_title.
+#
+# Usage: get_window_titles "<pid>"...
+get_window_titles() {
+    osascript -e 'on run pids
+    set output to ""
+    tell application "System Events"
+        repeat with pidText in pids
+            try
+                set t to name of window 1 of (first process whose unix id is (pidText as integer))
+                if t is not missing value then set output to output & pidText & tab & t & linefeed
+            end try
+        end repeat
+    end tell
+    return output
+end run' "$@" 2>/dev/null
 }
 
 # Get all Chrome window IDs and tab titles as "window_id|tab_title" per line
@@ -843,7 +890,12 @@ main() {
     # to do. A genuinely empty one still succeeds as a no-op.
     local SEP=$'\t'
     local running=""
-    if ! running=$(get_running_apps); then
+    # Menu-bar agents the config names with a gentle action (see get_running_apps).
+    local -a agent_names=()
+    for key in "${ALC_APP_KEYS[@]}"; do
+        [[ "${ALC_MANUAL[$key]}" == (close|hide|minimise) ]] && agent_names+=("${ALC_NAME[$key]}")
+    done
+    if ! running=$(get_running_apps_retry "${agent_names[@]}"); then
         echo "Error: could not enumerate running applications — doing nothing" >&2
         # Recorded, not just returned. The bare invocation is the Shortcut, whose
         # branch at the bottom of this file swallows the status and posts
@@ -852,17 +904,6 @@ main() {
         # dialog with an empty body. The --only caller reads the status.
         FAILED_ACTIONS+=("inventory: could not enumerate running applications")
         return 1
-    fi
-    # Menu-bar agents the config names with a gentle action (see get_agent_apps).
-    local -a agent_names=()
-    for key in "${ALC_APP_KEYS[@]}"; do
-        [[ "${ALC_MANUAL[$key]}" == (close|hide|minimise) ]] && agent_names+=("${ALC_NAME[$key]}")
-    done
-    local agents=""
-    if agents=$(get_agent_apps "${agent_names[@]}"); then
-        [[ -n "$agents" ]] && running+=$'\n'"$agents"
-    else
-        echo "clear-mac-apps: could not list menu-bar agents, leaving them alone this run" >&2
     fi
     local -a running_entries=()
     while IFS='|' read -r name bid pid; do
@@ -959,19 +1000,59 @@ main() {
         esac
     }
 
+    # Pass 1: the bucket each entry's own config entry puts it in, or empty for
+    # an entry that falls through to the protect check and the default. Kept
+    # apart from pass 2 only so the window titles that check needs can be read
+    # in ONE osascript beforehand, instead of one call per app inside the loop;
+    # pass 2 still walks the entries in inventory order, so every bucket keeps
+    # the order it always had.
+    local -a set_bucket=() title_pids=()
+    local check_protect=false
+    (( ${#protected_patterns} > 0 )) && [[ "$ALC_DEFAULT_MANUAL" == (close|quit) ]] && check_protect=true
     for entry in "${running_entries[@]}"; do
         local app="$(e_name "$entry")" bid="$(e_bid "$entry")" pid="$(e_pid "$entry")"
-        local app_lower="${(L)app}"
-
+        local app_lower="${(L)app}" bucket=""
         if (( ${+no_touch_set[$app_lower]} )) || { [[ -n "$bid" ]] && (( ${+no_touch_bids[$bid]} )) }; then
-            apps_skipped+=("$entry")
+            bucket=skip
         elif (( ${+hide_only_set[$app_lower]} )) || { [[ -n "$bid" ]] && (( ${+hide_only_bids[$bid]} )) }; then
-            apps_hide+=("$entry")
+            bucket=hide
         elif (( ${+minimise_set[$app_lower]} )) || { [[ -n "$bid" ]] && (( ${+minimise_bids[$bid]} )) }; then
-            apps_minimise+=("$entry")
+            bucket=minimise
         elif (( ${+close_windows_set[$app_lower]} )) || { [[ -n "$bid" ]] && (( ${+close_windows_bids[$bid]} )) }; then
+            bucket=close
+        fi
+        set_bucket+=("$bucket")
+        if [[ -z "$bucket" ]] && $check_protect && [[ "$app" != "Google Chrome" && "$pid" == <-> ]]; then
+            title_pids+=("$pid")
+        fi
+    done
+
+    # A failed batch leaves the map empty, which reads as "no title" for every
+    # app - the same best-effort meaning a failed per-app read always had.
+    typeset -A win_titles=()
+    if (( ${#title_pids} > 0 )); then
+        local titles_out="" _tpid=""
+        titles_out=$(get_window_titles "${title_pids[@]}") || titles_out=""
+        while IFS=$'\t' read -r _tpid _title; do
+            [[ "$_tpid" == <-> ]] && win_titles[$_tpid]="$_title"
+        done <<< "$titles_out"
+    fi
+
+    # Pass 2: decide.
+    local -i idx=0
+    for entry in "${running_entries[@]}"; do
+        (( idx++ ))
+        local app="$(e_name "$entry")" bid="$(e_bid "$entry")" pid="$(e_pid "$entry")"
+
+        if [[ "${set_bucket[$idx]}" == skip ]]; then
+            apps_skipped+=("$entry")
+        elif [[ "${set_bucket[$idx]}" == hide ]]; then
+            apps_hide+=("$entry")
+        elif [[ "${set_bucket[$idx]}" == minimise ]]; then
+            apps_minimise+=("$entry")
+        elif [[ "${set_bucket[$idx]}" == close ]]; then
             apps_close_windows+=("$entry")
-        elif (( ${#protected_patterns} > 0 )) && [[ "$ALC_DEFAULT_MANUAL" == (close|quit) ]]; then
+        elif $check_protect; then
             # Check if this app has any protected windows. Skipped entirely for
             # a skip/hide/minimise default, which closes no window and so has nothing to
             # protect - the check costs an AppleScript round-trip per app.
@@ -1031,7 +1112,14 @@ main() {
                 # act. Chrome's query differs: it iterates `every window` and
                 # returns empty with status 0, so there a nonzero really does
                 # mean the query broke.
-                _title=$(get_app_frontmost_window_title "$app" "$pid")
+                #
+                # Read from the batch above when the entry has a unix id; the
+                # per-app call remains only for the rare entry without one.
+                if [[ "$pid" == <-> ]]; then
+                    _title="${win_titles[$pid]:-}"
+                else
+                    _title=$(get_app_frontmost_window_title "$app" "$pid")
+                fi
                 if [[ -n "$_title" ]]; then
                     for pattern in "${protected_patterns[@]}"; do
                         if [[ "${(L)_title}" == *"${(L)pattern}"* ]]; then

@@ -82,6 +82,28 @@ fi
 # The close paths come first: their scripts name the process too, so a Chrome
 # close would otherwise be answered with Chrome's tab list.
 case "$script" in
+    *"background only of every process"*)
+        # get_running_apps, first: its agent pass contains "to count windows".
+        # Regular apps first, then the menu-bar agents that
+        # have a window, as the real script returns them. The agent names it
+        # was asked about arrive as osascript arguments after the script, one
+        # per line in the log, so a test can read exactly which were asked.
+        if [[ -n "${STUB_AGENT_LOG:-}" ]]; then
+            shift 2
+            print -rl -- "$@" >> "$STUB_AGENT_LOG"
+        fi
+        # STUB_INVENTORY_FAILS: how many calls fail before one succeeds, so a
+        # test can tell a retried inventory from one that gives up.
+        if [[ -n "${STUB_INVENTORY_CALLS:-}" ]]; then
+            print -rn -- x >> "$STUB_INVENTORY_CALLS"
+            calls="$(cat "$STUB_INVENTORY_CALLS")"
+            if (( ${#calls} <= ${STUB_INVENTORY_FAILS:-0} )); then
+                print -ru2 -- "execution error: process list changed during inventory (-2700)"
+                exit 1
+            fi
+        fi
+        print -rn -- "${STUB_APP_LIST:-}"
+        print -rn -- "${STUB_AGENT_LIST:-}" ;;
     *AXCloseButton*)
         [[ -n "${STUB_AX_LOG:-}" ]] && print -r -- "$script" >> "$STUB_AX_LOG"
         (( ${STUB_AX_RC:-0} != 0 )) && exit "${STUB_AX_RC}"
@@ -110,12 +132,6 @@ case "$script" in
         [[ -n "${STUB_QUIT_LOG:-}" ]] && print -r -- "$script" >> "$STUB_QUIT_LOG"
         : ;;
     *"to count windows"*)         print -r -- "${STUB_WINDOW_COUNT:-2}" ;;
-    *"background only is true"*)
-        # get_agent_apps. Logged so a test can read which names were asked about.
-        [[ -n "${STUB_AGENT_LOG:-}" ]] && print -r -- "$script" >> "$STUB_AGENT_LOG"
-        (( ${STUB_AGENT_RC:-0} != 0 )) && exit "${STUB_AGENT_RC}"
-        print -rn -- "${STUB_AGENT_LIST:-}" ;;
-    *"background only is false"*) print -rn -- "${STUB_APP_LIST:-}" ;;
     *"Google Chrome"*)
         # Chrome's tabs are read twice in a real run: once to classify it, and
         # again inside close_app_selectively. STUB_CHROME_TABS_2 makes the
@@ -137,7 +153,10 @@ case "$script" in
             fi
         fi
         print -rn -- "${STUB_CHROME_TABS:-}" ;;
-    *)                            : ;;   # window titles: nothing to report
+    *"on run pids"*)
+        # get_window_titles: "<pid><TAB><title>" per line, canned per test.
+        print -rn -- "${STUB_WINDOW_TITLES:-}" ;;
+    *)                            : ;;   # anything else: nothing to report
 esac
 STUB
 chmod +x "$ROOT/bin/osascript"
@@ -716,14 +735,38 @@ rm -f "$ROOT/config/safari_web_apps.local"
 # the only place the property can be checked without a window server. Inline
 # iteration avoids the aliasing but re-runs the whose-filter per property read,
 # which took minutes with ~1300 processes (2026-09-23), so the bulk form it is.
-print -r -- "23. the inventory reads its whose-result in bulk"
+# The reads are unfiltered since 2026-12-13: a `whose background only is false`
+# filter cost ~0.3 s per read, and filtering the bulk lists by index gives the
+# same list (checked live against the filtered form).
+print -r -- "23. the inventory reads every property in bulk"
 INVENTORY=$(sed -n '/^get_running_apps()/,/^}/p' "$REPO/custom_bins/clear-mac-apps")
 check_not "no stored process list"   "$INVENTORY" "set procList to"
 check_not "no per-element iteration" "$INVENTORY" "repeat with proc in"
-check     "names read in bulk"       "$INVENTORY" "set nm to name of every process whose background only is false"
-check     "and the unix id is kept"  "$INVENTORY" "set ids to unix id of every process whose background only is false"
-check     "ids re-read after"        "$INVENTORY" "set ids2 to unix id of every process whose background only is false"
+check     "names read in bulk"       "$INVENTORY" "set nm to name of every process"
+check     "background-only read in bulk" "$INVENTORY" "set bg to background only of every process"
+check     "and the unix id is kept"  "$INVENTORY" "set ids to unix id of every process"
+check     "ids re-read after"        "$INVENTORY" "set ids2 to unix id of every process"
 check     "and misalignment fails by identity" "$INVENTORY" "if ids is not ids2 then error"
+check     "an agent is checked by unix id around its count" "$INVENTORY" "if winCount > 0 and unix id of p is (item i of ids) then"
+
+print -r -- "23b. a failed inventory is retried, and still fails closed"
+cp "$REPO/tests/fixtures/app-lifecycle.yaml" "$ROOT/config/app-lifecycle.yaml"
+export STUB_APP_LIST="Safari|com.apple.Safari|105
+"
+export STUB_INVENTORY_CALLS="$WORK/inventory.calls" STUB_INVENTORY_FAILS=2
+: > "$STUB_INVENTORY_CALLS"
+run --dry-run
+check     "two failures then a success still runs" "$OUT" "Would QUIT (1):"
+check_eq  "after exactly three reads"  "$(cat "$STUB_INVENTORY_CALLS")" "xxx"
+: > "$STUB_INVENTORY_CALLS"
+export STUB_INVENTORY_FAILS=3
+export STUB_QUIT_LOG="$WORK/quit23b.log"
+: > "$STUB_QUIT_LOG"
+run --only Safari
+check     "three failures do nothing"   "$ERR" "could not enumerate running applications"
+check     "and the idle job is told so" "$(( RC != 0 ))" "1"
+check_eq  "nothing is quit"             "$(cat "$STUB_QUIT_LOG")" ""
+unset STUB_INVENTORY_CALLS STUB_INVENTORY_FAILS STUB_QUIT_LOG
 
 # --- 24. a delimiter inside a process name cannot redirect an action -------
 # The inventory is pipe-separated and entries are tab-joined, so either
@@ -733,6 +776,22 @@ check     "and misalignment fails by identity" "$INVENTORY" "if ids is not ids2 
 # started addressing an app by bundle id: a name whose tail happens to equal
 # another running app's bundle id sends the quit to THAT app, even one the
 # config independently marks `skip`. Malformed records are dropped instead.
+print -r -- "23c. a protected window title, read in one batch, spares a non-Chrome app"
+cp "$REPO/tests/fixtures/app-lifecycle.yaml" "$ROOT/config/app-lifecycle.yaml"
+export STUB_APP_LIST="Safari|com.apple.Safari|105
+Arc|company.thebrowser.Browser|106
+"
+TAB=$'\t'
+export STUB_WINDOW_TITLES="105${TAB}Google Meet - standup
+106${TAB}Inbox
+"
+run --dry-run
+check     "the app showing a protected title is spared" "$OUT" "Would SELECTIVE-CLOSE"
+check     "and it is the right one"                     "${OUT#*SELECTIVE-CLOSE}" "- Safari"
+check     "the other app still quits"                   "$OUT" "Would QUIT (1):
+  - Arc"
+unset STUB_WINDOW_TITLES
+
 print -r -- "24. a delimiter in a process name cannot redirect a quit"
 cat > "$ROOT/config/app-lifecycle.yaml" <<'YAML'
 defaults:
@@ -794,19 +853,29 @@ export STUB_AGENT_LOG="$WORK/agent26.log"
 : > "$STUB_AGENT_LOG"
 run --dry-run
 AGENT_Q="$(cat "$STUB_AGENT_LOG")"
-check     "the agent pass asks about ScreenZen"          "$AGENT_Q" 'name is "ScreenZen"'
-check     "and about a hide-listed agent"                "$AGENT_Q" 'name is "NordVPN"'
-check_not "never about a quit-listed app"                "$AGENT_Q" 'name is "Ghostty"'
-check_not "nor a skipped one"                            "$AGENT_Q" 'name is "Lettera"'
+check     "the agent pass asks about ScreenZen"          "$AGENT_Q" "ScreenZen"
+check     "and about a hide-listed agent"                "$AGENT_Q" "NordVPN"
+check_not "never about a quit-listed app"                "$AGENT_Q" "Ghostty"
+check_not "nor a skipped one"                            "$AGENT_Q" "Lettera"
 check     "ScreenZen lands in the close bucket"          "$OUT" "Would CLOSE WINDOWS (1):"
 check     "by name"                                      "$OUT" "ScreenZen"
 check     "Ghostty is still quit"                        "$OUT" "Would QUIT (1):"
-export STUB_AGENT_RC=1
+# A failed agent count cannot fail the inventory: each count sits in its own
+# `try` inside the one script, pinned at the source because the stub replaces
+# System Events and cannot make one agent's count fail on its own.
+AGENT_TRY=$(sed -n '/^get_running_apps()/,/^}/p' "$REPO/custom_bins/clear-mac-apps")
+check     "each agent count is inside a try"             "${AGENT_TRY#*else if agentNames contains}" "try
+                    set p to process i"
+# A name containing a quote reaches the script as an argument, so it neither
+# breaks the script nor gets dropped from the question.
+print -r -- 'defaults:
+  manual: quit
+apps:
+  "Odd \"Agent\"": {manual: close}' > "$ROOT/config/app-lifecycle.yaml"
+: > "$STUB_AGENT_LOG"
 run --dry-run
-check     "a failed agent pass is a warning"             "$ERR" "could not list menu-bar agents"
-check_eq  "not a failure"                                "$RC" "0"
-check     "and the main inventory still runs"            "$OUT" "Would QUIT (1):"
-unset STUB_AGENT_RC STUB_AGENT_LIST STUB_AGENT_LOG
+check_eq  "a quoted name still runs"                     "$RC" "0"
+unset STUB_AGENT_LIST STUB_AGENT_LOG
 
 print -r -- "22. every AppleScript the suite sent compiles"
 if command -v osacompile >/dev/null 2>&1; then
