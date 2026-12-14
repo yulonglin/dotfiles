@@ -242,6 +242,8 @@ Pass `includeContent: true` on either to also pull each note's raw Markdown body
 
 **Keep anything private to the note in a Scratch block** — `> [!NOTE] Scratch` (or a `## Scratch` heading) — and every export drops it. The Bear note stays the one home; the Google Doc is a collaborator-facing copy built from it on every run and never edited back (`rules/safety.md`, one copy of each document). What may go into that copy is in `checklists/writing.md` ("A copy shared with collaborators carries only what they can use"); this section is the mechanics.
 
+**Every exported note links its Google Doc from the first upload, timed sync or not** (Yulong, 2026-12-14: "It should always be if we're syncing over"). Right after the upload that creates the doc, add one line to the note's top `> [!NOTE] Scratch` callout (create the callout if there is none) with one `edit_note`: the doc's title as a link, who it is shared with, and whether a timed sync runs or it is updated by hand. A synced note's callout also carries the schedule, below.
+
 **Before any export or `bear2gdoc-sync add`, turn bare internal references into Bear heading links.** Scan the note for section numbers ("4.3", often in table cells), "Appendix C.1", milestone labels ("M1") and figure numbers, and replace each with `[[/Heading|label]]` (write `\|` inside a table cell), taking the heading text from `read_note_outline` (Yulong, 2026-12-09: "check for things that should be internal links and add them! Before exporting").
 
 ```
