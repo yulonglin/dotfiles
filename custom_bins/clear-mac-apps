@@ -222,7 +222,7 @@ get_running_apps() {
         end repeat
         return output & agentOutput
     end tell
-end run' "$@"
+end run' -- "$@"
 }
 
 # The id bracket in get_running_apps spans every process, so any app or agent
@@ -593,7 +593,7 @@ get_window_titles() {
         end repeat
     end tell
     return output
-end run' "$@" 2>/dev/null
+end run' -- "$@" 2>/dev/null
 }
 
 # Get all Chrome window IDs and tab titles as "window_id|tab_title" per line
@@ -1041,7 +1041,7 @@ main() {
     # Pass 2: decide.
     local -i idx=0
     for entry in "${running_entries[@]}"; do
-        (( idx++ ))
+        (( ++idx ))
         local app="$(e_name "$entry")" bid="$(e_bid "$entry")" pid="$(e_pid "$entry")"
 
         if [[ "${set_bucket[$idx]}" == skip ]]; then
@@ -1214,10 +1214,10 @@ main() {
     # Quit apps in parallel (don't need focus).
     #
     # The bare `wait` here is deliberate, and the only one left in this function.
-    # quit_app ends in `|| true` because `tell application "X" to quit` waits for
-    # a reply the app often dies before sending, so a *successful* quit reports
-    # an error often enough that honouring the status would manufacture failures
-    # rather than find them. Nothing consumes this rung's status anyway: the
+    # quit_app sends the quit without waiting for a reply (see quit_app), so its
+    # status says only whether the event was sent, and it ends in `|| true`
+    # besides: when it did wait, the app often died before replying, so honouring
+    # the status manufactured failures rather than finding them. Nothing consumes this rung's status anyway: the
     # give-back in hide-idle-apps' escalate() applies to `close` alone, because
     # a close that silently failed is what starts a quit clock it should not.
     if (( ${#apps_to_quit} > 0 )); then

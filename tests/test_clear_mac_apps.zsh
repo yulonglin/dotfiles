@@ -89,7 +89,7 @@ case "$script" in
         # was asked about arrive as osascript arguments after the script, one
         # per line in the log, so a test can read exactly which were asked.
         if [[ -n "${STUB_AGENT_LOG:-}" ]]; then
-            shift 2
+            shift 2; [[ "${1:-}" == -- ]] && shift
             print -rl -- "$@" >> "$STUB_AGENT_LOG"
         fi
         # STUB_INVENTORY_FAILS: how many calls fail before one succeeds, so a
@@ -871,10 +871,11 @@ check     "each agent count is inside a try"             "${AGENT_TRY#*else if a
 print -r -- 'defaults:
   manual: quit
 apps:
-  "Odd \"Agent\"": {manual: close}' > "$ROOT/config/app-lifecycle.yaml"
+  Odd "Agent": {manual: close}' > "$ROOT/config/app-lifecycle.yaml"
 : > "$STUB_AGENT_LOG"
 run --dry-run
 check_eq  "a quoted name still runs"                     "$RC" "0"
+check     "and is asked about, quote and all"           "$(cat "$STUB_AGENT_LOG")" 'Odd "Agent"'
 unset STUB_AGENT_LIST STUB_AGENT_LOG
 
 print -r -- "22. every AppleScript the suite sent compiles"
