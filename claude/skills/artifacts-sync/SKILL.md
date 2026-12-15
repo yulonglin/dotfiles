@@ -145,7 +145,7 @@ Verified against the Claude Code docs, 2026-08-29:
 - On **Pro and Max**, a public link is the only sharing mode, and any artifact can have one.
 - On **Team and Enterprise**, public sharing is **off by default**; only an organization **Owner** enables it, under Settings > Claude Code > Capabilities > External sharing. Turning it back off blocks access through every existing public link at once, without changing any artifact's audience — and access resumes if it is re-enabled. So the links are suspended, not destroyed; the risk is an outage you cannot fix yourself, not permanent loss.
 - A **connector-backed** artifact can never be public on any plan.
-- Native comment threads work **only** on org-shared artifacts. A public artifact cannot take comments, and one with existing threads must have them deleted before it can go public. So a public page has no comment route at all: md2artifact pages built since 2026-11-30 carry no page-local comments, and only pages built before then (or hand-built pages run through `annotate-html`) still have the old layer. Ask readers of a public page to reply by chat or email.
+- Native comment threads work **only** on org-shared artifacts. A public artifact cannot take comments, and one with existing threads must have them deleted before it can go public. So a public page has no comment route at all: md2artifact pages built since 2026-11-30 carry no page-local comments, and only pages built before then still have the old layer. Ask readers of a public page to reply by chat or email.
 
 So under a Team or Enterprise org such as MATS, "make this public" is not yours to grant. Two fallbacks, both recorded in the Public column:
 
