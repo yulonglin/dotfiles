@@ -21,7 +21,36 @@ test_case() {
 
 B=mcp__plugin_bear-mcp_bear__
 
+# Pass files for the line-granular write checks live in a scratch dir:
+# allow-OK and allow-$OKID are fresh, allow-OLD is past the 10-minute window.
+export BEAR_GUARD_ALLOW_DIR=$(mktemp -d "${TMPDIR:-/tmp}/bear-guard-test.XXXXXX") || exit 1
+trap 'rm -rf -- $BEAR_GUARD_ALLOW_DIR' EXIT
+OKID=11111111-2222-3333-4444-555555555555
+touch $BEAR_GUARD_ALLOW_DIR/allow-OK $BEAR_GUARD_ALLOW_DIR/allow-$OKID
+touch -t 202001010000 $BEAR_GUARD_ALLOW_DIR/allow-OLD
+
 print "=== SHOULD BLOCK (exit 2) ==="
+
+test_case "overwrite_note on a note with no pass file" \
+    '{"tool_name":"'${B}'overwrite_note","tool_input":{"id":"X","baseHash":"h","content":"# T"}}' 2
+
+test_case "overwrite_note of one section" \
+    '{"tool_name":"'${B}'overwrite_note","tool_input":{"id":"X","address":"## A","baseHash":"h","content":"## A\nx"}}' 2
+
+test_case "overwrite_note with a stale pass file" \
+    '{"tool_name":"'${B}'overwrite_note","tool_input":{"id":"OLD","baseHash":"h","content":"# T"}}' 2
+
+test_case "overwrite_note by title only" \
+    '{"tool_name":"'${B}'overwrite_note","tool_input":{"title":"OK","baseHash":"h","content":"# T"}}' 2
+
+test_case "edit_note replace whose find spans two lines" \
+    '{"tool_name":"'${B}'edit_note","tool_input":{"id":"X","edits":[{"find":"- a\n- b","replace":"- a"}]}}' 2
+
+test_case "edit_note delete of a multi-line block among one-line edits" \
+    '{"tool_name":"'${B}'edit_note","tool_input":{"id":"X","edits":[{"find":"x","replace":"y"},{"find":"p1\n\np2\n","delete":true}]}}' 2
+
+test_case "bearcli overwrite from the shell" \
+    '{"tool_name":"Bash","tool_input":{"command":"bearcli cat X | sed s/a/b/ | bearcli overwrite 9F3A1B2C-0000-4000-8000-000000000001 --base h"}}' 2
 
 test_case "read_note_content with guessed section= (the 2026-10-08 incident)" \
     '{"tool_name":"'${B}'read_note_content","tool_input":{"id":"X","section":"## TL;DR"}}' 2
@@ -86,8 +115,29 @@ test_case "list_notes limit 10 by tag" \
 test_case "edit_note with address and edits" \
     '{"tool_name":"'${B}'edit_note","tool_input":{"id":"X","address":"## Tasks","edits":[{"find":"a","replace":"b","all":true}]}}' 0
 
-test_case "overwrite_note with baseHash" \
-    '{"tool_name":"'${B}'overwrite_note","tool_input":{"id":"X","baseHash":"h","content":"# T"}}' 0
+test_case "overwrite_note with baseHash, pass file fresh" \
+    '{"tool_name":"'${B}'overwrite_note","tool_input":{"id":"OK","baseHash":"h","content":"# T"}}' 0
+
+test_case "edit_note one-line replace" \
+    '{"tool_name":"'${B}'edit_note","tool_input":{"id":"X","edits":[{"find":"- old bullet","replace":"- new bullet"}]}}' 0
+
+test_case "edit_note one-line delete with its trailing newline" \
+    '{"tool_name":"'${B}'edit_note","tool_input":{"id":"X","edits":[{"find":"> [!NOTE] Proposed\n","delete":true}]}}' 0
+
+test_case "edit_note per-line edits batched in one call" \
+    '{"tool_name":"'${B}'edit_note","tool_input":{"id":"X","edits":[{"find":"line one\n","delete":true},{"find":"line two","replace":"line 2"}]}}' 0
+
+test_case "edit_note multi-line find used only as an insert anchor" \
+    '{"tool_name":"'${B}'edit_note","tool_input":{"id":"X","edits":[{"find":"## Tasks\n\n- a","insertAfter":"\n- b"}]}}' 0
+
+test_case "edit_note multi-line replace, pass file fresh" \
+    '{"tool_name":"'${B}'edit_note","tool_input":{"id":"OK","edits":[{"find":"a\nb","replace":"c"}]}}' 0
+
+test_case "bearcli overwrite with a fresh pass file for its id" \
+    '{"tool_name":"Bash","tool_input":{"command":"bearcli overwrite '${OKID}' --base h < f.md"}}' 0
+
+test_case "bearcli edit (not overwrite) passes" \
+    '{"tool_name":"Bash","tool_input":{"command":"bearcli edit X --find a --replace b"}}' 0
 
 test_case "append_to_note with position" \
     '{"tool_name":"'${B}'append_to_note","tool_input":{"id":"X","content":"- [ ] a","position":"end"}}' 0

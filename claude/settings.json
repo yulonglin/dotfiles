@@ -434,6 +434,11 @@
             "type": "command",
             "command": "$HOME/.claude/hooks/block_destructive_git.sh",
             "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "zsh $HOME/.claude/hooks/guard_bear_mcp_args.sh",
+            "timeout": 3
           }
         ]
       },
