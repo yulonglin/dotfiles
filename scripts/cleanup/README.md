@@ -113,6 +113,16 @@ Currently configured to clean:
 
 To add more directories, edit `cleanup_old_files.sh` and add calls to `clean_directory()`.
 
+### Screenshots Are Copied Into Photos Before They Expire
+
+`setup_screenshots_to_photos.sh` builds `tools/screenshots-to-photos` and installs the LaunchAgent `com.user.screenshots-to-photos`. It runs whenever `~/Screenshots` changes and every ten minutes, and copies each new image or screen recording into the Photos album "Mac Screenshots". iCloud Photos then backs it up and shows it on the phone, so the 180-day cleanup above loses nothing. The first run imports everything already in the folder.
+
+- Ledger of imported files (name and size): `~/.local/state/screenshots-to-photos/imported.tsv`
+- Log: `~/.local/state/screenshots-to-photos/agent.log`
+- Progress: `~/.local/libexec/screenshots-to-photos/screenshots-to-photos --status`
+- macOS asks once for Photos access for "screenshots-to-photos". The setup script rebuilds the binary only when its source changes, because a rebuild changes the code hash and macOS may ask again.
+- `deploy.sh --cleanup` installs it; `uninstall.sh` and `setup_screenshots_to_photos.sh --uninstall` remove it. Photos keeps what was imported.
+
 ## Integration with Dotfiles
 
 You can optionally enable cleanup during dotfiles deployment:
