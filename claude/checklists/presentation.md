@@ -64,6 +64,17 @@ Avoid buzzwords, corporate jargon and fluffy transitions. Avoid coining terms; w
 
 Shipping mechanics: no FIXME/TODO/placeholder text that renders into the output — author notes are `%` or `<!-- -->` comments, resolved before shipping. No inline arXiv IDs; every citation verified against live metadata (title and full author list) before its entry is written (`check-bib-references`). Artifacts are mobile-first (~390px, wrapped code, capped SVG width); slides follow the 6×6 rule.
 
+## A setup section lets a colleague rerun the experiment
+
+A results page, report or paper names in its setup section how the data was made, not only the models and hyperparameters (Yulong, 2026-12-14: the ICML note's setup listed models and layers but not which split ran or how a failed cheat was labelled). Each item is one line or one table cell, with a link to the code, prompt or appendix row behind it:
+
+- **Data:** which split or subset ran (for example ImpossibleBench `oneoff` against `conflicting`), how many tasks and how many samples per task, how samples were drawn (independent samples at what temperature, with what seeds), and whether there is a train/test split; "none" is an answer.
+- **Labels:** what makes an item positive, who or what decides it (a test result, an LLM judge reading which text, a hand check), and how edge cases fall, such as a failed attempt or an unparseable verdict. Name the label judge apart from the monitor or classifier being evaluated, even when the same model plays both.
+- **Prompts:** a link to each monitor, judge and agent prompt at a fixed commit, and one short excerpt of what the monitor actually reads.
+- **Sampling and readout settings:** temperature or greedy for each model that generates, how positions or items are chosen (uniform random, evenly spaced, or by a rule), and how each readout is formatted and filtered before anyone reads it.
+
+Keep provenance at the reader's resolution. The main table says what a collaborator needs to read the numbers ("GPT-5.5; recent runs GPT-6.1 Sol"); dates, aliases, which rerun used which model, and drift checks go to an appendix or the run record (Yulong, 2026-12-14: "Too many low-level details here. Not necessary and helpful, especially for colleagues").
+
 ## Reports lead each bullet with a bolded takeaway
 
 In reports, prefer bullet points with clear signposting over long-running paragraphs: lead each bullet with a **bolded takeaway** so the report is scannable, one idea per bullet, and split any bullet that turns into a paragraph. Reviewers skim — walls of prose with undefined terms force re-reading and hide the findings.
