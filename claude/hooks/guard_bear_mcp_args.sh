@@ -25,18 +25,19 @@ MAX=10
 MAX_CONTENT=3
 HOOK_PATH='claude/hooks/guard_bear_mcp_args.sh'
 
-# Line-granular writes (Yulong, 2026-12-14: agent writes "might override some
-# manual edits ... usually a line"). A write that carries a span of his text back
-# in can erase a line he typed since the agent's read. A transcript sweep of
-# 7-14 Dec 2026 found 34 overwrite_note calls, 8 shell `bearcli overwrite` calls
-# and 233 edit_note replace/delete edits whose find spanned several lines, all
-# against a skill rule that said not to. So writes are held to one line:
-#   overwrite_note                  blocked
-#   edit_note replace / delete      find may span one line (one trailing newline ok)
-#   Bash `bearcli overwrite`        blocked
-# Inserts (insertAfter / insertBefore, append_to_note) are never limited.
-# Pass: when Yulong asks for a rewrite of one note, `touch $ALLOW_DIR/allow-<note-id>`
-# lifts these checks for that note for ALLOW_TTL seconds.
+# No whole-note or whole-section rewrites (Yulong, 2026-12-14: agent writes
+# "might override some manual edits ... usually a line"). An overwrite carries a
+# snapshot of his text back in, so it erases what he typed after that snapshot
+# was composed; baseHash catches only a hash older than his edit, not content
+# composed from an older read. A transcript sweep of 7-14 Dec 2026 found 34
+# overwrite_note calls and 8 shell `bearcli overwrite` calls against a skill rule
+# that said not to. So:
+#   overwrite_note             blocked
+#   Bash `bearcli overwrite`   blocked (only bearcli in command position)
+# edit_note is left alone: its find is compare-and-swap on the matched span, so
+# it fails rather than clobbers when he typed inside that span after the read.
+# Pass: when Yulong asks for a rewrite of one note, a fresh
+# $ALLOW_DIR/allow-<note-id> lifts the block for that note for ALLOW_TTL seconds.
 ALLOW_DIR=${BEAR_GUARD_ALLOW_DIR:-$HOME/.cache/bear-guard}
 ALLOW_TTL=600
 zmodload -F zsh/stat b:zstat 2>/dev/null
@@ -53,13 +54,12 @@ block_rewrite() {  # $1 = what was refused, $2 = note id or ""
     local id=${2:-<note-id>}
     print -u2 -r -- "Blocked: $1.
 
-Yulong edits Bear notes while agents write to them. A write that carries a span of his text back in can erase a line he typed after your read, so agent writes to a note are one line at a time.
+Yulong edits Bear notes while agents write to them. An overwrite carries a snapshot of his text back in, so it erases a line he typed after that snapshot.
 
 Do this:
-- Add text with insertAfter / insertBefore on a short anchor; those are never limited.
-- Change text one line at a time: one edit per line, every edit in the edits array of ONE edit_note call, each find a single line. Re-read the section right before the call.
-- To remove a block Claude wrote, delete it line by line in that one call.
-- Only if Yulong asked in this conversation for a rewrite or restructure of this note: touch $ALLOW_DIR/allow-$id (lifts this check for that note for $(( ALLOW_TTL / 60 )) minutes), then retry. overwrite_note must pass the note's id, not its title."
+- Add text with edit_note insertAfter / insertBefore on a short anchor.
+- Change or remove text with edit_note replace / delete, every edit for the change in ONE call's edits array, each find the smallest span that is still unique. Re-read the section right before the call.
+- Only if Yulong asked in this conversation for a rewrite or restructure of this note: mkdir -p $ALLOW_DIR && touch $ALLOW_DIR/allow-$id (lifts this block for that note for $(( ALLOW_TTL / 60 )) minutes), then retry. Pass the note's id, not its title."
     exit 2
 }
 
@@ -67,11 +67,21 @@ tool=$(print -r -- "$input" | jq -r '.tool_name // ""' 2>/dev/null) || exit 0
 
 if [[ $tool == Bash ]]; then
     cmd=$(print -r -- "$input" | jq -r '.tool_input.command // ""' 2>/dev/null) || exit 0
-    [[ $cmd =~ 'bearcli[[:space:]]+overwrite' ]] || exit 0
-    for id in ${(f)"$(print -r -- "$cmd" | grep -oE '[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}')"}; do
-        rewrite_allowed $id && exit 0
+    # Only bearcli in command position (start, or after ; & | ( ` or a newline),
+    # so a commit message or a grep that names the command is not refused.
+    local_sep=$'[;&|(`\n]'
+    pat="(^|${local_sep})[[:space:]]*([^[:space:];&|]*/)?bearcli[[:space:]]+overwrite([[:space:]]+([^[:space:];&|)]+))?"
+    typeset -a ids
+    rest=$cmd
+    while [[ $rest =~ $pat ]]; do
+        rest=${rest[MEND+1,-1]}
+        [[ ${match[4]} == (-h|--help) ]] && continue   # a help lookup writes nothing
+        ids+=("${match[4]}")
     done
-    block_rewrite "bearcli overwrite replaces a whole note or section" ""
+    (( $#ids )) || exit 0
+    (( $#ids > 1 )) && block_rewrite "this command runs bearcli overwrite more than once" ""
+    rewrite_allowed "${ids[1]}" && exit 0
+    block_rewrite "bearcli overwrite replaces a whole note or section" "${ids[1]}"
 fi
 
 [[ $tool == mcp__*[Bb]ear__* ]] || exit 0
@@ -117,13 +127,6 @@ if (( ! $#reasons )); then
     case $name in
         overwrite_note)
             rewrite_allowed $note_id || block_rewrite "overwrite_note replaces a whole note or section" "$note_id" ;;
-        edit_note)
-            wide=$(print -r -- "$input" | jq -r '
-                [.tool_input.edits[]?
-                 | select(has("replace") or .delete == true)
-                 | (.find // "") | sub("\n$"; "") | select(test("\n"))] | length' 2>/dev/null) || exit 0
-            (( wide > 0 )) && ! rewrite_allowed $note_id &&
-                block_rewrite "edit_note has $wide replace/delete edit(s) whose find spans more than one line" "$note_id" ;;
     esac
     exit 0
 fi

@@ -58,7 +58,7 @@ bearcli search-in "$ID" --string "task" --format json   # offset + snippet for e
 
 ## Full-rewrite playbook (when `edit` won't do)
 
-Reach for `overwrite` only when Yulong asked for a structural rewrite of this note (reordering sections, generating from a template). The write guard blocks `bearcli overwrite` unless the command names a note id with a fresh pass file — see **Every write to Yulong's note is one line at a time** in the skill. It replaces the entire note, so:
+Reach for `overwrite` only when Yulong asked for a structural rewrite of this note (reordering sections, generating from a template). The write guard blocks `bearcli overwrite` unless the command names a note id with a fresh pass file — see **Every write to Yulong's note is one atomic edit, never an overwrite** in the skill. It replaces the entire note, so:
 
 ```bash
 # 1. Read hash
@@ -156,7 +156,7 @@ bearcli cat "$SRC" > src.md                  # whole note, verbatim
 bearcli append "$DST" < block.md             # stdin is verbatim; --content would interpret \n escapes
 ```
 
-Then remove the block from the source with one MCP `edit_note` call that deletes it line by line (one `delete` edit per line, all in one `edits` array), right after a fresh read of the section. The write guard refuses a section `overwrite_note` and any multi-line `replace` or `delete` — see **Every write to Yulong's note is one line at a time** in the skill.
+Then remove the block from the source with one MCP `edit_note` `delete` whose `find` is the block as it reads now, right after a fresh read of the section. The write guard refuses a section `overwrite_note` — see **Every write to Yulong's note is one atomic edit, never an overwrite** in the skill.
 
 ## Conventions
 

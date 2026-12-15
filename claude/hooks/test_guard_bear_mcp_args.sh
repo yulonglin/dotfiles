@@ -43,14 +43,20 @@ test_case "overwrite_note with a stale pass file" \
 test_case "overwrite_note by title only" \
     '{"tool_name":"'${B}'overwrite_note","tool_input":{"title":"OK","baseHash":"h","content":"# T"}}' 2
 
-test_case "edit_note replace whose find spans two lines" \
-    '{"tool_name":"'${B}'edit_note","tool_input":{"id":"X","edits":[{"find":"- a\n- b","replace":"- a"}]}}' 2
-
-test_case "edit_note delete of a multi-line block among one-line edits" \
-    '{"tool_name":"'${B}'edit_note","tool_input":{"id":"X","edits":[{"find":"x","replace":"y"},{"find":"p1\n\np2\n","delete":true}]}}' 2
-
-test_case "bearcli overwrite from the shell" \
+test_case "bearcli overwrite at the end of a pipe" \
     '{"tool_name":"Bash","tool_input":{"command":"bearcli cat X | sed s/a/b/ | bearcli overwrite 9F3A1B2C-0000-4000-8000-000000000001 --base h"}}' 2
+
+test_case "bearcli overwrite by full path after &&" \
+    '{"tool_name":"Bash","tool_input":{"command":"cd x && /usr/local/bin/bearcli overwrite --title T < f.md"}}' 2
+
+test_case "bearcli overwrite inside \$(...)" \
+    '{"tool_name":"Bash","tool_input":{"command":"echo $(bearcli overwrite X < f.md)"}}' 2
+
+test_case "two overwrites, only the first has a pass" \
+    '{"tool_name":"Bash","tool_input":{"command":"bearcli overwrite '${OKID}' < a.md; bearcli overwrite 9F3A1B2C-0000-4000-8000-000000000001 < b.md"}}' 2
+
+test_case "bearcli overwrite on its own line of a script" \
+    '{"tool_name":"Bash","tool_input":{"command":"set -e\nbearcli overwrite X < f.md"}}' 2
 
 test_case "read_note_content with guessed section= (the 2026-10-08 incident)" \
     '{"tool_name":"'${B}'read_note_content","tool_input":{"id":"X","section":"## TL;DR"}}' 2
@@ -118,26 +124,26 @@ test_case "edit_note with address and edits" \
 test_case "overwrite_note with baseHash, pass file fresh" \
     '{"tool_name":"'${B}'overwrite_note","tool_input":{"id":"OK","baseHash":"h","content":"# T"}}' 0
 
-test_case "edit_note one-line replace" \
-    '{"tool_name":"'${B}'edit_note","tool_input":{"id":"X","edits":[{"find":"- old bullet","replace":"- new bullet"}]}}' 0
+test_case "edit_note multi-line replace (find is compare-and-swap, not limited)" \
+    '{"tool_name":"'${B}'edit_note","tool_input":{"id":"X","edits":[{"find":"- a\n- b","replace":"- a"}]}}' 0
 
-test_case "edit_note one-line delete with its trailing newline" \
-    '{"tool_name":"'${B}'edit_note","tool_input":{"id":"X","edits":[{"find":"> [!NOTE] Proposed\n","delete":true}]}}' 0
-
-test_case "edit_note per-line edits batched in one call" \
-    '{"tool_name":"'${B}'edit_note","tool_input":{"id":"X","edits":[{"find":"line one\n","delete":true},{"find":"line two","replace":"line 2"}]}}' 0
-
-test_case "edit_note multi-line find used only as an insert anchor" \
-    '{"tool_name":"'${B}'edit_note","tool_input":{"id":"X","edits":[{"find":"## Tasks\n\n- a","insertAfter":"\n- b"}]}}' 0
-
-test_case "edit_note multi-line replace, pass file fresh" \
-    '{"tool_name":"'${B}'edit_note","tool_input":{"id":"OK","edits":[{"find":"a\nb","replace":"c"}]}}' 0
+test_case "edit_note multi-line delete" \
+    '{"tool_name":"'${B}'edit_note","tool_input":{"id":"X","edits":[{"find":"p1\n\np2\n","delete":true}]}}' 0
 
 test_case "bearcli overwrite with a fresh pass file for its id" \
     '{"tool_name":"Bash","tool_input":{"command":"bearcli overwrite '${OKID}' --base h < f.md"}}' 0
 
 test_case "bearcli edit (not overwrite) passes" \
     '{"tool_name":"Bash","tool_input":{"command":"bearcli edit X --find a --replace b"}}' 0
+
+test_case "commit message that names bearcli overwrite" \
+    '{"tool_name":"Bash","tool_input":{"command":"git commit -m \"guard: block bearcli overwrites\""}}' 0
+
+test_case "bearcli overwrite --help and -h" \
+    '{"tool_name":"Bash","tool_input":{"command":"bearcli overwrite --help | head; bearcli overwrite -h"}}' 0
+
+test_case "grep for bearcli overwrite" \
+    '{"tool_name":"Bash","tool_input":{"command":"rg -n \"bearcli overwrite\" claude/"}}' 0
 
 test_case "append_to_note with position" \
     '{"tool_name":"'${B}'append_to_note","tool_input":{"id":"X","content":"- [ ] a","position":"end"}}' 0
