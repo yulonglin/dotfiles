@@ -29,6 +29,17 @@ OKID=11111111-2222-3333-4444-555555555555
 touch $BEAR_GUARD_ALLOW_DIR/allow-OK $BEAR_GUARD_ALLOW_DIR/allow-$OKID
 touch -t 202001010000 $BEAR_GUARD_ALLOW_DIR/allow-OLD
 
+# The typing hold-off asks Bear which note is open. Tests never ask the real app:
+# by default no note is open; typing_case sets the open note for one call.
+export BEAR_GUARD_SELECTION_JSON='{}'
+NOW_ISO=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+OLD_ISO=2026-01-01T00:00:00Z
+typing_case() {  # $1 description, $2 open-note json, $3 input, $4 expected exit
+    BEAR_GUARD_SELECTION_JSON=$2 test_case "$1" "$3" "$4"
+}
+OPEN_NOW='{"id":"OPEN-1","title":"Open Note","modified":"'$NOW_ISO'"}'
+OPEN_OLD='{"id":"OPEN-1","title":"Open Note","modified":"'$OLD_ISO'"}'
+
 print "=== SHOULD BLOCK (exit 2) ==="
 
 test_case "overwrite_note on a note with no pass file" \
@@ -91,8 +102,36 @@ test_case "overwrite_note with guessed hash= instead of baseHash" \
 test_case "legacy mcp__Bear__ prefix is guarded too" \
     '{"tool_name":"mcp__Bear__read_note_content","tool_input":{"id":"X","section":"## A"}}' 2
 
+typing_case "edit_note insert into the note being typed in (by id)" "$OPEN_NOW" \
+    '{"tool_name":"'${B}'edit_note","tool_input":{"id":"OPEN-1","edits":[{"find":"## A","insertAfter":"\nx"}]}}' 2
+
+typing_case "append_to_note to the note being typed in (by title)" "$OPEN_NOW" \
+    '{"tool_name":"'${B}'append_to_note","tool_input":{"title":"Open Note","content":"x"}}' 2
+
+typing_case "add_tags on the note being typed in" "$OPEN_NOW" \
+    '{"tool_name":"'${B}'add_tags","tool_input":{"id":"OPEN-1","tags":["x"]}}' 2
+
+typing_case "bearcli edit on the note being typed in" "$OPEN_NOW" \
+    '{"tool_name":"Bash","tool_input":{"command":"bearcli edit OPEN-1 --find a --insert-after b"}}' 2
+
 print
 print "=== SHOULD ALLOW (exit 0) ==="
+
+typing_case "edit_note on the open note, last saved long ago" "$OPEN_OLD" \
+    '{"tool_name":"'${B}'edit_note","tool_input":{"id":"OPEN-1","edits":[{"find":"a","replace":"b"}]}}' 0
+
+typing_case "edit_note on another note while one is being typed in" "$OPEN_NOW" \
+    '{"tool_name":"'${B}'edit_note","tool_input":{"id":"OTHER","edits":[{"find":"a","replace":"b"}]}}' 0
+
+typing_case "reading the note being typed in" "$OPEN_NOW" \
+    '{"tool_name":"'${B}'read_note_content","tool_input":{"id":"OPEN-1"}}' 0
+
+typing_case "bearcli cat of the note being typed in" "$OPEN_NOW" \
+    '{"tool_name":"Bash","tool_input":{"command":"bearcli cat OPEN-1"}}' 0
+
+typing_case "Bear app unreachable (empty selection) lets the write go" "" \
+    '{"tool_name":"'${B}'edit_note","tool_input":{"id":"OPEN-1","edits":[{"find":"a","replace":"b"}]}}' 0
+
 
 test_case "read_note_content with address" \
     '{"tool_name":"'${B}'read_note_content","tool_input":{"id":"X","address":"## TL;DR"}}' 0

@@ -19,6 +19,8 @@
 # parameter, add it here; a legitimate call blocked by a stale list says so.
 
 input=$(cat)
+# This hook also runs on every Bash call; leave at once when Bear is not named.
+[[ $input == *[Bb]ear* ]] || exit 0
 (( $+commands[jq] )) || exit 0
 
 MAX=10
@@ -63,6 +65,39 @@ Do this:
     exit 2
 }
 
+# Hold-off while Yulong is typing (Yulong, 2026-12-15: a hand-typed line goes
+# missing when he is typing in the note at the moment an agent writes to it).
+# Any write, even a one-line insert, makes Bear reload the open note, and a line
+# still in his editor's unsaved buffer can be lost. So a write waits while the
+# target note is the one open in Bear and was saved under HOLD seconds ago.
+# `bearcli app get-selection` answers in ~45 ms; any failure lets the write go.
+HOLD=${BEAR_GUARD_HOLD:-20}
+
+typing_guard() {  # $1 = target id, $2 = target title, $3 = shell command ("" for MCP)
+    local sel oid otitle omod saved age
+    if [[ -n ${BEAR_GUARD_SELECTION_JSON+x} ]]; then
+        sel=$BEAR_GUARD_SELECTION_JSON                 # tests inject the open note
+    else
+        (( $+commands[bearcli] )) || return 0
+        sel=$(bearcli app get-selection --format json --fields id,title,modified 2>/dev/null) || return 0
+    fi
+    IFS=$'\t' read -r oid otitle omod < <(print -r -- "$sel" |
+        jq -r '[.id // "", .title // "", .modified // ""] | @tsv' 2>/dev/null) || return 0
+    [[ -n $oid && -n $omod ]] || return 0
+    [[ ( -n $1 && $1 == $oid ) || ( -n $2 && $2 == $otitle ) || ( -n $3 && $3 == *$oid* ) ]] || return 0
+    saved=$(export TZ=UTC; strftime -r '%Y-%m-%dT%H:%M:%SZ' "$omod" 2>/dev/null) || return 0
+    age=$(( EPOCHSECONDS - saved ))
+    (( age >= 0 && age < HOLD )) || return 0
+    print -u2 -r -- "Blocked: Yulong is typing in this note right now (it is open in Bear and was saved ${age}s ago).
+
+A write to the note open in Bear makes Bear reload it, and the line he is typing can be lost.
+
+Do this:
+- Wait until the note has had no save for ${HOLD}s, then re-read the section and retry. To wait, use Monitor with an until-loop on: bearcli show $oid --format json --fields modified
+- Or do other work first and come back to this write."
+    exit 2
+}
+
 tool=$(print -r -- "$input" | jq -r '.tool_name // ""' 2>/dev/null) || exit 0
 
 if [[ $tool == Bash ]]; then
@@ -78,14 +113,25 @@ if [[ $tool == Bash ]]; then
         [[ ${match[4]} == (-h|--help) ]] && continue   # a help lookup writes nothing
         ids+=("${match[4]}")
     done
-    (( $#ids )) || exit 0
-    (( $#ids > 1 )) && block_rewrite "this command runs bearcli overwrite more than once" ""
-    rewrite_allowed "${ids[1]}" && exit 0
-    block_rewrite "bearcli overwrite replaces a whole note or section" "${ids[1]}"
+    if (( $#ids )); then
+        (( $#ids > 1 )) && block_rewrite "this command runs bearcli overwrite more than once" ""
+        rewrite_allowed "${ids[1]}" || block_rewrite "bearcli overwrite replaces a whole note or section" "${ids[1]}"
+    fi
+    wpat="(^|${local_sep})[[:space:]]*([^[:space:];&|]*/)?bearcli[[:space:]]+(edit|append|overwrite|attachments[[:space:]]+(add|delete)|tags[[:space:]]+(add|remove))[[:space:]]+[^-]"
+    [[ $cmd =~ $wpat ]] && typing_guard "" "" "$cmd"
+    exit 0
 fi
 
 [[ $tool == mcp__*[Bb]ear__* ]] || exit 0
 name=${tool##*__}
+
+# Every tool that changes a note's text waits while Yulong is typing in it.
+typeset -a WRITE_TOOLS=(edit_note overwrite_note append_to_note add_tags remove_tags
+                        add_attachment_from_url delete_attachment)
+if (( ${WRITE_TOOLS[(Ie)$name]} )); then
+    target=$(print -r -- "$input" | jq -r '[.tool_input.id // "", .tool_input.title // ""] | @tsv' 2>/dev/null)
+    write_id=${target%%$'\t'*} write_title=${target#*$'\t'}
+fi
 
 typeset -A ALLOWED=(
     get_note          'id title includeContent'
@@ -99,7 +145,10 @@ typeset -A ALLOWED=(
     append_to_note    'id title address content position'
     create_note       'title content tags ifNotExists'
 )
-(( $+ALLOWED[$name] )) || exit 0
+if (( ! $+ALLOWED[$name] )); then
+    [[ -n ${target+x} ]] && typing_guard "$write_id" "$write_title" ""
+    exit 0
+fi
 
 allowed=${ALLOWED[$name]}
 keys=$(print -r -- "$input" | jq -r '(.tool_input // {}) | keys[]' 2>/dev/null) || exit 0
@@ -128,6 +177,7 @@ if (( ! $#reasons )); then
         overwrite_note)
             rewrite_allowed $note_id || block_rewrite "overwrite_note replaces a whole note or section" "$note_id" ;;
     esac
+    [[ -n ${target+x} ]] && typing_guard "$write_id" "$write_title" ""
     exit 0
 fi
 
