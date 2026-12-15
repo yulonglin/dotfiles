@@ -1,0 +1,10 @@
+Signal channel for Claude Code
+Copyright 2026 Yulong Lin
+
+server.ts is a derivative of the iMessage channel plugin in
+anthropics/claude-plugins-official (external_plugins/imessage, v0.2.0),
+licensed under the Apache License, Version 2.0 (see LICENSE). Changed:
+the transport (signal-cli JSON-RPC daemon instead of chat.db and
+AppleScript), the access model (terminal-minted pairing codes, no
+auto-replies), the Note to Self sync filter, the history tools, and the
+Signal Desktop reader.
