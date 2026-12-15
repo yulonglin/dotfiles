@@ -2764,15 +2764,6 @@
       "title": "rex-discord-claude-code-mod-post"
     },
     {
-      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/c8c7d960-db4f-459f-992e-e163cfdd72bc.jsonl",
-      "content_sha256": "6c5dea17349934d9135f88173de86fc13158981b3e0504c9f81732368641f6b9",
-      "imported_thread_id": "01a265d0-532a-7ee1-bf71-6f5c7f16dc2a",
-      "imported_at": 1797142351,
-      "source_modified_at": 1797141563521000000,
-      "connector_names": [],
-      "title": "admin/Flight Booking Strategy Guide"
-    },
-    {
       "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/81627484-27ef-436c-9484-5c69c9a60dfa.jsonl",
       "content_sha256": "de83764743327ff57b675314fe3d66c8b06edb845508e26ab5fbc1de1c610db5",
       "imported_thread_id": "01a2691b-4a7e-7e43-9053-1f356ca4b3e0",
@@ -2789,15 +2780,6 @@
       "source_modified_at": 1797125669000389388,
       "connector_names": [],
       "title": "Baden and Recent Heroes"
-    },
-    {
-      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/bab6870a-8129-4e17-a379-6062b634d5df.jsonl",
-      "content_sha256": "7b0ad49aebb9338711736f522650b7d9a946028acc8de7bd6af286bb9eaac2ff",
-      "imported_thread_id": "01a2691b-4a90-7e40-a544-48277b22139a",
-      "imported_at": 1797142351,
-      "source_modified_at": 1797141563511000000,
-      "connector_names": [],
-      "title": "flight miles earning by alliance"
     },
     {
       "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/54c1ea48-16ac-40c5-ab10-e295f124240e.jsonl",
@@ -2855,10 +2837,10 @@
     },
     {
       "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault-research-monitorability/4c0980e2-f43a-42e5-be2f-c248da7670ef.jsonl",
-      "content_sha256": "2d48661819457e2b8890d32338f6b1dd94cb40e669dea82adb3f7ca56a3cc574",
+      "content_sha256": "6118922e6f56f2812f7c3371f594ad44d6558cffa5da379d06126cbe6427741b",
       "imported_thread_id": "01a2691b-4b4a-74b1-9d96-5201e145b8e0",
-      "imported_at": 1797059726,
-      "source_modified_at": 1797050624671406669,
+      "imported_at": 1797271448,
+      "source_modified_at": 1797214135618856482,
       "connector_names": [],
       "title": "monitorability/Deleted Content Recovery Discussion"
     },
@@ -2926,15 +2908,6 @@
       "title": "things-paperwork-sync"
     },
     {
-      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault-research-monitorability/c8b9be21-2eab-46a4-9c9e-dd00e73aae1b.jsonl",
-      "content_sha256": "cabf87a5ae0de68c0ccc2387b9ca067d9ebfcf6d5f271b223de8adf16eba89a7",
-      "imported_thread_id": "01a265d0-52e5-76f1-a470-bff8aded347f",
-      "imported_at": 1797142349,
-      "source_modified_at": 1797141563529000000,
-      "connector_names": [],
-      "title": "monitorability/Address Bear Fixmes"
-    },
-    {
       "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault-research-monitorability/4f83b03f-3a90-4a99-91b3-0845137f921b.jsonl",
       "content_sha256": "9da09d784eb761e270d98a0346182278e7e3ace7e73e48d37934cc0be48f8555",
       "imported_thread_id": "01a26e08-0f8e-7120-a324-a4ae9b7aec3a",
@@ -2960,6 +2933,78 @@
       "source_modified_at": 1797141100742000000,
       "connector_names": [],
       "title": "dotfiles/Clear URL from Alfred History"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/bab6870a-8129-4e17-a379-6062b634d5df.jsonl",
+      "content_sha256": "7b0ad49aebb9338711736f522650b7d9a946028acc8de7bd6af286bb9eaac2ff",
+      "imported_thread_id": "01a2691b-4a90-7e40-a544-48277b22139a",
+      "imported_at": 1797271446,
+      "source_modified_at": 1797270641249000000,
+      "connector_names": [],
+      "title": "flight miles earning by alliance"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault-research-monitorability/c8b9be21-2eab-46a4-9c9e-dd00e73aae1b.jsonl",
+      "content_sha256": "cabf87a5ae0de68c0ccc2387b9ca067d9ebfcf6d5f271b223de8adf16eba89a7",
+      "imported_thread_id": "01a265d0-52e5-76f1-a470-bff8aded347f",
+      "imported_at": 1797271446,
+      "source_modified_at": 1797270641249000000,
+      "connector_names": [],
+      "title": "monitorability/Address Bear Fixmes"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/c8c7d960-db4f-459f-992e-e163cfdd72bc.jsonl",
+      "content_sha256": "6c5dea17349934d9135f88173de86fc13158981b3e0504c9f81732368641f6b9",
+      "imported_thread_id": "01a265d0-532a-7ee1-bf71-6f5c7f16dc2a",
+      "imported_at": 1797271446,
+      "source_modified_at": 1797270641246000000,
+      "connector_names": [],
+      "title": "admin/Flight Booking Strategy Guide"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code/21bacb5d-0ef3-4025-8715-65235a90cf7a.jsonl",
+      "content_sha256": "172864417c7bc0a615cf7b8818b4862975845320a5fbe18ab5a0484424b88a9a",
+      "imported_thread_id": "01a275b9-ed06-7212-b18b-ee59ffcf3bc4",
+      "imported_at": 1797271449,
+      "source_modified_at": 1797268068451707091,
+      "connector_names": [],
+      "title": "homebrew-claude-duet-install"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/a4ed7776-fb4a-48a5-8955-48ced29e1173.jsonl",
+      "content_sha256": "5731ce3a887bf429f835bcb2879c445d085db2e8fdc7b43d3a9a5aee1fbfc385",
+      "imported_thread_id": "01a275b9-ed09-76e2-8fff-588c2807652d",
+      "imported_at": 1797271449,
+      "source_modified_at": 1797268028530000000,
+      "connector_names": [],
+      "title": "session-sweep-daily"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/19f887fd-d24d-4272-ad27-9809451eda64.jsonl",
+      "content_sha256": "df5ea337cc76dc1de8a63f52bb5876e395a361a96184a494c9e7ba6f93c35bfc",
+      "imported_thread_id": "01a275b9-ed0f-7fc0-8e97-83a2606d04fa",
+      "imported_at": 1797271449,
+      "source_modified_at": 1797269696274000000,
+      "connector_names": [],
+      "title": "dotfiles/Mac Apps Performance Optimizer"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault-research-monitorability/46f6b19e-0e7e-442a-99a0-96b61d0bfea3.jsonl",
+      "content_sha256": "fe218a1619c7a15fbc089d33302609a8f3c522a12a926d9c2f2968a931f14486",
+      "imported_thread_id": "01a275b9-ed2a-7d82-a8f4-a2a9ab33d73b",
+      "imported_at": 1797271449,
+      "source_modified_at": 1797268028257000000,
+      "connector_names": [],
+      "title": "monitorability/Doc Review Session Continuation"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/8c048eb3-8fab-4604-81db-2c39e64e6db1.jsonl",
+      "content_sha256": "939f390f5a57b878ac6e9209b228ff3a87c030cbc60fe47c38be34d42433782f",
+      "imported_thread_id": "01a275b9-ed49-7cd3-af0c-be1c5f64f50a",
+      "imported_at": 1797271449,
+      "source_modified_at": 1797216415666685920,
+      "connector_names": [],
+      "title": "direnv-slow-monitorability"
     }
   ],
   "detected_connector_records": []
