@@ -84,6 +84,16 @@ out=$(env -u TZ CLAUDE_LOCAL_TZ=America/Los_Angeles CLAUDE_LOCAL_TZ_FILE="$WORK/
 if printf '%s' "$out" | grep -Eq ' P[DS]T '; then ok "env beats zone file"; else fail "env vs file, got: $out"; fi
 out=$(env -u CLAUDE_LOCAL_TZ -u TZ CLAUDE_LOCAL_TZ_FILE="$WORK/tz-bad" zsh -c "printf '{\"session_id\":\"s16\"}' | $PROMPT")
 if printf '%s' "$out" | grep -q "WARNING: invalid zone 'Mars/Olympus'"; then ok "bad zone file warns"; else fail "bad zone file, got: $out"; fi
+# 5c. Default list: the private-repo file beats the ~/.config fallback, and the
+#     fallback is used when the private repo has none.
+mkdir -p "$WORK/personal/config" "$WORK/xdg/claude"
+printf 'Europe/London\n' > "$WORK/personal/config/local-tz"
+printf 'Asia/Tokyo\n' > "$WORK/xdg/claude/local-tz"
+out=$(env -u CLAUDE_LOCAL_TZ -u TZ -u CLAUDE_LOCAL_TZ_FILE DOTFILES_PERSONAL_DIR="$WORK/personal" XDG_CONFIG_HOME="$WORK/xdg" zsh -c "printf '{\"session_id\":\"s17\"}' | $PROMPT")
+if printf '%s' "$out" | grep -Eq ' (GMT|BST) '; then ok "private-repo zone beats ~/.config"; else fail "zone file order, got: $out"; fi
+rm "$WORK/personal/config/local-tz"
+out=$(env -u CLAUDE_LOCAL_TZ -u TZ -u CLAUDE_LOCAL_TZ_FILE DOTFILES_PERSONAL_DIR="$WORK/personal" XDG_CONFIG_HOME="$WORK/xdg" zsh -c "printf '{\"session_id\":\"s18\"}' | $PROMPT")
+if printf '%s' "$out" | grep -q ' JST '; then ok "~/.config fallback used"; else fail "fallback, got: $out"; fi
 
 # 6. Off switches: env, project marker, and the global feature flag via hook_feature.sh.
 out=$(CLAUDE_TIME_STAMPS=off run s8 "$PROMPT"); expect_empty "$out" "env off switch"

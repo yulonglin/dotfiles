@@ -267,6 +267,16 @@ sync_repo() {
         "$repo/custom_bins/rex-prefs" capture --quiet || log "$name: rex-prefs capture failed; Rex settings not captured"
     fi
 
+    # The Mac's system zone follows travel, so record it in the private repo,
+    # where servers' Claude time-stamp hooks read it (claude/hooks/lib_time_stamp.sh).
+    # Never in the public repo: a zone per trip is a location history.
+    if (( ! DRY_RUN )) && [[ $OSTYPE == darwin* && $name == dotfiles-personal ]]; then
+        local mac_tz; mac_tz="$(readlink /etc/localtime 2>/dev/null)"; mac_tz="${mac_tz##*zoneinfo/}"
+        if [[ -n "$mac_tz" && -f "/usr/share/zoneinfo/$mac_tz" && "$(head -1 config/local-tz 2>/dev/null)" != "$mac_tz" ]]; then
+            mkdir -p config && printf '%s\n' "$mac_tz" > config/local-tz && log "$name: zone recorded as $mac_tz"
+        fi
+    fi
+
     # ── 1. commit ────────────────────────────────────────────────────────────
     local held="" dirty_after=0 committed=0 msg
     msg="sync: $(hostname -s 2>/dev/null || hostname) $(date -u +%Y-%m-%dT%H:%M:%SZ)"

@@ -73,9 +73,9 @@ fi
 export VISUAL="$EDITOR"
 unset _fa_conf EDITOR_CLI EDITOR_CLI_SSH
 
-# The Claude time-stamp hooks read the reader's zone from
-# ~/.config/claude/local-tz on servers (set it with `claude-tz`), not from an
-# export here: hooks in background jobs never see this shell's environment.
+# The Claude time-stamp hooks read the reader's zone from a file on servers
+# (dotfiles-personal/config/local-tz, synced; see `claude-tz --help`), not from
+# an export here: hooks in background jobs never see this shell's environment.
 
 # Claude Code tmpdir - avoid root-owned /tmp/claude issues
 if [[ -n "$TMPDIR" && -w "$TMPDIR" ]]; then

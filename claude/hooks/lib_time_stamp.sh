@@ -18,24 +18,36 @@
 
 _ts_now() { date +%s }
 
-# The reader's zone, one IANA name on the first line (e.g. America/New_York).
-# Per machine and outside the public repo: a committed zone is a location log.
-_ts_zone_file() {
-    printf '%s' "${CLAUDE_LOCAL_TZ_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/claude/local-tz}"
+# Zone files, one IANA name on the first line (e.g. America/New_York), first
+# readable wins. The synced copy lives in the private dotfiles-personal repo,
+# never this public one (a committed zone per trip is a location history): the
+# Mac's daily dotfiles-sync records its system zone there, and `claude-tz`
+# writes it by hand. The ~/.config copy is the fallback for a machine without
+# the private repo. CLAUDE_LOCAL_TZ_FILE replaces the whole list (tests).
+_ts_zone_files() {
+    if [[ -n ${CLAUDE_LOCAL_TZ_FILE:-} ]]; then
+        print -r -- "$CLAUDE_LOCAL_TZ_FILE"; return
+    fi
+    print -r -- "${DOTFILES_PERSONAL_DIR:-$HOME/code/dotfiles-personal}/config/local-tz"
+    print -r -- "${XDG_CONFIG_HOME:-$HOME/.config}/claude/local-tz"
 }
 
-# Resolve the local IANA zone. Order: CLAUDE_LOCAL_TZ, the zone file (not on
+# Resolve the local IANA zone. Order: CLAUDE_LOCAL_TZ, the zone files (not on
 # macOS, whose system zone follows travel and must beat a stale file), TZ,
-# /etc/timezone, /etc/localtime symlink, UTC. The file exists because hooks in
-# background jobs never see shell exports. Sets TS_TZ and TS_TZ_WARN.
+# /etc/timezone, /etc/localtime symlink, UTC. Files, not shell exports, because
+# hooks in background jobs never see the shell's environment. Sets TS_TZ and
+# TS_TZ_WARN.
 _ts_resolve_tz() {
     TS_TZ=""
     TS_TZ_WARN=""
     local cand file_tz="" f
-    f=$(_ts_zone_file)
-    if [[ ${OSTYPE:-} != darwin* && -r $f ]]; then
-        file_tz=$(head -1 "$f" 2>/dev/null)
-        file_tz=${file_tz//[[:space:]]/}
+    if [[ ${OSTYPE:-} != darwin* ]]; then
+        for f in ${(f)"$(_ts_zone_files)"}; do
+            [[ -r $f ]] || continue
+            file_tz=$(head -1 "$f" 2>/dev/null)
+            file_tz=${file_tz//[[:space:]]/}
+            [[ -n $file_tz ]] && break
+        done
     fi
     for cand in "${CLAUDE_LOCAL_TZ:-}" "$file_tz" "${TZ:-}"; do
         [[ -n $cand ]] || continue

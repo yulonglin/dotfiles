@@ -1,16 +1,22 @@
 #!/usr/bin/env zsh
 # Show or set the reader's time zone for the Claude time-stamp hooks
-# (claude/hooks/lib_time_stamp.sh). The zone lives in a per-machine file,
-# not in the public dotfiles repo and not in the system clock.
+# (claude/hooks/lib_time_stamp.sh). The zone lives in the private
+# dotfiles-personal repo (config/local-tz), synced to every machine, or in
+# ~/.config/claude/local-tz on a machine without that repo. Never in the public
+# dotfiles repo, and the system clock zone is never changed.
 emulate -L zsh
 setopt no_unset pipe_fail
 
-FILE=${CLAUDE_LOCAL_TZ_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/claude/local-tz}
+PERSONAL=${DOTFILES_PERSONAL_DIR:-$HOME/code/dotfiles-personal}
+FALLBACK=${XDG_CONFIG_HOME:-$HOME/.config}/claude/local-tz
+if [[ -n ${CLAUDE_LOCAL_TZ_FILE:-} ]]; then FILE=$CLAUDE_LOCAL_TZ_FILE; SYNCED=0
+elif [[ -d $PERSONAL/.git ]]; then FILE=$PERSONAL/config/local-tz; SYNCED=1
+else FILE=$FALLBACK; SYNCED=0; fi
 
 if [[ -t 1 && -z ${NO_COLOR:-} ]]; then
-    ok()   { print -P "%F{green}$1%f" }
-    warn() { print -P "%F{yellow}$1%f" }
-    err()  { print -P "%F{red}$1%f" >&2 }
+    ok()   { print -P "%F{green}${1//\%/%%}%f" }
+    warn() { print -P "%F{yellow}${1//\%/%%}%f" }
+    err()  { print -P "%F{red}${1//\%/%%}%f" >&2 }
 else
     ok()   { print -r -- "$1" }
     warn() { print -r -- "$1" }
@@ -19,29 +25,28 @@ fi
 
 usage() {
     cat <<EOF
-Usage: claude-tz [ZONE | --clear | --help]
+Usage: claude-tz [ZONE | --help]
 
-Show or set the time zone the Claude [Now: ...] stamp uses on this machine.
+Show or set the time zone the Claude [Now: ...] stamp uses.
 
   claude-tz                     show the zone file and the zone the stamp resolves to
   claude-tz America/New_York    set the zone (an IANA name in /usr/share/zoneinfo)
-  claude-tz --clear             remove the file; the stamp falls back to TZ, then the system zone
 
-File: $FILE (override with CLAUDE_LOCAL_TZ_FILE)
+With ~/code/dotfiles-personal cloned (or DOTFILES_PERSONAL_DIR), the zone goes
+to its config/local-tz and is committed and pushed, so every machine picks it
+up at its next dotfiles-sync. Otherwise it goes to $FALLBACK, this machine only.
+The Mac's daily dotfiles-sync also records the Mac's own zone there.
 macOS ignores the file, because its system zone follows travel.
-The system clock zone is not changed.
 EOF
 }
 
 case ${1:-} in
     -h|--help) usage; exit 0 ;;
-    --clear)
-        if [[ -e $FILE ]]; then rm -f -- "$FILE"; ok "cleared: $FILE removed"; else warn "nothing to clear: $FILE does not exist"; fi
-        exit 0 ;;
     -*) err "unknown option: $1"; usage >&2; exit 2 ;;
     "")
         if [[ -r $FILE ]]; then print -r -- "file:     $FILE = $(head -1 "$FILE")"
         else warn "file:     $FILE (not set)"; fi
+        (( SYNCED )) || warn "note:     not synced; clone the private dotfiles-personal repo to $PERSONAL to sync"
         source ${0:A:h:h}/claude/hooks/lib_time_stamp.sh 2>/dev/null || exit 0
         _ts_resolve_tz
         print -r -- "resolves: $TS_TZ  ($(TZ=$TS_TZ date '+%a %Y-%m-%d %H:%M %Z'))"
@@ -58,3 +63,15 @@ fi
 mkdir -p -- "${FILE:h}"
 print -r -- "$zone" > "$FILE.tmp.$$" && mv -f -- "$FILE.tmp.$$" "$FILE"
 ok "set: $zone ($(TZ=$zone date '+%a %H:%M %Z')) -> $FILE"
+
+(( SYNCED )) || exit 0
+cd -- "$PERSONAL" || exit 1
+if git diff --quiet -- config/local-tz 2>/dev/null && git ls-files --error-unmatch config/local-tz >/dev/null 2>&1; then
+    ok "synced: already committed"; exit 0
+fi
+git add -- config/local-tz \
+    && git commit -q -m "tz: $zone" -- config/local-tz \
+    && git pull -q --rebase \
+    && git push -q \
+    && ok "synced: committed and pushed to dotfiles-personal" \
+    || { warn "not pushed: the daily dotfiles-sync will retry (or push $PERSONAL by hand)"; exit 0; }
