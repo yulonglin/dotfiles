@@ -10,6 +10,9 @@
     focus research            # stop the other 'mode: …' blocks, start this one
     focus off                 # stop every unlocked 'mode: …' block
     focus break [MIN] [--emergency]  # pause the modes; --emergency skips the hour's wait
+    focus pause 2d            # no blocking for a while (36h, 90m, 1d12h): travel
+    focus pause until 2026-12-18T18:30  # the same, to a local date and time
+    focus pause end           # end a pause early
     focus status              # what runs now (mode, break, only, timer), every block by kind, drift
     focus sync                # add missing sites to existing mode blocks through the CLI
     focus export [PATH]       # write a .ctbbl file for Blocks → Import blocks…
@@ -128,6 +131,17 @@ before DM-only mode turns off, then a one-line reason. The note's
 off. A paste is refused and a slip is asked again; Ctrl-C or Cancel changes
 nothing (2026-11-30).
 
+'focus pause DURATION' (2d, 36h, 90m, 1d12h, or 'until YYYY-MM-DD[THH:MM]', a date
+alone meaning 00:00, at most 14 days) pauses blocking, as when travelling: it stops
+every unlocked mode, ends a break, only session or capped stretch, and switches every
+'✅ focus:' group off in ScreenZen, so nothing gets a pause screen from a mode. The 🚫
+groups stay as they are with no mode, and Cold Turkey's always-on blocks are untouched.
+Until it ends the launchd job starts no default or scheduled mode and opens no window;
+at the end it clears the pause and ScreenZen goes back to no mode. Starting or
+lengthening one loosens, so it asks the sentence and a reason (kept in
+~/.local/state/focus/pause.json and the commit log) and an agent waits; a committed
+block refuses it. 'focus pause end' ends it early, at once (Yulong, 2026-12-16).
+
 'focus <mode> [MINUTES] --commit' (default 60 min) starts the mode and keeps its
 block locked until the end time with a rolling lock: the launchd tick (and every
 focus command, first) keeps the lock about `commit_wait_minutes` (default 5, at
@@ -136,8 +150,8 @@ and starts and locks the block again if it finds it stopped before the end with
 nothing pending (a missed tick, sleep, a locked screen), logging that. It refuses
 unless 'launchctl print' shows the job loaded and running this focus with this
 note (a plist on disk proves nothing), and it leaves a detached keeper that runs
-the same check every 30 s until the end. While it runs, 'break', 'off', 'only' and
-starting another mode refuse; 'focus deep' still runs. Only two commands change it,
+the same check every 30 s until the end. While it runs, 'break', 'off', 'only',
+'pause' and starting another mode refuse; 'focus deep' still runs. Only two commands change it,
 and only at a terminal: 'focus allow SITE…' and 'focus end'. Each shows a random
 text of `commit_text_chars` (default 150) characters to type back exactly, asks for
 a one-line reason (logged to ~/.local/state/focus/commit-log.jsonl), then stops
@@ -477,7 +491,7 @@ def load_config(path: Path) -> dict:
     if "loosen_sentence" in cfg and not isinstance(cfg["loosen_sentence"], str):
         problems.append("'loosen_sentence' must be text ('' turns the sentence off)")
     for name in [*(cfg.get("modes") or {}), *(cfg.get("timers") or {})]:
-        if name in ("allow", "end"):
+        if name in ("allow", "end", "pause"):
             problems.append(f"{name!r} is taken by the command 'focus {name}'")
     strong = cfg.get("strong_lock_blocks")
     if strong is not None and not (
@@ -1069,6 +1083,8 @@ WEEKDAYS = DAY_NAMES[:5]
 DEFAULT_MODE_TIMES = (("start", "09:00"), ("until", "12:00"))
 SCHEDULED_FILE = PENDING.parent / "scheduled.json"  # the day the scheduled mode fired
 WINDOW_FILE = PENDING.parent / "window.json"  # the open window: its key and end time
+PAUSE_FILE = PENDING.parent / "pause.json"  # a pause of every mode: its end and reason
+PAUSE_MAX_DAYS = 14  # a longer pause is a typo or a change to the note, not a pause
 DEFAULT_COMMIT_WAIT = 5  # how far ahead the rolling lock is kept, in minutes
 DEFAULT_COMMIT_TEXT = 150  # characters to type back before allow or end
 DEFAULT_EMERGENCY_TEXT = 100  # characters to type back for an emergency break
@@ -1336,15 +1352,18 @@ def copy_sentence(what: str) -> None:
         args = [sentence, f"Not the same sentence: {first_slip(typed, sentence)}."]
 
 
-def loosening_reason(what: str, command: str, **extra) -> None:
+def loosening_reason(what: str, command: str, **extra) -> str | None:
     """A person who loosens blocking first copies the loosen sentence, then types why,
     or nothing changes; the reason goes to COMMIT_LOG (Yulong, 2026-11-20; sentence
     2026-11-30). An agent is held by gate()'s delay instead: it has no terminal or
-    dialog, and a reason it wrote itself would prove nothing."""
+    dialog, and a reason it wrote itself would prove nothing. Returns the reason, or
+    None for an agent."""
     if by_agent():
-        return
+        return None
     copy_sentence(what)
-    log_reason(command, ask_reason(what), **extra)
+    reason = ask_reason(what)
+    log_reason(command, reason, **extra)
+    return reason
 
 
 def mode_apps(cfg: dict, mode: str) -> set[str]:
@@ -2030,7 +2049,8 @@ def sz_follow(cfg: dict, modes: list[str], switched: bool = False) -> bool:
                 .items()
                 if sz_group_off(bl, modes)
             }
-            if sz_open_web(cfg, modes):
+            if sz_open_web(cfg, modes) or sz_paused(modes):
+                # A pause's own gate already approved this state.
                 mode_off.add("screenzen:every-site")
             # And so is leaving out of a 🚫 group an app the new mode allows, beyond the
             # `always_allow` apps that no mode pauses anyway.
@@ -2086,9 +2106,12 @@ def cmd_tick(cfg: dict) -> None:
     """Internal: the launchd job, once a minute. Ends what is overdue and starts what
     is due, else silent; then makes ScreenZen follow Cold Turkey."""
     try:
-        catch_up(cfg)
+        catch_up(cfg)  # which also ends a pause that is over
         now = dt.datetime.now()
-        for step in (default_start, scheduled_start, window_start):
+        # A pause starts nothing and opens no window. The steps are skipped, not run,
+        # so no day or window is marked used: each starts on its next eligible tick.
+        steps = () if active_pause() else (default_start, scheduled_start, window_start)
+        for step in steps:
             # each window is its own occurrence, so lunch's failure cannot hide dinner's
             occ = (
                 f"{now:%Y-%m-%d} {in_window(cfg, now)}"
@@ -2167,6 +2190,142 @@ def cmd_off(cfg: dict) -> None:
     # Back to the no-mode list, or a locked mode's; the gate above approved that state.
     sz_follow(cfg, running_modes(cfg), switched=True)
     print(f"stopped {', '.join(running)}")
+
+
+PAUSE_UNITS = {"d": ("day", 1440), "h": ("hour", 60), "m": ("minute", 1)}
+PAUSE_USAGE = (
+    "focus: usage: focus pause DURATION | until DATE[THH:MM] | end, e.g. 'focus pause "
+    "2d', '36h', '90m', '1d12h', or 'focus pause until 2026-12-18T18:30' (a date alone "
+    "means 00:00 that day)"
+)
+
+
+def parse_pause(args: list[str], now: dt.datetime | None = None) -> tuple[float, str]:
+    """The end of a pause as epoch seconds, and how to name it ('a 2-day pause').
+    A duration is one or more NUMBER+UNIT parts (d, h, m: '2d', '36h', '1d12h'); 'until'
+    takes a local date, optionally with a time ('2026-12-18' or '2026-12-18T18:30')."""
+    now = now or dt.datetime.fromtimestamp(time.time())
+    if len(args) == 2 and args[0] == "until":
+        try:
+            end = dt.datetime.fromisoformat(args[1])
+        except ValueError:
+            sys.exit(PAUSE_USAGE)
+        if end.tzinfo is not None:
+            sys.exit(PAUSE_USAGE)
+        what = f"a pause until {end:%a %d %b %H:%M}"
+    elif len(args) == 1 and re.fullmatch(r"(?:\d+[dhm])+", args[0]):
+        parts = re.findall(r"(\d+)([dhm])", args[0])
+        end = now + dt.timedelta(
+            minutes=sum(int(n) * PAUSE_UNITS[u][1] for n, u in parts)
+        )
+        if len(parts) == 1:
+            n, u = parts[0]
+            what = f"a {int(n)}-{PAUSE_UNITS[u][0]} pause"
+        else:
+            what = f"a {args[0]} pause"
+    else:
+        sys.exit(PAUSE_USAGE)
+    if end <= now:
+        sys.exit(f"focus: {what} would end before it starts")
+    if end - now > dt.timedelta(days=PAUSE_MAX_DAYS):
+        sys.exit(f"focus: a pause is at most {PAUSE_MAX_DAYS} days, got {what}")
+    return end.timestamp(), what
+
+
+def read_pause() -> dict | None:
+    """The pause, {'until', 'started', 'reason'}, ended or not, or None. A file that does
+    not parse is an ended pause, so it never holds blocking off."""
+    try:
+        p = json.loads(PAUSE_FILE.read_text())
+    except FileNotFoundError:
+        return None
+    except ValueError:
+        p = {}
+    if not isinstance(p, dict):
+        p = {}
+    until, reason = p.get("until"), p.get("reason")
+    return {
+        "until": until if isinstance(until, (int, float)) else 0,
+        "started": p.get("started"),
+        "reason": reason if isinstance(reason, str) else None,
+    }
+
+
+def active_pause() -> dict | None:
+    """The pause if it has not ended yet, else None."""
+    p = read_pause()
+    return p if p and time.time() < p["until"] else None
+
+
+def end_pause(cfg: dict, force: bool = False) -> bool:
+    """End a pause that is over (or any, with force): drop the record and point ScreenZen
+    back at what runs, the no-mode state unless a mode was started by hand. The tick's
+    default and scheduled modes then start on their next eligible tick. Ending only
+    tightens, so it is never gated. catch_up runs this on every tick and command."""
+    p = read_pause()
+    if p is None or (not force and time.time() < p["until"]):
+        return False
+    PAUSE_FILE.unlink(missing_ok=True)
+    sz_follow(cfg, running_modes(cfg), switched=True)
+    if not force:
+        notify("focus: pause over; blocking is back")
+    print("pause over; blocking is back")
+    return True
+
+
+def cmd_pause(cfg: dict, args: list[str]) -> None:
+    """Pause blocking for a while, as when travelling: stop every unlocked mode, end a
+    break, only session or capped stretch, and switch every '✅ focus:' group off in
+    ScreenZen so nothing gets a pause screen from a mode. The tick then starts no
+    default or scheduled mode and opens no window until the pause ends. ScreenZen's 🚫
+    groups stay as they are with no mode: they are always-blocks chosen on purpose. Cold
+    Turkey's always-on blocks are untouched, as focus never loosens them. Starting or
+    lengthening a pause loosens, so it asks the sentence and a reason, and an agent
+    waits; 'focus pause end' only tightens (Yulong, 2026-12-16)."""
+    if args == ["end"]:
+        if not end_pause(cfg, force=True):
+            print("no pause is running; nothing to end")
+        return
+    refuse_if_committed("a pause")  # before any prompt
+    until, what = parse_pause(args)
+    current = active_pause()
+    if current and until <= current["until"]:
+        # Shortening a pause only tightens: no sentence, no reason, no wait.
+        write_state(PAUSE_FILE, {**current, "until": until})
+        print(f"pause now ends {dt.datetime.fromtimestamp(until):%a %d %b %H:%M}")
+        return
+    gate(cfg, "pause:" + " ".join(args), what)
+    command = "focus pause " + " ".join(args)
+    reason = loosening_reason(what, command, until=int(until))
+    # Written first: the ScreenZen write below and any detached waiter read it.
+    write_state(
+        PAUSE_FILE,
+        {
+            "until": until,
+            "started": (current or {}).get("started") or time.time(),
+            "reason": reason,
+        },
+    )
+    BREAK_FILE.unlink(missing_ok=True)  # or end_break would start its modes again
+    # An only session uses no Cold Turkey block: dropping its record ends it, and the
+    # ScreenZen write below switches its 🚫 group off. Its modes do not come back.
+    ONLY_FILE.unlink(missing_ok=True)
+    blocks = read_blocks()
+    stopped = []
+    for name, b in mode_blocks(blocks).items():
+        if b.get("enabled") != "true":
+            continue
+        if is_locked(b):
+            print(f"{name!r} is locked; left running")
+            continue
+        switch(name, on=False)
+        stopped.append(name[len(PREFIX) :])
+    with capped_lock():
+        clear_capped()  # a stretch never comes back after the pause
+    sz_follow(cfg, running_modes(cfg), switched=True)
+    end = dt.datetime.fromtimestamp(until)
+    gone = f"; stopped {', '.join(stopped)}" if stopped else ""
+    print(f"paused until {end:%a %d %b %H:%M}{gone}. 'focus pause end' ends it early")
 
 
 # Each kind of difference between the note and a Cold Turkey block, said plainly: what
@@ -2434,6 +2593,10 @@ def status_headline(cfg: dict, blocks: dict) -> str:
         now = paint(f"break until {end:%H:%M}", "1;33") + back
     else:
         now = paint("no mode", "1;33")
+    if pause := active_pause():
+        end = dt.datetime.fromtimestamp(pause["until"])
+        why = f" (reason: {pause['reason']})" if pause["reason"] else ""
+        now += " " + paint(f"paused until {end:%a %d %b %H:%M}", "1;33") + why
     if commit := read_commit():
         end = dt.datetime.fromtimestamp(commit["until"])
         note = f"committed until {end:%H:%M}"
@@ -3111,7 +3274,14 @@ def sz_open_web(cfg: dict, modes: list[str]) -> bool:
     )
 
 
+def sz_paused(modes: list[str]) -> bool:
+    """Whether ScreenZen pauses no site because a pause runs and no mode does."""
+    return not modes and active_pause() is not None
+
+
 def sz_summary(cfg: dict, modes: list[str]) -> str:
+    if sz_paused(modes):
+        return "no site paused except by the 🚫 groups (paused)"
     if sz_open_web(cfg, modes):
         return "no site paused except by the 🚫 groups (blocklist mode)"
     return f"{len(sz_allow_sites(cfg, modes))} sites without a pause screen"
@@ -3169,9 +3339,12 @@ def cmd_screenzen(
 
     # In an open window with no mode, every focus group is off: nothing is paused.
     open_window = not modes and bool(in_window(cfg))
+    # A pause with no mode switches every focus group off as well, but unlike a window
+    # it leaves the 🚫 groups as they are with no mode: they are deliberate always-blocks.
+    paused = sz_paused(modes)
     # One allow group per mode, plus the no-mode group; keep each list current.
     want_on = {sz_mode_group(m) for m in modes} or {sz_mode_group(None)}
-    if open_window or sz_open_web(cfg, modes):
+    if open_window or paused or sz_open_web(cfg, modes):
         want_on = set()
     for mode in [None, *cfg["modes"], *([ONLY] if "only" in cfg else [])]:
         name = sz_mode_group(mode)
@@ -3271,7 +3444,9 @@ def cmd_screenzen(
         )
     changed = groups != before
     if not quiet:
-        on = ", ".join(sorted(want_on)) or "nothing (open window)"
+        on = ", ".join(sorted(want_on)) or (
+            "nothing (paused)" if paused else "nothing (open window)"
+        )
         print(f"ScreenZen follows: {', '.join(modes) or 'no mode'}; on: {on}")
         print("\n".join(f"  {line}" for line in report_lines) or "  no changes")
     if dry_run or not changed:
@@ -5537,7 +5712,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "command",
         nargs="?",
-        help="a mode or timer name, or list | only | break | off | status | sync | screenzen | add | pull"
+        help="a mode or timer name, or list | only | break | pause | off | status | sync | screenzen"
+        " | add | pull"
         " | allow | end | export | install-agent | uninstall-agent",
     )
     p.add_argument(
@@ -5546,7 +5722,8 @@ def build_parser() -> argparse.ArgumentParser:
         help="export: output file; add: GROUP SITE [SITE…], or SITE|APP [SITE|APP…] [MODE…|all]"
         " to hold them under 'others' (asks the modes when none is named; with no words at"
         " a terminal, a picker of recent sites and installed apps); only: [GROUP…] [MINUTES] | end;"
-        " a capped mode, or a mode with --commit: [MINUTES]; allow: SITE [SITE…]",
+        " a capped mode, or a mode with --commit: [MINUTES]; allow: SITE [SITE…];"
+        " pause: DURATION (2d, 36h, 90m, 1d12h) | until YYYY-MM-DD[THH:MM] | end",
     )
     p.add_argument(
         "--dry-run", action="store_true", help="screenzen, pull: show changes only"
@@ -5633,6 +5810,8 @@ def main() -> None:
             cmd_off(cfg)
         case "break":
             cmd_break(cfg, a.args, emergency=a.emergency)
+        case "pause":
+            cmd_pause(cfg, a.args)
         case "resume":  # internal: the detached waiter that 'break' starts
             cmd_resume(cfg)
         case "tick":  # internal: the launchd job; ends what is overdue, else silent
@@ -5716,7 +5895,7 @@ def catch_up(cfg: dict) -> None:
     capped stretch; else stay silent. The lock goes first because it is the one that
     lapses. Each step runs on its own, so one that fails (switch() exits) skips no
     other."""
-    for step in (commit_tick, end_break, end_only, end_capped, window_end):
+    for step in (commit_tick, end_break, end_only, end_capped, window_end, end_pause):
         try:
             with notify_once(step.__name__):
                 step(cfg)
