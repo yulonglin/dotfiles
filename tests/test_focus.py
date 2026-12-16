@@ -51,6 +51,7 @@ def isolated(monkeypatch, tmp_path):
     monkeypatch.setattr(ct, "DEFAULT_FILE", tmp_path / "default.json")
     monkeypatch.setattr(ct, "SCHEDULED_FILE", tmp_path / "scheduled.json")
     monkeypatch.setattr(ct, "WINDOW_FILE", tmp_path / "window.json")
+    monkeypatch.setattr(ct, "PAUSE_FILE", tmp_path / "pause.json")
     monkeypatch.setattr(ct, "NOTIFIED_FILE", tmp_path / "notified.json")
     monkeypatch.setattr(ct, "CONFIG_PATH", tmp_path / "no-note.md")
     monkeypatch.setattr(ct, "notify", lambda text: None)
@@ -5131,3 +5132,195 @@ def test_an_empty_app_name_is_refused_before_the_note_changes(tmp_path, monkeypa
     p.write_text(NOTE.replace("modes:\n", 'others:\n  "app: ": [research]\nmodes:\n'))
     with pytest.raises(SystemExit, match="names no site or app"):
         ct.load_config(p)
+
+
+# A pause: no blocking while travelling (Yulong, 2026-12-16).
+
+PAUSE_NOW = dt.datetime(2026, 11, 17, 10, 0)  # capped_env's clock
+
+
+@pytest.mark.parametrize(
+    "args, minutes, what",
+    [
+        (["2d"], 2 * 1440, "a 2-day pause"),
+        (["36h"], 36 * 60, "a 36-hour pause"),
+        (["90m"], 90, "a 90-minute pause"),
+        (["1d12h"], 36 * 60, "a 1d12h pause"),
+        (["until", "2026-11-18T18:30"], 32 * 60 + 30, "a pause until Wed 18 Nov 18:30"),
+        (["until", "2026-11-19"], 38 * 60, "a pause until Thu 19 Nov 00:00"),
+    ],
+)
+def test_a_pause_duration_is_parsed(args, minutes, what):
+    until, said = ct.parse_pause(args, PAUSE_NOW)
+    assert until == (PAUSE_NOW + dt.timedelta(minutes=minutes)).timestamp()
+    assert said == what
+
+
+@pytest.mark.parametrize(
+    "args",
+    [[], ["2"], ["2w"], ["d2"], ["until"], ["until", "friday"], ["2d", "x"]],
+)
+def test_a_bad_pause_duration_is_refused(args):
+    with pytest.raises(SystemExit, match="usage: focus pause"):
+        ct.parse_pause(args, PAUSE_NOW)
+
+
+def test_a_pause_is_capped_and_cannot_end_in_the_past():
+    with pytest.raises(SystemExit, match="at most 14 days"):
+        ct.parse_pause(["15d"], PAUSE_NOW)
+    with pytest.raises(SystemExit, match="before it starts"):
+        ct.parse_pause(["until", "2026-11-17T09:00"], PAUSE_NOW)
+
+
+def test_a_pause_stops_the_mode_ends_a_break_and_a_stretch_and_keeps_its_reason(
+    capped_env, monkeypatch
+):
+    cfg, blocks, clock, _, _ = capped_env
+    monkeypatch.setattr(ct, "loosening_reason", lambda what, command, **k: "travel")
+    ct.write_state(ct.BREAK_FILE, {"modes": ["research"], "until": clock.now + 600})
+    ct.write_state(
+        ct.CAPPED_FILE, {"mode": "research", "until": clock.now + 600, "back": []}
+    )
+    ct.cmd_pause(cfg, ["2d"])
+    assert on(blocks) == []
+    assert not ct.BREAK_FILE.exists() and not ct.CAPPED_FILE.exists()
+    p = ct.active_pause()
+    assert p["reason"] == "travel" and p["until"] == clock.now + 2 * 86400
+    # Nothing ended by the pause comes back while it runs.
+    ct.catch_up(cfg)
+    assert on(blocks) == []
+    ct.cmd_pause(cfg, ["end"])
+    assert ct.read_pause() is None
+
+
+def test_a_pause_asks_the_sentence_and_a_reason_like_off(capped_env, monkeypatch):
+    cfg, *_ = capped_env
+    asked = []
+    monkeypatch.setattr(
+        ct, "loosening_reason", lambda what, command, **k: asked.append(what) or "why"
+    )
+    ct.cmd_pause(cfg, ["2d"])
+    assert asked == ["a 2-day pause"]
+    ct.cmd_pause(cfg, ["1d"])  # shortening only tightens: nothing asked
+    assert asked == ["a 2-day pause"]
+    ct.cmd_pause(cfg, ["3d"])  # lengthening asks again
+    assert asked == ["a 2-day pause", "a 3-day pause"]
+
+
+def test_an_agents_pause_waits_like_any_loosening(capped_env, monkeypatch):
+    cfg, blocks, _, _, _ = capped_env
+    monkeypatch.setenv("CLAUDECODE", "1")
+    with pytest.raises(SystemExit) as e:
+        ct.cmd_pause(cfg, ["2d"])
+    assert e.value.code == 3
+    assert ct.read_pause() is None and on(blocks) == ["mode: research"]
+
+
+def test_a_committed_block_refuses_a_pause(capped_env):
+    cfg, blocks, _, _, _ = capped_env
+    ct.write_commit(
+        {"mode": "research", "until": 2_000_000_000, "locked_to": 0, "pending": []}
+    )
+    with pytest.raises(SystemExit, match="a pause is refused"):
+        ct.cmd_pause(cfg, ["2d"])
+    assert ct.read_pause() is None and on(blocks) == ["mode: research"]
+
+
+def test_a_pause_ends_an_only_session_without_bringing_its_mode_back(capped_env):
+    cfg, blocks, clock, _, _ = capped_env
+    blocks["mode: research"]["enabled"] = "false"
+    ct.write_only(
+        {"groups": ["papers"], "until": clock.now + 600, "back": ["research"]}
+    )
+    ct.cmd_pause(cfg, ["2d"])
+    assert ct.read_only() is None and on(blocks) == []
+
+
+def tick_steps(monkeypatch):
+    ran = []
+    for step in ("default_start", "scheduled_start", "window_start"):
+        monkeypatch.setattr(ct, step, lambda cfg, s=step: ran.append(s))
+    monkeypatch.setattr(ct, "sz_reconcile", lambda cfg: None)
+    return ran
+
+
+def test_the_tick_starts_nothing_while_paused(capped_env, monkeypatch):
+    cfg, _, clock, _, _ = capped_env
+    ran = tick_steps(monkeypatch)
+    ct.write_state(ct.PAUSE_FILE, {"until": clock.now + 3600, "reason": "travel"})
+    ct.cmd_tick(cfg)
+    assert ran == []
+    assert ct.read_state(ct.DEFAULT_FILE) is None  # the day is not used up
+
+
+def test_the_tick_clears_a_pause_at_its_end_and_starts_as_usual(
+    capped_env, monkeypatch
+):
+    cfg, _, clock, _, notes = capped_env
+    ran = tick_steps(monkeypatch)
+    ct.write_state(ct.PAUSE_FILE, {"until": clock.now - 1, "reason": "travel"})
+    ct.cmd_tick(cfg)
+    assert ct.read_pause() is None and "pause over" in notes[-1]
+    assert ran == ["default_start", "scheduled_start", "window_start"]
+
+
+def test_a_pause_switches_every_focus_group_off_but_keeps_the_block_groups(
+    tmp_path, monkeypatch
+):
+    p = tmp_path / "note.md"
+    p.write_text(
+        NOTE.replace(
+            "blocklists:\n",
+            'blocklists:\n  screenzen:\n    "🚫 chat": {block: [chat]}\n',
+        )
+    )
+    cfg = ct.load_config(p)
+    shared = {
+        "groupName": "✅ focus: shared",
+        "id": "A",
+        "isDisabled": False,
+        "alwaysActive": True,
+        "customSites": [],
+        "apps": [],
+    }
+    chat = {"groupName": "🚫 chat", "isDisabled": False, "customSites": [], "apps": []}
+    monkeypatch.setattr(ct, "sz_export", lambda: b"")
+    monkeypatch.setattr(ct, "sz_groups", lambda raw: [shared, chat])
+    monkeypatch.setattr(ct, "read_blocks", dict)
+    monkeypatch.setattr(
+        ct, "sz_app", lambda name, t: {**t, "appName": name, "appBundle": name}
+    )
+    ct.write_state(ct.PAUSE_FILE, {"until": 2_000_000_000, "reason": None})
+    loosen = ct.cmd_screenzen(cfg, dry_run=True, modes=[], quiet=True)
+    assert "screenzen:every-site" in loosen
+    assert shared["isDisabled"] and not chat["isDisabled"]
+    # Once the pause is over, no mode has its shared group on again.
+    ct.PAUSE_FILE.unlink()
+    ct.cmd_screenzen(cfg, dry_run=True, modes=[], quiet=True)
+    assert not shared["isDisabled"] and not chat["isDisabled"]
+
+
+def test_an_agents_approved_pause_is_not_held_again_by_screenzen(
+    cfg, tmp_path, monkeypatch
+):
+    installed_screenzen(tmp_path, monkeypatch)
+    monkeypatch.setenv("CLAUDECODE", "1")
+    ct.write_state(ct.PAUSE_FILE, {"until": 2_000_000_000, "reason": None})
+    writes = []
+    monkeypatch.setattr(
+        ct,
+        "cmd_screenzen",
+        lambda cfg, dry_run, **k: (
+            ["screenzen:every-site"] if dry_run else writes.append(k["modes"])
+        ),
+    )
+    assert ct.sz_follow(cfg, [], switched=True)
+    assert writes == [[]]
+
+
+def test_status_shows_the_pause_and_its_reason(cfg, monkeypatch):
+    end = dt.datetime(2026, 12, 18, 18, 30)
+    monkeypatch.setattr(ct.time, "time", lambda: end.timestamp() - 3600)
+    ct.write_state(ct.PAUSE_FILE, {"until": end.timestamp(), "reason": "travelling"})
+    line = ct.status_headline(cfg, {})
+    assert "paused until Fri 18 Dec 18:30 (reason: travelling)" in line
