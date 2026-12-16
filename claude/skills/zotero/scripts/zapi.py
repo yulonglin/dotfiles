@@ -90,9 +90,15 @@ def upload_file(parent, path, title, content_type="application/pdf", url=""):
                    "title": title, "url": url, "contentType": content_type, "charset": "",
                    "filename": fn, "tags": [], "relations": {}}])[0]
     mtime = int(os.path.getmtime(path) * 1000)
-    auth = req("POST", f"/items/{key}/file",
+    try:
+        auth = req("POST", f"/items/{key}/file",
                urllib.parse.urlencode({"md5": md5, "filename": fn, "filesize": len(blob), "mtime": mtime}),
                {"Content-Type": "application/x-www-form-urlencoded", "If-None-Match": "*"})
+    except RuntimeError as e:
+        trash(key)  # don't leave an empty attachment behind
+        if "exceed quota" in str(e):
+            raise QuotaFull(str(e))
+        raise
     if auth.get("exists"):
         return key
     body = auth["prefix"].encode("latin-1") + blob + auth["suffix"].encode("latin-1")
@@ -102,3 +108,14 @@ def upload_file(parent, path, title, content_type="application/pdf", url=""):
     req("POST", f"/items/{key}/file", urllib.parse.urlencode({"upload": auth["uploadKey"]}),
         {"Content-Type": "application/x-www-form-urlencoded", "If-None-Match": "*"}, raw=True)
     return key
+
+
+class QuotaFull(RuntimeError):
+    pass
+
+
+def link_file(parent, path, title):
+    """Attach a local file by path (no upload; opens on this Mac only, does not sync)."""
+    return create([{"itemType": "attachment", "parentItem": parent, "linkMode": "linked_file",
+                    "title": title, "path": os.path.abspath(path), "contentType": "application/pdf",
+                    "charset": "", "tags": [], "relations": {}}])[0]
