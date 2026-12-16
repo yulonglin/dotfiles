@@ -343,7 +343,8 @@ def _run_main(monkeypatch, tmp_path, argv: list[str], comments: list[str]):
     monkeypatch.setattr(b2g, "upload", upload)
     monkeypatch.setattr(b2g, "box_pass", lambda doc_id: None)
     monkeypatch.setattr(b2g, "write_manifest", lambda doc_id, s: None)
-    monkeypatch.setattr(sys, "argv", ["bear2gdoc.py", "NOTE", "--out", str(tmp_path), "--doc-id", "DOC", *argv])
+    # --no-llm-clean: the LLM clean-up would fetch an API key and call the API (tests/test_bear2gdoc_llm_clean.py covers it)
+    monkeypatch.setattr(sys, "argv", ["bear2gdoc.py", "NOTE", "--out", str(tmp_path), "--doc-id", "DOC", "--no-llm-clean", *argv])
     assert b2g.main() == 0
     return calls
 
