@@ -8,7 +8,7 @@ internal markup is left (--strict), since nobody reviews the diff. An entry past
 dropped without touching the doc; when none are left, the agent removes itself. A desktop
 notification fires when a sync expires and the first time a run is blocked or fails.
 
-  bear2gdoc-sync add NOTE_ID --doc-id DOC_ID [--expires 7d|2026-12-16]
+  bear2gdoc-sync add NOTE_ID --doc-id DOC_ID [--expires 7d|2026-12-16|never]
   bear2gdoc-sync list
   bear2gdoc-sync run [--force]        # what the agent runs; --force ignores the 30-min spacing
   bear2gdoc-sync remove NOTE_ID
@@ -50,7 +50,10 @@ def now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def parse_expiry(text: str) -> datetime:
+def parse_expiry(text: str) -> datetime | None:
+    """None means the sync never expires."""
+    if text == "never":
+        return None
     m = re.fullmatch(r"(\d+)([dh])", text)
     if m:
         n = int(m.group(1))
@@ -63,6 +66,10 @@ def parse_expiry(text: str) -> datetime:
 
 def local(iso: str | None) -> str:
     return datetime.fromisoformat(iso).astimezone().strftime("%a %d %b %H:%M %Z") if iso else "never"
+
+
+def until(e: dict) -> str:
+    return f"until {when(e['expires'])}" if e.get("expires") else "with no expiry"
 
 
 class Registry:
@@ -191,14 +198,14 @@ def sync_one(note_id: str, e: dict) -> None:
                      3: "the patcher cannot express this change yet; doc left unchanged"}.get(res.returncode, f"exporter failed (exit {res.returncode})")
             notify("Bear → Google Doc sync blocked", note_id,
                    f"Blocked {when(e['last_run'])}: {short}. Doc last updated {when(e.get('last_upload'))}; "
-                   f"retries every 30 min until {when(e['expires'])}.", e)
+                   f"retries every 30 min {until(e)}.", e)
 
 
 def cmd_run(force: bool) -> int:
     with Registry() as reg:
         for note_id in list(reg):
             e = reg[note_id]
-            if now() >= datetime.fromisoformat(e["expires"]):
+            if e.get("expires") and now() >= datetime.fromisoformat(e["expires"]):
                 log(f"{note_id} expired at {e['expires']}; dropped, doc left as last uploaded")
                 notify("Bear → Google Doc sync ended", note_id,
                        f"Stopped {when(e['expires'])} (started {when(e.get('added'))}). "
@@ -218,14 +225,16 @@ def cmd_run(force: bool) -> int:
 
 def cmd_add(a: argparse.Namespace) -> int:
     with Registry() as reg:
+        exp = parse_expiry(a.expires)
         reg[a.note_id] = {
             "doc_id": a.doc_id,
-            "expires": parse_expiry(a.expires).isoformat(timespec="seconds"),
+            "expires": exp.isoformat(timespec="seconds") if exp else None,
             "added": now().isoformat(timespec="seconds"),
         }
-        exp = reg[a.note_id]["expires"]
+        entry = reg[a.note_id]
     install_agent()  # RunAtLoad syncs straight away
-    print(f"{paint('syncing', '32')} {a.note_id} -> https://docs.google.com/document/d/{a.doc_id}/edit every {INTERVAL // 60} min until {local(exp)}")
+    print(f"{paint('syncing', '32')} {a.note_id} -> https://docs.google.com/document/d/{a.doc_id}/edit every {INTERVAL // 60} min "
+          + (f"until {local(entry['expires'])}" if entry["expires"] else "with no expiry (stop it with remove)"))
     print(paint(f"log: {LOG}", "2"))
     return 0
 
@@ -252,7 +261,7 @@ def cmd_list() -> int:
         st = e.get("status", "not run yet")
         tone = "32" if st in ("uploaded", "unchanged") else "33" if st == "not run yet" else "31"
         print(f"{paint(note_id, '1')}\n  doc      https://docs.google.com/document/d/{e['doc_id']}/edit\n"
-              f"  expires  {local(e['expires'])}\n  last run {local(e.get('last_run'))} ({paint(st, tone)})\n"
+              f"  expires  {local(e['expires']) if e.get('expires') else 'never'}\n  last run {local(e.get('last_run'))} ({paint(st, tone)})\n"
               f"  uploaded {local(e.get('last_upload'))}")
     if not entries:
         print(paint("no syncs registered", "2"))
@@ -267,7 +276,7 @@ def main() -> int:
     p = sub.add_parser("add", help="register a note and (re)load the agent")
     p.add_argument("note_id")
     p.add_argument("--doc-id", required=True, help="Google Doc to overwrite (create it first with bear2gdoc.py)")
-    p.add_argument("--expires", default="7d", help="Nd, Nh, or an ISO date/time in local time (default 7d)")
+    p.add_argument("--expires", default="7d", help="Nd, Nh, an ISO date/time in local time, or never (default 7d)")
     sub.add_parser("list", help="show registered syncs and their last result")
     p = sub.add_parser("run", help="sync every due, unexpired note (the agent runs this)")
     p.add_argument("--force", action="store_true", help="sync now even if the last run was under 30 min ago")
