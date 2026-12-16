@@ -316,6 +316,27 @@ A figure taller than a page (about 650 pt at full width) overflows in Docs; spli
 
 Bear lets a table or a list start directly under a line of text; the script adds the blank line Markdown needs, or the table or list arrives as literal pipes and dashes. Any `[[`, tag, FIXME, callout marker or local path that survives is listed under `leftovers`, and `--strict` then refuses the upload.
 
+## Two-way sync of Google Doc tabs: `gdoc-tab-sync`
+
+Use it when the **Google Doc is the home** and someone else writes in it (a collaborator's research log, prompt tabs), and Yulong wants each tab as a Bear note he can read and edit. `bear2gdoc-sync` is the opposite case: Bear is the home and the doc is a copy, rebuilt from the note, which would overwrite a collaborator's edits and formatting. The exception is recorded in `rules/safety.md` ("Keep one copy").
+
+```
+gdoc-tab-sync tabs DOC_ID                                      # tab IDs and titles, [synced] marks
+gdoc-tab-sync add DOC_ID --tab t.xxx --tab t.yyy [--follow-children]
+gdoc-tab-sync list                                             # status per tab; a held tab says why
+gdoc-tab-sync resolve t.xxx --keep doc|bear
+gdoc-tab-sync remove t.xxx
+```
+
+- **One note per tab**, titled `<tab> · <doc title>`, tagged `#gdoc/synced`, with a Scratch callout naming the doc and how the sync works, then a `---` line. Everything below that line is the tab, one doc paragraph per line. Prompts kept in 1×1 tables become fenced code blocks; other tables become Markdown tables.
+- **Every 5 minutes, with no expiry**, a launchd agent (`com.user.gdoc-tab-sync`) runs a three-way merge against the base saved at the last sync. A doc-only change rewrites the note body; the old note goes to `~/.local/state/gdoc-tab-sync/backups/`. A note-only change goes into the doc as text edits in place, with the tab ID on every request and `requiredRevisionId`, so it never lands in the wrong tab or over a concurrent edit. Changes on both sides, on lines that are not neighbours, are merged.
+- **The doc's formatting is never rebuilt.** Untouched paragraphs keep every style (checked on 16 Dec 2026 on a copy of the derisk doc: no style change outside the edited paragraphs in five tabs). Changed text inherits its paragraph's font and colour and takes bold, italic, strikethrough and links from the Markdown line.
+- **The sync holds a tab instead of guessing.** Nothing is written and a notification fires when both sides touched the same or neighbouring lines, or when a note edit needs the doc's structure: an image, a person, a date or a rich link (shown in `⟦⟧`), a table's shape, a code fence, or a bullet's nesting level. Make that change in the doc, then `resolve --keep doc`; or `--keep bear` to write the note's differences into the doc.
+- `--follow-children` registers, on every run, any tab later added under the given tabs, so a new prompt tab under the research log gets its own note automatically.
+- Like `bear2gdoc-sync`, it runs outside the sandbox and refuses to install its agent from a worktree. Registry, bases and backups live in `~/.local/state/gdoc-tab-sync/`; the log is `~/Library/Logs/gdoc-tab-sync.log`.
+
+`bear2gdoc-sync add ... --expires never` keeps a one-way Bear → doc sync running until `remove`.
+
 ## Conventions
 
 - **Todos and separate points are bullet lists, one item per line.** A task is its own `- [ ]` line so it can be ticked; sub-points nest two spaces under their parent. Never pack several items into one line with commas, semicolons or "then" — `- [ ] 19:30 session 2 — jobs 20m; then pings: A, B, C` becomes a `session 2` line with `jobs` and `pings` nested under it and A, B, C nested under `pings`. Match the marker the note already uses (`- [ ]` in a task list, `-` in a plain list).
