@@ -180,7 +180,7 @@
       },
       {
         "model": "astra",
-        "label": "GPT-6.2 Astra",
+        "label": "GPT-6.3 Astra",
         "description": "ChatGPT subscription (Codex)"
       },
       {
@@ -1007,10 +1007,10 @@
     "claude-opus-5-5": {
       "effortLevel": "medium"
     },
-    "gpt-6.2-astra": {
+    "gpt-6.3-astra": {
       "autoCompactWindow": 258400
     },
-    "gpt-6.2-astra-fast": {
+    "gpt-6.3-astra-fast": {
       "autoCompactWindow": 258400
     },
     "astra": {
@@ -1019,10 +1019,10 @@
     "astra-fast": {
       "autoCompactWindow": 258400
     },
-    "gpt-6.3-astra": {
+    "gpt-6.2-astra": {
       "autoCompactWindow": 258400
     },
-    "gpt-6.3-astra-fast": {
+    "gpt-6.2-astra-fast": {
       "autoCompactWindow": 258400
     },
     "gpt-6-astra": {
