@@ -149,3 +149,47 @@ def test_empty_bullet_prefix_survives_rstrip():
     assert m.split_prefix("1.") == ("1. ", "")
     assert m.split_prefix("##") == ("## ", "")
     assert m.split_prefix("1.000") == ("", "1.000")
+
+
+# ---- regressions from the 16 Dec 2026 review
+
+
+def test_url_with_parentheses_parses_whole():
+    plain, attrs = m.parse_inline("[Foo](https://en.wikipedia.org/wiki/Foo_(bar)) after")
+    assert plain == "Foo after"
+    assert attrs[0][3] == "https://en.wikipedia.org/wiki/Foo_(bar)"
+
+
+def test_unclosed_markers_stay_literal():
+    assert m.parse_inline("5 * 3 = 15")[0] == "5 * 3 = 15"
+    assert m.parse_inline("see [1] and [docs](https://x.org)")[0] == "see [1] and docs"
+    assert m.parse_inline("snake_case")[0] == "snake_case"
+
+
+def test_shortened_paragraph_restyle_stays_in_its_paragraph():
+    units = m.render_tab(make_tab())
+    lines = m.lines_of(units)
+    local = list(lines)
+    local[4] = "# c"
+    reqs = m.plan(units, m.merge(lines, lines, local)[0], TAB)
+    p = units[4].paras[0]
+    style = next(r["updateParagraphStyle"] for r in reqs if "updateParagraphStyle" in r)
+    assert style["range"]["startIndex"] == p.start and style["range"]["endIndex"] == p.start + 1
+
+
+def test_unequal_hunk_pairs_by_similarity_not_position():
+    assert m.pair_lines(["# Alpha", "Beta gamma delta"], ["Inserted", "# Alpha2", "Beta gamma delta!"]) == [(0, 1), (1, 2)]
+
+
+def test_numbered_vs_bulleted_change_holds():
+    units = m.render_tab(make_tab())
+    lines = m.lines_of(units)
+    local = list(lines)
+    local[2] = "1. first bullet"
+    with pytest.raises(m.Hold):
+        m.plan(units, m.merge(lines, lines, local)[0], TAB)
+
+
+def test_canon_ignores_markdown_spelling():
+    assert m.canon(["2. two", "a \\[1\\] b"]) == m.canon(["1. two", "a [1] b"])
+    assert m.canon(["a *b*"]) != m.canon(["a b"])

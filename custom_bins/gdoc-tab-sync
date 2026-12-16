@@ -89,6 +89,7 @@ class Para:
     container: str
     prev: "Para | None" = None   # previous paragraph in the same container
     last: bool = False           # last paragraph of its container
+    suggested: bool = False      # holds a pending suggested insertion or deletion
 
     @property
     def plain(self) -> str:
@@ -196,7 +197,9 @@ def build_para(el: dict, lists: dict, container: str) -> Para:
             link = st.get("link", {})
             hid = link.get("heading", {}).get("id") or link.get("headingId")
             bid = link.get("bookmark", {}).get("id") or link.get("bookmarkId")
-            url = link.get("url") or (f"#heading={hid}" if hid else None) or (f"#bookmark={bid}" if bid else None)
+            ltab = (link.get("heading") or link.get("bookmark") or {}).get("tabId")
+            at = f"@{ltab}" if ltab else ""
+            url = link.get("url") or (f"#heading={hid}{at}" if hid else None) or (f"#bookmark={bid}{at}" if bid else None)
             segs.append(Seg(t, e["startIndex"], e["startIndex"] + u16(t), False,
                             (bool(st.get("bold")), bool(st.get("italic")), bool(st.get("strikethrough")), url)))
         else:
@@ -207,8 +210,10 @@ def build_para(el: dict, lists: dict, container: str) -> Para:
         levels = lists.get(p["bullet"]["listId"], {}).get("listProperties", {}).get("nestingLevels", [])
         glyph = levels[level].get("glyphType", "") if level < len(levels) else ""
         bullet = (level, glyph in ("DECIMAL", "ZERO_DECIMAL", "UPPER_ALPHA", "ALPHA", "UPPER_ROMAN", "ROMAN"))
-    return Para(el["startIndex"], el["endIndex"], segs, p.get("paragraphStyle", {}).get("namedStyleType", "NORMAL_TEXT"),
+    para = Para(el["startIndex"], el["endIndex"], segs, p.get("paragraphStyle", {}).get("namedStyleType", "NORMAL_TEXT"),
                 bullet, container)
+    para.suggested = "suggestedInsertionIds" in json.dumps(p) or "suggestedDeletionIds" in json.dumps(p)
+    return para
 
 
 def link_containers(paras: list) -> None:
@@ -225,8 +230,10 @@ def escape(text: str, *, cell: bool = False, line_start: bool = False) -> str:
     for i, c in enumerate(text):
         nxt = text[i + 1] if i + 1 < len(text) else ""
         prev = text[i - 1] if i else ""
-        if c in "\\*_`[]~":
+        if c in "\\*`[]":
             out.append("\\" + c)
+        elif c == "~" and (nxt == "~" or prev == "~"):
+            out.append("\\~")
         elif c == "=" and nxt == "=":
             out.append("\\=")
         elif c == "#" and nxt and not nxt.isspace() and (not prev or prev.isspace()):
@@ -290,33 +297,59 @@ def parse_inline(s: str) -> tuple[str, list]:
             plain.append(c)
             attrs.append((bold, italic, strike))
 
+    opens: list[tuple[int, int, str, int]] = []  # (plain start, index of ], url, index after ))
+
+    def closes(marker: str, frm: int) -> bool:
+        k = frm
+        while True:
+            k = s.find(marker, k)
+            if k < 0:
+                return False
+            if s[k - 1] != "\\":
+                return True
+            k += 1
+
+    def link_at(k: int) -> tuple[int, str, int] | None:
+        """For '[' at k: (index of the matching ']', url, index after ')') when it is a real link."""
+        j = k + 1
+        while j < n and s[j] != "]":
+            j += 2 if s[j] == "\\" else 1
+        if j + 1 >= n or s[j + 1] != "(":
+            return None
+        depth, e = 1, j + 2
+        while e < n and depth:
+            if s[e].isspace():
+                return None
+            depth += {"(": 1, ")": -1}.get(s[e], 0)
+            e += 1
+        return (j, s[j + 2: e - 1], e) if depth == 0 else None
+
     while i < n:
         c = s[i]
-        if c == "\\" and i + 1 < n and not s[i + 1].isalnum() and not s[i + 1].isspace():
+        if opens and i == opens[-1][1]:
+            start, _, url, end = opens.pop()
+            for k in range(start, len(plain)):
+                linked[k] = url
+            i = end
+        elif c == "\\" and i + 1 < n and not s[i + 1].isalnum() and not s[i + 1].isspace():
             add(s[i + 1])
             i += 2
         elif c == "⟦" and "⟧" in s[i:]:
             j = s.index("⟧", i)
             add(s[i: j + 1])
             i = j + 1
-        elif s.startswith("**", i):
+        elif s.startswith("**", i) and (bold or (i + 2 < n and not s[i + 2].isspace() and closes("**", i + 2))):
             bold = not bold
             i += 2
-        elif s.startswith("~~", i):
+        elif s.startswith("~~", i) and (strike or (i + 2 < n and not s[i + 2].isspace() and closes("~~", i + 2))):
             strike = not strike
             i += 2
-        elif c == "*":
+        elif c == "*" and not s.startswith("**", i) and (italic or (i + 1 < n and not s[i + 1].isspace() and closes("*", i + 1))):
             italic = not italic
             i += 1
-        elif c == "[" and re.search(r"\]\([^)\s]*\)", s[i:]):
-            links.append(len(plain))
+        elif c == "[" and (lk := link_at(i)):
+            opens.append((len(plain), *lk))
             i += 1
-        elif c == "]" and links and s.startswith("](", i) and ")" in s[i:]:
-            j = s.index(")", i)
-            url = s[i + 2: j]
-            for k in range(links.pop(), len(plain)):
-                linked[k] = url
-            i = j + 1
         else:
             add(c)
             i += 1
@@ -395,16 +428,22 @@ def rng(a: int, b: int, tab: str) -> dict:
     return {"startIndex": a, "endIndex": b, "tabId": tab}
 
 
-def style_req(a: int, b: int, attrs: tuple, tab: str) -> dict:
+def style_req(a: int, b: int, attrs: tuple, tab: str, unlink_look: bool = False) -> dict:
+    """Set bold/italic/strikethrough/link on [a, b). unlink_look also clears the underline and colour that
+    text typed right after a link inherits from it."""
     bold, italic, strike, url = attrs
     style = {"bold": bold, "italic": italic, "strikethrough": strike}
-    if url and url.startswith("#heading="):
-        style["link"] = {"heading": {"id": url[9:], "tabId": tab}}
-    elif url and url.startswith("#bookmark="):
-        style["link"] = {"bookmark": {"id": url[10:], "tabId": tab}}
-    elif url:
+    fields = "bold,italic,strikethrough,link"
+    for kind in ("heading", "bookmark"):
+        if url and url.startswith(f"#{kind}="):
+            ident, _, ltab = url[len(kind) + 2:].partition("@")
+            style["link"] = {kind: {"id": ident, "tabId": ltab or tab}}
+    if url and not url.startswith("#"):
         style["link"] = {"url": url}
-    return {"updateTextStyle": {"range": rng(a, b, tab), "textStyle": style, "fields": "bold,italic,strikethrough,link"}}
+    if unlink_look and not url:
+        style["underline"] = False
+        fields += ",underline,foregroundColor"
+    return {"updateTextStyle": {"range": rng(a, b, tab), "textStyle": style, "fields": fields}}
 
 
 def attr_runs(attrs: list, lo: int, hi: int) -> list[tuple[int, int, tuple]]:
@@ -422,11 +461,13 @@ def attr_runs(attrs: list, lo: int, hi: int) -> list[tuple[int, int, tuple]]:
 def para_style_reqs(p: Para, old_prefix: str, new_prefix: str, tab: str, where: tuple[int, int] | None = None) -> list:
     if old_prefix == new_prefix:
         return []
-    a, b = where or (p.start, p.end)
+    a, b = where or (p.start, p.start + 1)
     (oh, ob), (nh, nb) = prefix_meaning(old_prefix), prefix_meaning(new_prefix)
     reqs = []
     if ob and nb and ob[0] != nb[0]:
         raise Hold("a bullet's nesting level changed; change nesting in the doc")
+    if ob and nb and ob[1] != nb[1]:
+        raise Hold("a list changed between numbered and bulleted; change the list type in the doc")
     if ob and not nb:
         reqs.append({"deleteParagraphBullets": {"range": rng(a, b, tab)}})
     if nb and not ob:
@@ -450,6 +491,8 @@ def edit_para(p: Para, old_md: str, new_md: str, kind: str, tab: str) -> list:
         np_, nrest = split_prefix(new_md)
         oplain, oattrs = parse_inline(orest)
         nplain, nattrs = parse_inline(nrest)
+    if p.suggested:
+        raise Hold("the paragraph has a pending suggestion; accept or reject it in the doc first")
     true = p.plain
     # Markdown lines lose a paragraph's trailing (and, in table cells, leading) spaces; keep the doc's
     if oplain == true.rstrip():
@@ -495,10 +538,11 @@ def edit_para(p: Para, old_md: str, new_md: str, kind: str, tab: str) -> list:
         if ins:
             reqs.append({"insertText": {"location": {"index": da, "tabId": tab}, "text": ins}})
             if nattrs is not None:
+                after_link = a > 0 and oattrs[a - 1][3] is not None
                 off = da
                 for lo, hi, at in attr_runs(nattrs, a, len(nplain) - b):
                     w = u16(nplain[lo:hi])
-                    reqs.append(style_req(off, off + w, at, tab))
+                    reqs.append(style_req(off, off + w, at, tab, unlink_look=after_link))
                     off += w
     if kind != "code":
         reqs += para_style_reqs(p, op, np_, tab)
@@ -528,6 +572,7 @@ def insert_paras(anchor: Para, after: bool, lines: list[str], kind: str, tab: st
         reqs = [{"insertText": {"location": {"index": at, "tabId": tab}, "text": text + "\n"}}]
         cur = at
     anchor_prefix = para_prefix(anchor) if kind != "code" else ""
+    after_link = after and any(s.attrs and s.attrs[3] for s in anchor.segs[-1:])
     for pre, plain, attrs in parsed:
         w = u16(plain)
         if attrs is not None:
@@ -535,7 +580,7 @@ def insert_paras(anchor: Para, after: bool, lines: list[str], kind: str, tab: st
                 off = cur
                 for lo, hi, a in attr_runs(attrs, 0, len(plain)):
                     ww = u16(plain[lo:hi])
-                    reqs.append(style_req(off, off + ww, a, tab))
+                    reqs.append(style_req(off, off + ww, a, tab, unlink_look=after_link))
                     off += ww
             reqs += para_style_reqs(anchor, anchor_prefix, pre, tab, where=(cur, cur + w + 1))
         cur += w + 1
@@ -552,8 +597,9 @@ def plan(units: list[Unit], hunks: list[tuple[int, int, list[str]]], tab: str) -
 
     for r1, r2, new in hunks:
         old = units[r1:r2]
-        k = min(len(old), len(new))
-        for u, line in zip(old[:k], new[:k]):
+        pairs = pair_lines([u.md for u in old], new)
+        for i, j in pairs:
+            u, line = old[i], new[j]
             if u.md == line:
                 continue
             if u.kind == "row":
@@ -573,15 +619,16 @@ def plan(units: list[Unit], hunks: list[tuple[int, int, list[str]]], tab: str) -
                 groups.append(((u.start, 1), edit_para(u.paras[0], u.md, line, u.kind, tab)))
             else:
                 raise Hold(f"a structural line changed ({u.md[:40]!r}); change tables and code blocks in the doc")
-        extra_old, extra_new = old[k:], new[k:]
-        if extra_old:
-            if not all(editable(u) for u in extra_old):
-                raise Hold("lines removed include a table, code fence or image; remove those in the doc")
-            if any(u.paras[0].has_token for u in extra_old):
-                raise Hold("a removed line holds a ⟦⟧ element; remove images, people, dates and rich links in the doc")
-            # contiguous runs within one container
-            run: list[Para] = []
-            for u in extra_old + [None]:
+        paired_old = {i for i, _ in pairs}
+        paired_new = {j: i for i, j in pairs}
+        gone = [u for i, u in enumerate(old) if i not in paired_old]
+        if gone:
+            if not all(editable(u) for u in gone):
+                raise Hold("lines removed include a table row or code fence; remove those in the doc")
+            if any(u.paras[0].has_token or u.paras[0].suggested for u in gone):
+                raise Hold("a removed line holds a ⟦⟧ element or a pending suggestion; remove it in the doc")
+            run: list[Para] = []  # contiguous runs within one container
+            for u in gone + [None]:
                 p = u.paras[0] if u else None
                 if run and (p is None or p.container != run[-1].container or p.prev is not run[-1]):
                     first, last = run[0], run[-1]
@@ -594,31 +641,95 @@ def plan(units: list[Unit], hunks: list[tuple[int, int, list[str]]], tab: str) -
                     run = []
                 if p is not None:
                     run.append(p)
-        if extra_new:
-            if any(ln.startswith("|") or ln.startswith(FENCE) for ln in extra_new):
+        # each run of new lines goes after the nearest kept line above it, else before the nearest one below
+        j = 0
+        while j < len(new):
+            if j in paired_new:
+                j += 1
+                continue
+            k = j
+            while k < len(new) and k not in paired_new:
+                k += 1
+            block = new[j:k]
+            if any(ln.startswith("|") or ln.startswith(FENCE) for ln in block):
                 raise Hold("new lines add a table or a code fence; add those in the doc")
-            # extra new lines go after the last line kept from this hunk (or before the line that follows it)
-            prev = units[r1 + k - 1] if r1 + k > 0 else None
-            nxt = units[r2] if r2 < len(units) else None
+            above = [paired_new[x] for x in range(j) if x in paired_new]
+            below = [paired_new[x] for x in range(k, len(new)) if x in paired_new]
+            prev = old[above[-1]] if above else (units[r1 - 1] if r1 > 0 else None)
+            nxt = old[below[0]] if below else (units[r2] if r2 < len(units) else None)
             if prev is not None and editable(prev):
-                groups.append(((prev.paras[0].end - 1, 2), insert_paras(prev.paras[0], True, extra_new, prev.kind, tab)))
+                groups.append(((prev.paras[0].end - 1, 2), insert_paras(prev.paras[0], True, block, prev.kind, tab)))
             elif nxt is not None and editable(nxt):
-                groups.append(((nxt.paras[0].start, 0), insert_paras(nxt.paras[0], False, extra_new, nxt.kind, tab)))
+                groups.append(((nxt.paras[0].start, 0), insert_paras(nxt.paras[0], False, block, nxt.kind, tab)))
             else:
                 raise Hold("new lines sit next to a table or image with no paragraph to attach to; add them in the doc")
+            j = k
     groups.sort(key=lambda g: g[0], reverse=True)
     return [r for _, reqs in groups for r in reqs]
 
 
 # ---------------------------------------------------------------- three-way merge
 
+def pair_lines(old: list[str], new: list[str]) -> list[tuple[int, int]]:
+    """Which old line each new line rewrites. Equal counts pair by position (a line rewritten in place keeps
+    its paragraph); otherwise an order-preserving alignment that maximises similarity, pairing only lines
+    at least half alike, so an inserted line never takes over a neighbouring paragraph."""
+    if len(old) == len(new):
+        return list(zip(range(len(old)), range(len(new))))
+    n, m = len(old), len(new)
+    score = [[0.0] * (m + 1) for _ in range(n + 1)]
+    for i in range(n - 1, -1, -1):
+        for j in range(m - 1, -1, -1):
+            r = difflib.SequenceMatcher(None, old[i], new[j], autojunk=False).ratio()
+            score[i][j] = max(score[i + 1][j], score[i][j + 1], (r + score[i + 1][j + 1]) if r >= 0.5 else -1)
+    out, i, j = [], 0, 0
+    while i < n and j < m:
+        r = difflib.SequenceMatcher(None, old[i], new[j], autojunk=False).ratio()
+        if r >= 0.5 and score[i][j] == r + score[i + 1][j + 1]:
+            out.append((i, j))
+            i, j = i + 1, j + 1
+        elif score[i][j] == score[i + 1][j]:
+            i += 1
+        else:
+            j += 1
+    return out
+
+
+def canon(lines: list[str]) -> list[str]:
+    """A comparison key per line that ignores Markdown spelling (escapes, list numbers, trailing spaces),
+    so a note and a doc that say the same thing compare equal."""
+    out, fence = [], False
+    for ln in lines:
+        if ln == FENCE:
+            fence = not fence
+            out.append(ln)
+        elif fence:
+            out.append("C\0" + ln)
+        elif ln.startswith("|"):
+            out.append("R\0" + json.dumps([[canon_para(x) for x in c.split("<br>")] for c in split_cells(ln)]))
+        else:
+            out.append(canon_para(ln))
+    return out
+
+
+def canon_para(line: str) -> str:
+    pre, rest = split_prefix(line)
+    plain, attrs = parse_inline(rest)
+    k = len(plain.rstrip())
+    return json.dumps([prefix_meaning(pre), plain[:k], attrs[:k]])
+
+
 def hunks_between(a: list[str], b: list[str]) -> list[tuple[int, int, int, int]]:
     sm = difflib.SequenceMatcher(None, a, b, autojunk=False)
     return [(i1, i2, j1, j2) for tag, i1, i2, j1, j2 in sm.get_opcodes() if tag != "equal"]
 
 
-def merge(base: list[str], remote: list[str], local: list[str]) -> tuple[list, list[str]]:
-    """Local hunks re-expressed on remote indices, and the expected merged lines. Raises Hold on overlap."""
+def merge(base: list[str], remote: list[str], local: list[str],
+          remote_lines: list[str] | None = None, local_lines: list[str] | None = None) -> tuple[list, list[str]]:
+    """Local hunks re-expressed on remote indices, and the expected merged lines. Raises Hold on overlap.
+    base/remote/local are comparison keys (canon); the *_lines are the text to write (default: the keys)."""
+    remote_lines = remote if remote_lines is None else remote_lines
+    local_lines = local if local_lines is None else local_lines
     r_h = hunks_between(base, remote)
     l_h = hunks_between(base, local)
     for i1, i2, _, _ in l_h:
@@ -643,8 +754,8 @@ def merge(base: list[str], remote: list[str], local: list[str]) -> tuple[list, l
             r1 = r2 = 0
         else:
             raise Hold("the doc and the note changed the same lines")
-        out.append((r1, r2, local[j1:j2]))
-    expected = list(remote)
+        out.append((r1, r2, local_lines[j1:j2]))
+    expected = list(remote_lines)
     for r1, r2, new in sorted(out, key=lambda h: h[0], reverse=True):
         expected[r1:r2] = new
     return out, expected
@@ -865,15 +976,17 @@ def register(reg: dict, doc: dict, tab: dict) -> dict:
     try:
         note_id = json.loads(res.stdout)["id"]
     except (ValueError, KeyError):
-        sys.exit(f"bearcli create failed: {res.stderr.strip() or res.stdout.strip()}")
+        raise Retry(f"bearcli create failed: {res.stderr.strip() or res.stdout.strip()}")
+    # recorded before the first write, so a failure below holds this tab instead of making a new note next run
+    reg["tabs"][tid] = {"doc_id": doc["documentId"], "tab_id": tid, "tab_title": ttitle, "note_id": note_id,
+                        "doc_name": doc["title"], "added": stamp(), "status": "held: first write not finished", "held": True}
     _, h = bear_read(note_id)
     bear_write(note_id, content, h)
     got, _ = bear_read(note_id)
     if split_note(got)[1] != body:
         raise Hold("Bear changed the text on the first write (escaping); inspect the note before syncing")
     save_base(tid, body)
-    reg["tabs"][tid] = {"doc_id": doc["documentId"], "tab_id": tid, "tab_title": ttitle, "note_id": note_id,
-                        "doc_name": doc["title"], "added": stamp(), "status": "registered"}
+    reg["tabs"][tid].update(status="registered", held=False)
     log(f"{tid} ({ttitle}) registered -> Bear note {note_id}")
     return reg["tabs"][tid]
 
@@ -893,34 +1006,39 @@ def sync_tab(e: dict, doc: dict, keep: str | None = None) -> str:
         return "resolved: note rewritten from the doc"
     if keep == "bear":
         base = remote  # treat every difference as a note edit
-    if local_lines == base and remote == base:
+    kb, kr, kl = canon(base), canon(remote), canon(local_lines)
+    if kl == kb and kr == kb:
         return "unchanged"
-    if local_lines == base:
+    if kl == kb:
         backup_note(tid, content)
         bear_write(e["note_id"], head + "\n" + "\n".join(remote) + "\n", h)
         save_base(tid, remote)
         e["last_pull"] = stamp()
         return "pulled from the doc"
-    if local_lines == remote:
+    if kl == kr:
         save_base(tid, remote)
         return "unchanged (both sides already agree)"
-    hunks, expected = merge(base, remote, local_lines)
+    hunks, expected = merge(kb, kr, kl, remote, local_lines)
     reqs = plan(units, hunks, tid)
     if reqs:
         batch_update(doc["documentId"], reqs, doc["revisionId"])
     after = lines_of(render_tab(find_tab(fetch_doc(doc["documentId"]), tid)))
-    if after != expected:
+    if canon(after) != canon(expected):
         save_base(tid, after)
         diff = "\n".join(difflib.unified_diff(expected, after, "expected", "doc", lineterm="", n=0))
         log(f"{tid} push left the doc different from the expected text:\n{diff[:3000]}")
         raise Hold("after writing, the doc does not read exactly as expected (see the log); check the doc, then resolve")
-    save_base(tid, expected)
     e["last_push"] = stamp()
-    if expected != local_lines:
+    if canon(expected) != kl:
+        # The doc now holds the note's edits. Base = the note first, so if the note write below fails (Yulong
+        # typing, bearcli error) the next run sees a plain doc-side change and pulls, never re-pushing stale lines.
+        save_base(tid, local_lines)
         backup_note(tid, content)
-        bear_write(e["note_id"], head + "\n" + "\n".join(expected) + "\n", h)
+        bear_write(e["note_id"], head + "\n" + "\n".join(after) + "\n", h)
+        save_base(tid, after)
         e["last_pull"] = e["last_push"]
         return f"pushed {len(reqs)} edits to the doc and pulled the doc's own changes"
+    save_base(tid, after)
     return f"pushed {len(reqs)} edits to the doc"
 
 
