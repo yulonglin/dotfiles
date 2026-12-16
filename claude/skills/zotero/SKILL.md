@@ -42,7 +42,7 @@ description: Manage Yulong's Zotero library — add papers, attach PDFs for offl
 
 ## File uploads
 
-`scripts/zapi.py::upload_file` creates an `imported_url` attachment, then authorises the upload (`POST /items/<key>/file` with md5, filename, filesize and mtime), POSTs prefix + bytes + suffix to the returned S3 URL, and registers the `uploadKey`. Free Zotero storage is 300 MB, so watch for a quota error on the first upload. A file is offline only once the desktop app has synced it into `~/Zotero/storage/`, so check there before calling the work done.
+`scripts/zapi.py::upload_file` creates an `imported_url` attachment, then authorises the upload (`POST /items/<key>/file` with md5, filename, filesize and mtime), POSTs prefix + bytes + suffix to the returned S3 URL, and registers the `uploadKey`. Free Zotero storage is 300 MB, and this library filled it on 16 Dec 2026: the server answered `413 File would exceed quota (304.5 > 300)`. On a quota error, trash the empty attachment the failed upload left behind, then attach the file as `linkMode: linked_file` with an absolute `path` under `~/Zotero/linked-pdfs/` (`zapi.link_file`). It opens offline on this Mac but does not sync to the phone or iPad. More storage is a paid plan, Yulong's call. A file is offline only once the desktop app has synced it into `~/Zotero/storage/`, so check there before calling the work done.
 
 ## Verify
 
