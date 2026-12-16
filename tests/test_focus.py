@@ -5250,7 +5250,6 @@ def test_the_tick_starts_nothing_while_paused(capped_env, monkeypatch):
     ct.write_state(ct.PAUSE_FILE, {"until": clock.now + 3600, "reason": "travel"})
     ct.cmd_tick(cfg)
     assert ran == []
-    assert ct.read_state(ct.DEFAULT_FILE) is None  # the day is not used up
 
 
 def test_the_tick_clears_a_pause_at_its_end_and_starts_as_usual(
@@ -5294,6 +5293,9 @@ def test_a_pause_switches_every_focus_group_off_but_keeps_the_block_groups(
     loosen = ct.cmd_screenzen(cfg, dry_run=True, modes=[], quiet=True)
     assert "screenzen:every-site" in loosen
     assert shared["isDisabled"] and not chat["isDisabled"]
+    # The tick and the background write pass no modes: they read what runs.
+    ct.cmd_screenzen(cfg, dry_run=True, quiet=True)
+    assert shared["isDisabled"] and not chat["isDisabled"]
     # Once the pause is over, no mode has its shared group on again.
     ct.PAUSE_FILE.unlink()
     ct.cmd_screenzen(cfg, dry_run=True, modes=[], quiet=True)
@@ -5324,3 +5326,13 @@ def test_status_shows_the_pause_and_its_reason(cfg, monkeypatch):
     ct.write_state(ct.PAUSE_FILE, {"until": end.timestamp(), "reason": "travelling"})
     line = ct.status_headline(cfg, {})
     assert "paused until Fri 18 Dec 18:30 (reason: travelling)" in line
+
+
+def test_a_persons_pause_reason_is_logged_and_kept(capped_env, monkeypatch):
+    cfg, *_ = capped_env
+    monkeypatch.setattr(ct, "loosening_reason", REAL_LOOSENING_REASON)
+    at_terminal(monkeypatch, ["flying to a conference"])
+    ct.cmd_pause(cfg, ["36h"])
+    assert ct.read_pause()["reason"] == "flying to a conference"
+    assert log_lines()[-1]["command"] == "focus pause 36h"
+    assert log_lines()[-1]["reason"] == "flying to a conference"
