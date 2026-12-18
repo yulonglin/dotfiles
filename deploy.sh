@@ -1409,6 +1409,18 @@ if [[ "$DEPLOY_PUEUE" == "true" ]] && is_linux; then
             fi
         fi
 
+        # Whole-user memory ceiling + swapfile (root). Jobs outside the
+        # experiments/agents slices once global-OOMed the box (2026-12-10).
+        local memory_guard="$DOT_DIR/scripts/linux/memory_guard.sh"
+        if [[ -x "$memory_guard" ]]; then
+            if [[ $EUID -eq 0 ]] || sudo -n true 2>/dev/null; then
+                sudo "$memory_guard" --user "$(id -un)" | while IFS= read -r line; do log_info "memory guard: $line"; done
+            elif ! "$memory_guard" --check --user "$(id -un)" >/dev/null 2>&1; then
+                log_warning "memory guard not applied (user slice uncapped or no swap)"
+                log_info "Run once: sudo $memory_guard --user $(id -un)"
+            fi
+        fi
+
         # Deploy Pueue config and create groups
         if cmd_exists pueue; then
             local pueue_config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/pueue"
