@@ -156,9 +156,13 @@ pf_build_rules() {
   shift 2
   # Tailnet data + MagicDNS on Tailscale's own tunnel; SYN rule for new TCP,
   # flags-any rule so mid-stream packets still pass after an anchor reload.
+  # Skipped while Tailscale has no tunnel yet (logged out or starting).
+  if [[ -n "$ts_if" ]]; then
+    printf '%s\n' \
+      "pass quick on $ts_if all keep state" \
+      "pass quick on $ts_if proto tcp all flags any keep state"
+  fi
   printf '%s\n' \
-    "pass quick on $ts_if all keep state" \
-    "pass quick on $ts_if proto tcp all flags any keep state" \
     "pass out quick on $phys_if proto tcp from any to any port 443 flags any keep state"
   # Control plane + DERP need TCP 443 out on the physical interface; WireGuard/
   # STUN need Tailscale's UDP ports both ways, scoped to those exact ports.
@@ -181,9 +185,16 @@ check_and_fix_pf() {
     return 0
   fi
 
+  # A logged-out or stuck Tailscale has no utun until it reaches the control
+  # plane, which Nord's block-all stops, so requiring a utun here deadlocked
+  # login (2026-12-18: rules loaded only after a manual Tailscale restart).
+  # Without a utun, load the physical-interface passes while the Tailscale
+  # network extension runs; with Tailscale quit, open nothing.
   local ts_if
   ts_if=$(detect_tailscale_if || true)
-  [[ -z "$ts_if" ]] && return 0  # No Tailscale — nothing to whitelist
+  if [[ -z "$ts_if" ]] && ! pgrep -qf 'io\.tailscale\.ipn.*network-extension'; then
+    return 0
+  fi
 
   local phys_ifs ports sig
   phys_ifs=$(detect_physical_ifs)
