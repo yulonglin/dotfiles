@@ -85,6 +85,7 @@ Yulong edits his notes while agents write to them, so any write that carries his
 - `#POST/approved` on a draft (a reply he will post to a collaborator): every line under it is his to post, including asides he wrote inside it. Never move, reword or drop a line under an approved draft; put a fact-check or answer below the draft as a labelled `#claude` line. On 18 Dec 2026 two of his sentences were moved out of approved drafts as "not for Wen" asides, and had to be restored.
 - `#POST/approved-with-revisions`: approved once the revisions asked for under it are applied; apply them, and say which in the reply.
 - `#POST/wip`: still being drafted; leave the wording alone unless asked.
+- `#POST/posted`: already posted to the Google Doc; the draft is now a record, so never edit it, and skip it when gathering replies to post.
 - `#FIXME/run-experiments-or-perform-analysis`, `#FIXME/update-writing-and-or-plots`, `#FIXME/also-update-claude-config`: do that work, then update the body. The last means the lesson also goes into rules, skills or checklists.
 - `#FIXME/discuss`: raise it with Yulong; do not resolve it alone.
 - `#TODO/agent`: a task for an agent to pick up.
