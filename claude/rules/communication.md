@@ -24,6 +24,8 @@ One paragraph is ONE line in `.md` files; blank lines separate paragraphs and re
 
 Drafting a message on Yulong's behalf: optimise for friendliness, then clarity, then persuasiveness. "Critique and improve" means apply all three and say what changed.
 
+**A Google Doc comment drafted in a note is plain paragraphs once posted** (Yulong, 2026-12-18). Bullets in the draft mark where paragraphs break, not a bulleted list in the comment, so write each bullet as a paragraph that reads well on its own, and nest only to group. Refer to a section of the doc by number and short name ("§5, settings where the CoT may stop being monitorable"), not by link: a comment shows a full Docs link as a long URL, and the reader sees section numbers in the outline. Keep the doc's section links (`…/edit#heading=h.…`, from the heading IDs `gws docs documents get` returns) in the note's Scratch callout, to paste only where a jump really helps.
+
 **Anything a collaborator reads is written either paper-style or in Yulong's own voice**, first person, as in a LessWrong post — a doc, message or comment for a mentor or co-author never refers to him in the third person ("Yulong's doc") or reads as a neutral write-up by an outsider (Yulong, 2026-12-14). Turning his draft into such a page condenses it: keep every point he made, close to his wording, and list anything cut or added in the reply when the page is made — a rewrite for length or tone that drops his points is the failure (2026-12-14: a one-page doc for Wen and Tomek dropped six of his points unannounced).
 
 ## Bundle questions rather than drip them
