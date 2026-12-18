@@ -25,6 +25,15 @@ One source, three outputs, one command:
       Claude row goes with the rest, though its ID still works via /model)
   model-router-wire status
       what is live, and whether the rendered files drift from the source
+  model-router-wire apply ... (seat following)
+      A [[models]] entry with `seat = "<council alias>"` holds that council
+      seat's role (config/openrouter-models.toml). When the seat names another
+      model that has its own [[models]] entry, apply restarts the router, sends
+      that model one short request, and only if it answers moves the role lines
+      (aliases, writer-priority, seat, description, picker, agent) onto it,
+      leaving the old entry as a hidden route; then it renders again. A model
+      the account does not serve yet keeps the alias where it is, and apply
+      says why. --no-follow skips this.
   model-router-wire picker [--on ID ...] [--off ID ...] [--built-in on|off] [--no-apply]
       choose which /model rows show: with no flags, a checkbox menu
       (claude-tools select) over every enabled model plus Claude Code's
@@ -80,11 +89,18 @@ import subprocess
 import sys
 import time
 import tomllib
+import urllib.error
+import urllib.request
 from pathlib import Path
 from urllib.parse import urlsplit
 
 REPO = Path(os.environ.get("MODEL_ROUTER_REPO", Path(__file__).resolve().parent.parent))
 SOURCE = Path(os.environ.get("MODEL_ROUTER_SOURCE", REPO / "config" / "model-router.toml"))
+# The council roster a `seat =` entry follows (openrouter-cli council refresh rewrites it).
+ROSTER = Path(os.environ.get("MODEL_ROUTER_ROSTER", REPO / "config" / "openrouter-models.toml"))
+# The lines that make an entry the holder of a seat's role, moved together.
+ROLE_KEYS = ("aliases", "writer-priority", "seat", "description")
+VISIBILITY_KEYS = ("picker", "agent")
 AGENTS_DIR = Path(os.environ.get("MODEL_ROUTER_AGENTS", REPO / "claude" / "agents"))
 SETTINGS = Path(os.environ.get("CLAUDE_SETTINGS", Path.home() / ".claude" / "settings.json"))
 ROUTER_CONFIG = Path(os.environ.get("MODEL_ROUTER_CONFIG", Path.home() / ".config" / "model-router" / "config.toml"))
@@ -145,6 +161,7 @@ def load_source() -> dict:
     if not models:
         sys.exit(f"{SOURCE} declares no [[models]]")
     seen: set[str] = set()
+    seats_held: dict[str, str] = {}
     providers = src.get("providers", {})
     for m in models:
         passthrough = m.get("provider") == PASSTHROUGH
@@ -158,6 +175,12 @@ def load_source() -> dict:
             sys.exit(f"{SOURCE}: model {m['id']}: provider {PASSTHROUGH!r} takes no aliases (the router serves no route for it, so an alias would reach nobody)")
         if passthrough and m.get("agent", False):
             sys.exit(f"{SOURCE}: model {m['id']}: provider {PASSTHROUGH!r} takes no agent (put the Claude ID on an agent file's model: line directly)")
+        if "seat" in m:
+            if passthrough or not isinstance(m["seat"], str) or not m["seat"]:
+                sys.exit(f"{SOURCE}: model {m['id']}: seat must be a council alias on a routed model")
+            if m["seat"] in seats_held:
+                sys.exit(f"{SOURCE}: seat {m['seat']!r} is held by both {seats_held[m['seat']]} and {m['id']}")
+            seats_held[m["seat"]] = m["id"]
         for name in ids(m):
             if name in seen:
                 sys.exit(f"{SOURCE}: {name!r} is declared twice (an id or alias must be unique)")
@@ -657,6 +680,9 @@ def cmd_apply(args: argparse.Namespace) -> int:
     if args.check:
         if held_back:
             print(f"note: wiring = {src.get('wiring', 'auto')} wants the proxy, held back: {held_back}")
+        # A lag is reported, not drift: the account may not serve the seat yet.
+        for lag in seat_lags(src):
+            print(f"note: {lag_line(*lag)}")
         if drift:
             print("drift from config/model-router.toml:")
             for d in drift:
@@ -716,9 +742,17 @@ def cmd_apply(args: argparse.Namespace) -> int:
             print(f"until then the gateway stays in {SETTINGS} and everything works as it does today; rerun `model-router-wire apply` after the sudo step to strip it")
         print("after installing, start a fresh session and check /status names 'Enterprise managed settings (drop-ins)' -- or '(file + drop-ins)' if a managed-settings.json sits beside it -- and /model lists the routed rows")
     print("restart Claude Code sessions to see the rows")
+    follow = not getattr(args, "no_follow", False)
     if args.no_restart:
+        if follow:
+            for lag in seat_lags(src):
+                print(f"seat:    {lag_line(*lag)} (needs an apply with a restart)")
         return 1 if install_failed else 0
-    return restart_and_report() or (1 if install_failed else 0)
+    rc = restart_and_report()
+    # The probe needs the restarted router, which now serves every entry's route.
+    if follow and seat_lags(src) and follow_seats(src, base_url):
+        return cmd_apply(argparse.Namespace(check=False, no_restart=False, install=False, no_follow=True))
+    return rc or (1 if install_failed else 0)
 
 
 def cmd_off(_: argparse.Namespace) -> int:
@@ -774,6 +808,122 @@ def cmd_status(_: argparse.Namespace) -> int:
         print(f"agents:   {', '.join(p.name for p in generated_agent_files()) or 'none generated'}")
     ns = argparse.Namespace(check=True, no_restart=True, install=False)
     return cmd_apply(ns) if SOURCE.exists() else 0
+
+
+# ---- council seats ---------------------------------------------------------
+
+def norm(s: str) -> str:
+    """Same collapse as openrouter-cli's norm(), so `openai/gpt-6.3-astra` and
+    codex id `gpt-6.3-astra` match."""
+    return re.sub(r"[^a-z0-9]", "", s.lower())
+
+
+def roster_seats() -> dict[str, str]:
+    """Council alias -> OpenRouter slug, from the roster; empty when it is absent."""
+    try:
+        cfg = tomllib.loads(ROSTER.read_text())
+    except OSError:
+        return {}
+    return {s["alias"]: s["slug"] for s in cfg.get("council", {}).get("seats", [])}
+
+
+def entry_for_slug(src: dict, slug: str) -> dict | None:
+    want = norm(slug.split("/", 1)[-1])
+    return next((m for m in routed(enabled(src))
+                 if norm(str(m.get("slug", m["id"])).split("/", 1)[-1]) == want), None)
+
+
+def seat_lags(src: dict) -> list[tuple[dict, str | None, dict | None]]:
+    """(holder, seat slug, entry for that slug) for every seat whose holder is not
+    on the seat's model. The slug is None when the roster no longer has the seat;
+    the entry is None when model-router.toml has no route for the slug."""
+    seats = roster_seats()
+    out = []
+    for m in enabled(src):
+        if "seat" not in m:
+            continue
+        slug = seats.get(m["seat"])
+        target = entry_for_slug(src, slug) if slug else None
+        if target is None or target["id"] != m["id"]:
+            out.append((m, slug, target))
+    return out
+
+
+def lag_line(holder: dict, slug: str | None, target: dict | None) -> str:
+    who = f"{canonical(holder)} (seat {holder['seat']}) stays on {holder['id']}"
+    if slug is None:
+        return f"{who}: the council roster has no seat {holder['seat']!r}"
+    if target is None:
+        return f"{who}: the seat is {slug}, which has no [[models]] entry (`openrouter-cli council refresh --apply` adds one)"
+    return f"{who}: the seat is {target['id']}; `apply` probes it and moves the role if it answers"
+
+
+def _key_line(line: str, keys: tuple[str, ...]) -> bool:
+    return re.match(rf"^\s*({'|'.join(map(re.escape, keys))})\s*=", line) is not None
+
+
+def move_role(text: str, old_id: str, new_id: str) -> str:
+    """Move a seat's role lines from one [[models]] block to another, as text so
+    comments survive. The old block becomes a hidden, agent-less route; the new
+    block drops its own picker/agent lines and takes the old block's."""
+    lines = text.split("\n")
+    blocks = model_blocks(lines)
+    for i in (old_id, new_id):
+        if i not in blocks:
+            sys.exit(f"{SOURCE}: no [[models]] block with id {i!r}")
+    (os_, oe), (ns, ne) = blocks[old_id], blocks[new_id]
+    role = [ln for ln in lines[os_:oe] if _key_line(ln, ROLE_KEYS + VISIBILITY_KEYS)]
+
+    def rebuild(s: int, e: int, drop: tuple[str, ...], add: list[str]) -> list[str]:
+        seg = [ln for ln in lines[s:e] if not _key_line(ln, drop)]
+        at = next(j for j, ln in enumerate(seg) if re.match(r"^\s*id\s*=", ln))
+        return seg[:at + 1] + add + seg[at + 1:]
+
+    old_seg = rebuild(os_, oe, ROLE_KEYS + VISIBILITY_KEYS, ["picker = false", "agent = false"])
+    new_seg = rebuild(ns, ne, VISIBILITY_KEYS, role)
+    for s, e, seg in sorted([(os_, oe, old_seg), (ns, ne, new_seg)], reverse=True):
+        lines[s:e] = seg
+    return "\n".join(lines)
+
+
+def probe(base_url: str, model: str) -> tuple[bool, str]:
+    """One short request straight to the router (no proxy), so a model the
+    account does not serve is caught before an alias points at it."""
+    body = json.dumps({"model": model, "max_tokens": 16,
+                       "messages": [{"role": "user", "content": "reply with exactly: ok"}]}).encode()
+    req = urllib.request.Request(base_url.rstrip("/") + "/v1/messages", data=body,
+                                 headers={"content-type": "application/json", "anthropic-version": "2023-06-01"})
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(req, timeout=120) as r:
+            d = json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        return False, f"HTTP {e.code}: {e.read()[:200].decode(errors='replace')}"
+    except (OSError, ValueError) as e:
+        return False, str(e)
+    return d.get("type") == "message", f"answered as {d.get('model')}"
+
+
+def follow_seats(src: dict, base_url: str) -> bool:
+    """Move each lagging seat's role onto the seat's model if it answers. Returns
+    whether the source changed."""
+    text = SOURCE.read_text()
+    moved = False
+    for holder, slug, target in seat_lags(src):
+        if target is None:
+            print(f"seat:    {lag_line(holder, slug, target)}")
+            continue
+        ok, why = probe(base_url, target["id"])
+        if not ok:
+            print(f"seat:    {canonical(holder)} (seat {holder['seat']}) stays on {holder['id']}: {target['id']} did not answer ({why})")
+            continue
+        text = move_role(text, holder["id"], target["id"])
+        moved = True
+        print(f"seat:    {canonical(holder)} moved {holder['id']} -> {target['id']} to follow council seat {holder['seat']} ({why})")
+    if moved:
+        tomllib.loads(text)  # never write a source that no longer parses
+        SOURCE.write_text(text)
+    return moved
 
 
 # ---- picker toggles --------------------------------------------------------
@@ -910,6 +1060,7 @@ def main() -> int:
     ap.add_argument("--check", action="store_true", help="report drift and exit 1; write nothing")
     ap.add_argument("--no-restart", action="store_true", help="skip the service restart and doctor")
     ap.add_argument("--install", action="store_true", help="also run the sudo step that installs the managed drop-in (sudo -n without a terminal)")
+    ap.add_argument("--no-follow", action="store_true", help="do not move a seat's alias onto the council seat's model")
     ap.set_defaults(fn=cmd_apply)
     sub.add_parser("off", help="remove the settings keys and picker rows").set_defaults(fn=cmd_off)
     sub.add_parser("status", help="show what is live and any drift").set_defaults(fn=cmd_status)

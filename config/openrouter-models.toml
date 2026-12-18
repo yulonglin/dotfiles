@@ -160,6 +160,12 @@ review_days = 14
 # `review_days` is what makes the nudge fire.
 reviewed = "2026-12-11"
 
+# The routed aliases follow these seats: each seat outside Anthropic has one
+# holder in model-router.toml (`seat = "<alias>"`, e.g. astra holds gpt). After
+# `--apply` writes a new seat, the refresh adds a hidden route for the new model
+# next to its holder and runs `model-router-wire apply`, which probes that model
+# and moves the alias onto it only if it answers (tests/test_model_router_seats.py).
+#
 # Everything between the markers is REWRITTEN mechanically by
 # `openrouter-cli council refresh --apply`. Edit by hand only to force a seat;
 # the next refresh overwrites it. Nothing outside the markers is touched, which

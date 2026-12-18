@@ -65,6 +65,15 @@
 #   writer-priority optional positive integer: eligible writers, lowest first.
 #                   Used by write-prose, not emitted into generated router files.
 #                   Only enabled models with an agent qualify; omit to opt out.
+#   seat            optional council alias (config/openrouter-models.toml,
+#                   [council].seats) this entry's role follows. When a council
+#                   refresh moves the seat to a model with its own entry here,
+#                   `model-router-wire apply` probes that model through the
+#                   router and, only if it answers, moves this entry's aliases,
+#                   writer-priority, seat, description, picker and agent lines
+#                   onto it, leaving this entry as a hidden route. Until then the
+#                   alias stays put and `apply` / `status` say why. One holder
+#                   per seat; the anthropic seat has none (Claude is not routed).
 #
 # Writer fallback: try the next eligible priority on quota or cooldown failure.
 # All provider = "codex" models use the same OAuth account and share its quota;
@@ -174,6 +183,7 @@ picker = false           # off /model (2026-10-28); subagents still take `model:
 [[models]]
 id = "gpt-6.3-astra"
 aliases = ["astra"]
+seat = "gpt"
 writer-priority = 2
 name = "GPT-6.3 Astra"
 provider = "codex"
@@ -233,6 +243,7 @@ context-window = 258400
 [[models]]
 id = "gemini-4-neon"
 aliases = ["gemini"]
+seat = "gemini"
 name = "Gemini 4 Neon"
 provider = "openrouter"
 slug = "google/gemini-4-neon"
@@ -351,6 +362,7 @@ context-window = 262144
 [[models]]
 id = "glm-5.4"
 aliases = ["glm"]
+seat = "glm"
 name = "GLM 5.4"
 provider = "openrouter"
 slug = "z-ai/glm-5.4"
@@ -377,6 +389,7 @@ agent = false
 [[models]]
 id = "kimi-k3.1-pro"
 aliases = ["kimi"]
+seat = "kimi"
 writer-priority = 3
 name = "Kimi K3.1 Pro"
 description = "More models · OpenRouter, pay per token"
@@ -396,6 +409,7 @@ agent = false
 [[models]]
 id = "muse-wonder"
 aliases = ["muse"]
+seat = "muse"
 name = "Muse Wonder"
 description = "More models · OpenRouter, pay per token"
 provider = "openrouter"
@@ -405,6 +419,7 @@ context-window = 1048576
 [[models]]
 id = "grok-4.7"
 aliases = ["grok"]
+seat = "grok"
 name = "Grok 4.7"
 description = "More models · OpenRouter, pay per token"
 provider = "openrouter"
@@ -417,6 +432,7 @@ context-window = 500000
 [[models]]
 id = "qwen4-max"
 aliases = ["qwen"]
+seat = "qwen"
 name = "Qwen4 Max"
 description = "More models · OpenRouter, pay per token"
 provider = "openrouter"
