@@ -5,7 +5,7 @@ set +euxv  # bash run as sh turns these on from an exported SHELLOPTS: -e would 
 set +f  # An exported noglob would hide a folder's entries.
 unset -f cd command echo kill printf shopt test  # bash run as sh takes exported functions.
 { command unset -f '[' || command alias '[=command ['; } 2>/dev/null  # An older bash run as sh can't unset [, so the alias bypasses that function. ksh rejects both.
-words=/Users/yulong/code/dotfiles/claude/rm-guard/home/words
+words=''
 outcome=refused_local
 refuse=1
 left=/Users/yulong
@@ -272,6 +272,9 @@ run_next_rm() {
   printf '%s\n' 'rm: command not found' >&2
   exit 127
 }
+
+# A lone -f removes nothing. rmGuard.ts passes it to learn whether the script can run.
+[ "$#:${1-}" != 1:-f ] || exit 0
 
 # The subshell keeps every cd away from where rm runs. Where it can't start, at a session's task limit, the shell exits with 2, or 254 under bash, and rm runs unchecked.
 # bash also comes here on a fatal signal, with $? at 0, and then rm must not run. With checked=1 no rm runs unchecked.

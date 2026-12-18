@@ -7,7 +7,7 @@
 #
 #   ~/code       tooling   dotfiles, attention-analyser
 #   ~/Documents  life      admin, comms, health (av-life shows all three)
-#   ~/projects   research  same path on the hn server
+#   ~/vault/research  research  ~/projects added via --add-dir
 #
 # Each alias first changes into its tree, because whether a session dispatched
 # from a filtered view starts in that tree was not verified. Extra arguments
@@ -43,7 +43,7 @@ claude-life()     { _claude_mode_view "$HOME/Documents" "$@"; }  # all life admi
 claude-admin()    { _claude_mode_view "$HOME/Documents/admin" "$@"; }  # taxes, bills, forms, official paperwork
 claude-comms()    { _claude_mode_view "$HOME/Documents/comms" --add-dir "$HOME/vault" "$@"; }  # emails and messages, with the vault
 claude-health()   { _claude_mode_view "$HOME/Documents/health" "$@"; }  # health and medical
-claude-research() { _claude_mode_view "$HOME/projects" --add-dir "$HOME/vault/research" "$@"; }  # experiments, write-ups, Bear notes (~/projects + vault/research)
+claude-research() { _claude_mode_view "$HOME/vault/research" --add-dir "$HOME/projects" "$@"; }  # experiments, write-ups, Bear notes (~/vault/research, + ~/projects)
 
 _CLAUDE_MODES_FILE=${${(%):-%x}:A}
 

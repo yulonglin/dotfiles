@@ -1,0 +1,112 @@
+{"data":null,"level":"info","message":"node_repl server started","pid":83122,"timestamp":"2026-12-18T00:08:43.260Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":83107,"timestamp":"2026-12-18T00:08:43.260Z"}
+{"data":{"failure_kind":"mcp_initialize"},"level":"error","message":"node_repl runtime failed unexpectedly","pid":83122,"timestamp":"2026-12-18T00:08:43.629Z"}
+{"data":null,"level":"info","message":"node_repl server exiting","pid":83122,"timestamp":"2026-12-18T00:08:43.629Z"}
+{"data":{"failure_kind":"mcp_initialize"},"level":"error","message":"node_repl runtime failed unexpectedly","pid":83107,"timestamp":"2026-12-18T00:08:43.630Z"}
+{"data":null,"level":"info","message":"node_repl server exiting","pid":83107,"timestamp":"2026-12-18T00:08:43.630Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":83299,"timestamp":"2026-12-18T00:08:43.891Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":83300,"timestamp":"2026-12-18T00:08:43.900Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":83569,"timestamp":"2026-12-18T00:08:48.635Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":83626,"timestamp":"2026-12-18T00:08:48.753Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":83627,"timestamp":"2026-12-18T00:08:48.753Z"}
+{"data":{"failure_kind":"mcp_initialize"},"level":"error","message":"node_repl runtime failed unexpectedly","pid":83627,"timestamp":"2026-12-18T00:08:49.156Z"}
+{"data":null,"level":"info","message":"node_repl server exiting","pid":83627,"timestamp":"2026-12-18T00:08:49.156Z"}
+{"data":{"failure_kind":"mcp_initialize"},"level":"error","message":"node_repl runtime failed unexpectedly","pid":83626,"timestamp":"2026-12-18T00:08:49.161Z"}
+{"data":null,"level":"info","message":"node_repl server exiting","pid":83626,"timestamp":"2026-12-18T00:08:49.161Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":83860,"timestamp":"2026-12-18T00:08:49.425Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":83861,"timestamp":"2026-12-18T00:08:49.430Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":84164,"timestamp":"2026-12-18T00:08:54.951Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":84172,"timestamp":"2026-12-18T00:08:54.951Z"}
+{"data":{"failure_kind":"mcp_initialize"},"level":"error","message":"node_repl runtime failed unexpectedly","pid":84164,"timestamp":"2026-12-18T00:08:55.299Z"}
+{"data":null,"level":"info","message":"node_repl server exiting","pid":84164,"timestamp":"2026-12-18T00:08:55.299Z"}
+{"data":{"failure_kind":"mcp_initialize"},"level":"error","message":"node_repl runtime failed unexpectedly","pid":84172,"timestamp":"2026-12-18T00:08:55.303Z"}
+{"data":null,"level":"info","message":"node_repl server exiting","pid":84172,"timestamp":"2026-12-18T00:08:55.303Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":84390,"timestamp":"2026-12-18T00:08:55.570Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":84391,"timestamp":"2026-12-18T00:08:55.576Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":90150,"timestamp":"2026-12-18T00:10:35.108Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":20570,"timestamp":"2026-12-18T00:20:45.376Z"}
+{"data":{"failure_kind":"mcp_initialize"},"level":"error","message":"node_repl runtime failed unexpectedly","pid":20570,"timestamp":"2026-12-18T00:20:45.637Z"}
+{"data":null,"level":"info","message":"node_repl server exiting","pid":20570,"timestamp":"2026-12-18T00:20:45.637Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":20762,"timestamp":"2026-12-18T00:20:45.910Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":21820,"timestamp":"2026-12-18T00:20:56.687Z"}
+{"data":{"failure_kind":"mcp_initialize"},"level":"error","message":"node_repl runtime failed unexpectedly","pid":21820,"timestamp":"2026-12-18T00:20:56.952Z"}
+{"data":null,"level":"info","message":"node_repl server exiting","pid":21820,"timestamp":"2026-12-18T00:20:56.952Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":22031,"timestamp":"2026-12-18T00:20:57.223Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":23588,"timestamp":"2026-12-18T00:21:16.801Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":34344,"timestamp":"2026-12-18T00:25:30.143Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":88550,"timestamp":"2026-12-18T01:11:49.477Z"}
+{"data":{"failure_kind":"mcp_initialize"},"level":"error","message":"node_repl runtime failed unexpectedly","pid":88550,"timestamp":"2026-12-18T01:11:49.722Z"}
+{"data":null,"level":"info","message":"node_repl server exiting","pid":88550,"timestamp":"2026-12-18T01:11:49.722Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":88679,"timestamp":"2026-12-18T01:11:50.003Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":93013,"timestamp":"2026-12-18T02:40:51.167Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":93012,"timestamp":"2026-12-18T02:40:51.168Z"}
+{"data":{"failure_kind":"mcp_initialize"},"level":"error","message":"node_repl runtime failed unexpectedly","pid":93012,"timestamp":"2026-12-18T02:40:51.525Z"}
+{"data":{"failure_kind":"mcp_initialize"},"level":"error","message":"node_repl runtime failed unexpectedly","pid":93013,"timestamp":"2026-12-18T02:40:51.525Z"}
+{"data":null,"level":"info","message":"node_repl server exiting","pid":93012,"timestamp":"2026-12-18T02:40:51.526Z"}
+{"data":null,"level":"info","message":"node_repl server exiting","pid":93013,"timestamp":"2026-12-18T02:40:51.526Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":93126,"timestamp":"2026-12-18T02:40:51.799Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":93127,"timestamp":"2026-12-18T02:40:51.799Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":8043,"timestamp":"2026-12-18T02:51:37.162Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":8821,"timestamp":"2026-12-18T02:52:22.002Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":9969,"timestamp":"2026-12-18T02:53:58.249Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":18143,"timestamp":"2026-12-18T03:05:47.002Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":18355,"timestamp":"2026-12-18T03:05:58.754Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":22328,"timestamp":"2026-12-18T03:15:37.942Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":22911,"timestamp":"2026-12-18T03:16:10.741Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":22916,"timestamp":"2026-12-18T03:16:10.741Z"}
+{"data":{"failure_kind":"mcp_initialize"},"level":"error","message":"node_repl runtime failed unexpectedly","pid":22916,"timestamp":"2026-12-18T03:16:11.107Z"}
+{"data":{"failure_kind":"mcp_initialize"},"level":"error","message":"node_repl runtime failed unexpectedly","pid":22911,"timestamp":"2026-12-18T03:16:11.108Z"}
+{"data":null,"level":"info","message":"node_repl server exiting","pid":22916,"timestamp":"2026-12-18T03:16:11.108Z"}
+{"data":null,"level":"info","message":"node_repl server exiting","pid":22911,"timestamp":"2026-12-18T03:16:11.108Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":23097,"timestamp":"2026-12-18T03:16:11.379Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":23098,"timestamp":"2026-12-18T03:16:11.381Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":24911,"timestamp":"2026-12-18T03:20:14.789Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":25003,"timestamp":"2026-12-18T03:20:16.285Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":27734,"timestamp":"2026-12-18T03:34:23.157Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":27738,"timestamp":"2026-12-18T03:34:23.157Z"}
+{"data":{"failure_kind":"mcp_initialize"},"level":"error","message":"node_repl runtime failed unexpectedly","pid":27734,"timestamp":"2026-12-18T03:34:23.501Z"}
+{"data":{"failure_kind":"mcp_initialize"},"level":"error","message":"node_repl runtime failed unexpectedly","pid":27738,"timestamp":"2026-12-18T03:34:23.501Z"}
+{"data":null,"level":"info","message":"node_repl server exiting","pid":27734,"timestamp":"2026-12-18T03:34:23.502Z"}
+{"data":null,"level":"info","message":"node_repl server exiting","pid":27738,"timestamp":"2026-12-18T03:34:23.502Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":27899,"timestamp":"2026-12-18T03:34:23.782Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":27900,"timestamp":"2026-12-18T03:34:23.782Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":29848,"timestamp":"2026-12-18T04:24:01.715Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":29846,"timestamp":"2026-12-18T04:24:01.715Z"}
+{"data":{"failure_kind":"mcp_initialize"},"level":"error","message":"node_repl runtime failed unexpectedly","pid":29848,"timestamp":"2026-12-18T04:24:02.302Z"}
+{"data":null,"level":"info","message":"node_repl server exiting","pid":29848,"timestamp":"2026-12-18T04:24:02.302Z"}
+{"data":{"failure_kind":"mcp_initialize"},"level":"error","message":"node_repl runtime failed unexpectedly","pid":29846,"timestamp":"2026-12-18T04:24:02.304Z"}
+{"data":null,"level":"info","message":"node_repl server exiting","pid":29846,"timestamp":"2026-12-18T04:24:02.304Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":29964,"timestamp":"2026-12-18T04:24:02.581Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":29965,"timestamp":"2026-12-18T04:24:02.585Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":36437,"timestamp":"2026-12-18T06:37:19.536Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":36436,"timestamp":"2026-12-18T06:37:19.536Z"}
+{"data":{"failure_kind":"mcp_initialize"},"level":"error","message":"node_repl runtime failed unexpectedly","pid":36437,"timestamp":"2026-12-18T06:37:19.905Z"}
+{"data":{"failure_kind":"mcp_initialize"},"level":"error","message":"node_repl runtime failed unexpectedly","pid":36436,"timestamp":"2026-12-18T06:37:19.905Z"}
+{"data":null,"level":"info","message":"node_repl server exiting","pid":36436,"timestamp":"2026-12-18T06:37:19.905Z"}
+{"data":null,"level":"info","message":"node_repl server exiting","pid":36437,"timestamp":"2026-12-18T06:37:19.905Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":36558,"timestamp":"2026-12-18T06:37:20.178Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":36559,"timestamp":"2026-12-18T06:37:20.178Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":43030,"timestamp":"2026-12-18T06:44:40.740Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":43051,"timestamp":"2026-12-18T06:44:40.740Z"}
+{"data":{"failure_kind":"mcp_initialize"},"level":"error","message":"node_repl runtime failed unexpectedly","pid":43051,"timestamp":"2026-12-18T06:44:41.097Z"}
+{"data":{"failure_kind":"mcp_initialize"},"level":"error","message":"node_repl runtime failed unexpectedly","pid":43030,"timestamp":"2026-12-18T06:44:41.097Z"}
+{"data":null,"level":"info","message":"node_repl server exiting","pid":43030,"timestamp":"2026-12-18T06:44:41.097Z"}
+{"data":null,"level":"info","message":"node_repl server exiting","pid":43051,"timestamp":"2026-12-18T06:44:41.097Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":43185,"timestamp":"2026-12-18T06:44:41.358Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":43184,"timestamp":"2026-12-18T06:44:41.358Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":50333,"timestamp":"2026-12-18T07:01:33.277Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":50334,"timestamp":"2026-12-18T07:01:33.277Z"}
+{"data":{"failure_kind":"mcp_initialize"},"level":"error","message":"node_repl runtime failed unexpectedly","pid":50333,"timestamp":"2026-12-18T07:01:33.781Z"}
+{"data":{"failure_kind":"mcp_initialize"},"level":"error","message":"node_repl runtime failed unexpectedly","pid":50334,"timestamp":"2026-12-18T07:01:33.781Z"}
+{"data":null,"level":"info","message":"node_repl server exiting","pid":50334,"timestamp":"2026-12-18T07:01:33.782Z"}
+{"data":null,"level":"info","message":"node_repl server exiting","pid":50333,"timestamp":"2026-12-18T07:01:33.781Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":50481,"timestamp":"2026-12-18T07:01:34.058Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":50482,"timestamp":"2026-12-18T07:01:34.060Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":58233,"timestamp":"2026-12-18T09:02:19.690Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":58239,"timestamp":"2026-12-18T09:02:19.692Z"}
+{"data":{"failure_kind":"mcp_initialize"},"level":"error","message":"node_repl runtime failed unexpectedly","pid":58239,"timestamp":"2026-12-18T09:02:20.051Z"}
+{"data":null,"level":"info","message":"node_repl server exiting","pid":58239,"timestamp":"2026-12-18T09:02:20.051Z"}
+{"data":{"failure_kind":"mcp_initialize"},"level":"error","message":"node_repl runtime failed unexpectedly","pid":58233,"timestamp":"2026-12-18T09:02:20.052Z"}
+{"data":null,"level":"info","message":"node_repl server exiting","pid":58233,"timestamp":"2026-12-18T09:02:20.052Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":58401,"timestamp":"2026-12-18T09:02:20.329Z"}
+{"data":null,"level":"info","message":"node_repl server started","pid":58400,"timestamp":"2026-12-18T09:02:20.329Z"}

@@ -2215,33 +2215,6 @@
       "title": "Research Data Experiments"
     },
     {
-      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/b2139bf8-a6f3-4642-89ef-6e0cf9d30f25.jsonl",
-      "content_sha256": "128282b39c15aeb4678314c135474f021ee01be10d68191b3f332fb769b9296e",
-      "imported_thread_id": "01a22dd3-29cc-7e41-886a-b38a1a8887fe",
-      "imported_at": 1796681126,
-      "source_modified_at": 1796053679529999971,
-      "connector_names": [],
-      "title": "Help me copy data from the Xtreme Pro volume onto a location on this MacBook. Think about what makes sense to make it..."
-    },
-    {
-      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/f93138cb-f15f-453f-b079-fc11efd3657a.jsonl",
-      "content_sha256": "d4ef87b138e42e0e6613aa2d078ab714b825fb150f82d828214ff0039c9bfc86",
-      "imported_thread_id": "01a22dd3-29ca-7ab0-994f-5ff7999c2826",
-      "imported_at": 1796681126,
-      "source_modified_at": 1796053679529999971,
-      "connector_names": [],
-      "title": "Tailscale connection issue on macOS"
-    },
-    {
-      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/ff4703b5-1167-4d27-ada2-75dc4f42c448.jsonl",
-      "content_sha256": "7235656af35913d398ea76ffb9944afb0f4541aa3bd9adeb4eb11b9511865a23",
-      "imported_thread_id": "01a22dd3-29d4-7092-9e24-57af21e7b8e2",
-      "imported_at": 1796681126,
-      "source_modified_at": 1796053679529999971,
-      "connector_names": [],
-      "title": "Poster first draft"
-    },
-    {
       "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault-research-monitorability/d7a297a1-3a71-4bdb-bf63-8ff28a85ecf5.jsonl",
       "content_sha256": "c7d543b3cd8dc0149445b96b1d9fa2303bd318c8406cf05a33c512751e05f670",
       "imported_thread_id": "01a2528a-5dc5-7ef1-8e10-8307d48cbdb5",
@@ -2971,15 +2944,6 @@
       "title": "session-sweep-daily"
     },
     {
-      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-bear-line-guard/81352551-0c76-426b-be35-e52f7915fb59.jsonl",
-      "content_sha256": "65ec08cd58d312f41e71c8c11a938997f083508de67f9e9395c3183dfcbc6c0b",
-      "imported_thread_id": "01a27abe-0faf-7fc2-82ec-1bfe17cdd59e",
-      "imported_at": 1797407473,
-      "source_modified_at": 1797404042788000000,
-      "connector_names": [],
-      "title": "bear-edits-atomicity"
-    },
-    {
       "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault-research-monitorability/3e3363fc-a6c1-4994-b0e6-7e5309cb673d.jsonl",
       "content_sha256": "bd246d7a75ab64817e384b1de093f5a00984565be7915adbcf05d75d934812a1",
       "imported_thread_id": "01a27abe-0fe1-70a3-a1ea-460a063a7336",
@@ -3014,78 +2978,6 @@
       "source_modified_at": 1797318614400448995,
       "connector_names": [],
       "title": "comms/Bear Notes Playbook Reference"
-    },
-    {
-      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/19f887fd-d24d-4272-ad27-9809451eda64.jsonl",
-      "content_sha256": "a243e531a3b05e34521d7ebebd127426c47a97c3c73644b243e9308641f062ea",
-      "imported_thread_id": "01a275b9-ed0f-7fc0-8e97-83a2606d04fa",
-      "imported_at": 1797407471,
-      "source_modified_at": 1797406199129000000,
-      "connector_names": [],
-      "title": "dotfiles/Mac Apps Performance Optimizer"
-    },
-    {
-      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/0d62e26d-074c-4c2f-b039-b9bd669e8a27.jsonl",
-      "content_sha256": "75017d36d1e74794b9388d3e658bd7fd5d9ed3362781326fa53b75251f3fae88",
-      "imported_thread_id": "01a27abe-0fad-76e2-8a7c-ac82ef2d82aa",
-      "imported_at": 1797407471,
-      "source_modified_at": 1797405708132000000,
-      "connector_names": [],
-      "title": "admin/Extracting Bear Notes"
-    },
-    {
-      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault-research-monitorability/c8b9be21-2eab-46a4-9c9e-dd00e73aae1b.jsonl",
-      "content_sha256": "cabf87a5ae0de68c0ccc2387b9ca067d9ebfcf6d5f271b223de8adf16eba89a7",
-      "imported_thread_id": "01a265d0-52e5-76f1-a470-bff8aded347f",
-      "imported_at": 1797407471,
-      "source_modified_at": 1797404042788000000,
-      "connector_names": [],
-      "title": "monitorability/Address Bear Fixmes"
-    },
-    {
-      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/bab6870a-8129-4e17-a379-6062b634d5df.jsonl",
-      "content_sha256": "7b0ad49aebb9338711736f522650b7d9a946028acc8de7bd6af286bb9eaac2ff",
-      "imported_thread_id": "01a2691b-4a90-7e40-a544-48277b22139a",
-      "imported_at": 1797407471,
-      "source_modified_at": 1797404042338000000,
-      "connector_names": [],
-      "title": "flight miles earning by alliance"
-    },
-    {
-      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/c8c7d960-db4f-459f-992e-e163cfdd72bc.jsonl",
-      "content_sha256": "6c5dea17349934d9135f88173de86fc13158981b3e0504c9f81732368641f6b9",
-      "imported_thread_id": "01a265d0-532a-7ee1-bf71-6f5c7f16dc2a",
-      "imported_at": 1797407471,
-      "source_modified_at": 1797404042338000000,
-      "connector_names": [],
-      "title": "admin/Flight Booking Strategy Guide"
-    },
-    {
-      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/a4ed7776-fb4a-48a5-8955-48ced29e1173.jsonl",
-      "content_sha256": "5731ce3a887bf429f835bcb2879c445d085db2e8fdc7b43d3a9a5aee1fbfc385",
-      "imported_thread_id": "01a275b9-ed09-76e2-8fff-588c2807652d",
-      "imported_at": 1797407471,
-      "source_modified_at": 1797404042133000000,
-      "connector_names": [],
-      "title": "session-sweep-daily"
-    },
-    {
-      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/885b0ce6-e87d-43c3-a657-ea13a56f1bef.jsonl",
-      "content_sha256": "8c127d94c81d8c48e90b50b7877407a62fb28df918572bdf750cf201b73d2b98",
-      "imported_thread_id": "01a27dd5-7e9f-75b2-8a42-edc1675ebc9c",
-      "imported_at": 1797407473,
-      "source_modified_at": 1797404488724000000,
-      "connector_names": [],
-      "title": "model-router setup doctor"
-    },
-    {
-      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/42247227-51a2-4d1c-9a34-828f75518b77.jsonl",
-      "content_sha256": "3fe9427bd027ff33789538b1e50ff1c195bbac0bbc6ccd7b42bbb01b4cc49e45",
-      "imported_thread_id": "01a27dd5-7ea3-7751-aae1-5cce47e529aa",
-      "imported_at": 1797407473,
-      "source_modified_at": 1797404436885000000,
-      "connector_names": [],
-      "title": "dotfiles/Audio Switcher Debug"
     },
     {
       "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/919c44da-b879-4244-8028-13ee407277e4.jsonl",
@@ -3158,6 +3050,195 @@
       "source_modified_at": 1797390121885114734,
       "connector_names": [],
       "title": "reply with exactly: ok"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/0d62e26d-074c-4c2f-b039-b9bd669e8a27.jsonl",
+      "content_sha256": "75017d36d1e74794b9388d3e658bd7fd5d9ed3362781326fa53b75251f3fae88",
+      "imported_thread_id": "01a27abe-0fad-76e2-8a7c-ac82ef2d82aa",
+      "imported_at": 1797465032,
+      "source_modified_at": 1797464651129000000,
+      "connector_names": [],
+      "title": "admin/Extracting Bear Notes"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/c8c7d960-db4f-459f-992e-e163cfdd72bc.jsonl",
+      "content_sha256": "6c5dea17349934d9135f88173de86fc13158981b3e0504c9f81732368641f6b9",
+      "imported_thread_id": "01a265d0-532a-7ee1-bf71-6f5c7f16dc2a",
+      "imported_at": 1797465032,
+      "source_modified_at": 1797463413320000000,
+      "connector_names": [],
+      "title": "admin/Flight Booking Strategy Guide"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault-research-monitorability/c8b9be21-2eab-46a4-9c9e-dd00e73aae1b.jsonl",
+      "content_sha256": "12eb5f2d32b78d68d61ffd668b2340cbc124010439a37fb12334d199890800e6",
+      "imported_thread_id": "01a265d0-52e5-76f1-a470-bff8aded347f",
+      "imported_at": 1797548568,
+      "source_modified_at": 1797507458822094695,
+      "connector_names": [],
+      "title": "monitorability/Address Bear Fixmes"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/bab6870a-8129-4e17-a379-6062b634d5df.jsonl",
+      "content_sha256": "7b0ad49aebb9338711736f522650b7d9a946028acc8de7bd6af286bb9eaac2ff",
+      "imported_thread_id": "01a2691b-4a90-7e40-a544-48277b22139a",
+      "imported_at": 1797465032,
+      "source_modified_at": 1797463413286000000,
+      "connector_names": [],
+      "title": "flight miles earning by alliance"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/885b0ce6-e87d-43c3-a657-ea13a56f1bef.jsonl",
+      "content_sha256": "8c127d94c81d8c48e90b50b7877407a62fb28df918572bdf750cf201b73d2b98",
+      "imported_thread_id": "01a27dd5-7e9f-75b2-8a42-edc1675ebc9c",
+      "imported_at": 1797465032,
+      "source_modified_at": 1797463413170000000,
+      "connector_names": [],
+      "title": "model-router setup doctor"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code/18e3842c-98ee-4fb7-8460-25d3d50cb16d.jsonl",
+      "content_sha256": "56e5536d6dadf7498a0c4282d0d4d818c80627794a76beb5c1a594203167c30a",
+      "imported_thread_id": "01a28143-cde2-7320-92c9-0bc7d92c05c9",
+      "imported_at": 1797465034,
+      "source_modified_at": 1797464946092202580,
+      "connector_names": [],
+      "title": "dotfiles/Flying Break Pause"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault-research-monitorability/d8eab7f3-0db5-453d-b1ca-c43ba734fe35.jsonl",
+      "content_sha256": "483f16cb97d673b229b28627a7d35c39bf81ee662c75e5d62b4c8842f265be04",
+      "imported_thread_id": "01a28143-cddc-7ec2-8a28-a2bc4d7ab043",
+      "imported_at": 1797465034,
+      "source_modified_at": 1797464922274860468,
+      "connector_names": [],
+      "title": "bear-note-formatting"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault-research-monitorability/3ec84019-88a3-4da6-ae93-e1c95a8a7971.jsonl",
+      "content_sha256": "b9411f092126c383da56decf847f4c6b6fd2f8bcc2f7c69984b381a5cee41d41",
+      "imported_thread_id": "01a28143-cdf0-7722-bfda-e7ea2e784887",
+      "imported_at": 1797465034,
+      "source_modified_at": 1797464842269377065,
+      "connector_names": [],
+      "title": "monitorability/Offline Analysis & Review Suite"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/041ce62f-caac-49ec-bdf5-938bcfee5dec.jsonl",
+      "content_sha256": "c5badc6b2b525849fa2c6fdf97d214fd48831253e02c3f43b0e4e62057db5c81",
+      "imported_thread_id": "01a28143-ce29-73b2-b413-790558dc118e",
+      "imported_at": 1797465034,
+      "source_modified_at": 1797464487778307235,
+      "connector_names": [],
+      "title": "bear-note-tag-audit"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/2119e109-890d-417a-bd71-35dc013826ea.jsonl",
+      "content_sha256": "2d0a0a1e9b6bf3a575278d6c43ddd4253ceb0bf34b7ba2bbc58b7771c77c7b44",
+      "imported_thread_id": "01a28143-ce16-76d0-903c-4e49594aed90",
+      "imported_at": 1797465034,
+      "source_modified_at": 1797464796269580711,
+      "connector_names": [],
+      "title": "admin/Two-Way Derisk Sync Setup"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/3651a30f-ac26-4210-acdb-1c62a8cd4463.jsonl",
+      "content_sha256": "454c3156506e887f8a06f75e3cc7fb4de78651340a9493757403b2793ab2d55a",
+      "imported_thread_id": "01a28143-ce21-7bb2-a1f3-6cc0445cb793",
+      "imported_at": 1797465034,
+      "source_modified_at": 1797464616735000000,
+      "connector_names": [],
+      "title": "admin/Flight Research & Planning"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/5678d635-ed20-476f-80c2-548feb5d263b.jsonl",
+      "content_sha256": "3fde2a76b77eb1662337c7391b13fdfaf25978c8c2f06b2a7e37f4eec5ee2ea4",
+      "imported_thread_id": "01a28143-ce46-7b62-b916-b7d23bdc46d6",
+      "imported_at": 1797465034,
+      "source_modified_at": 1797464116353000000,
+      "connector_names": [],
+      "title": "zotero-flight-pdfs-dedupe"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-bear-line-guard/81352551-0c76-426b-be35-e52f7915fb59.jsonl",
+      "content_sha256": "65ec08cd58d312f41e71c8c11a938997f083508de67f9e9395c3183dfcbc6c0b",
+      "imported_thread_id": "01a27abe-0faf-7fc2-82ec-1bfe17cdd59e",
+      "imported_at": 1797548564,
+      "source_modified_at": 1797509530726000000,
+      "connector_names": [],
+      "title": "bear-edits-atomicity"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/42247227-51a2-4d1c-9a34-828f75518b77.jsonl",
+      "content_sha256": "3fe9427bd027ff33789538b1e50ff1c195bbac0bbc6ccd7b42bbb01b4cc49e45",
+      "imported_thread_id": "01a27dd5-7ea3-7751-aae1-5cce47e529aa",
+      "imported_at": 1797548564,
+      "source_modified_at": 1797509530246000000,
+      "connector_names": [],
+      "title": "dotfiles/Audio Switcher Debug"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/a4ed7776-fb4a-48a5-8955-48ced29e1173.jsonl",
+      "content_sha256": "5731ce3a887bf429f835bcb2879c445d085db2e8fdc7b43d3a9a5aee1fbfc385",
+      "imported_thread_id": "01a275b9-ed09-76e2-8fff-588c2807652d",
+      "imported_at": 1797548564,
+      "source_modified_at": 1797509530237000000,
+      "connector_names": [],
+      "title": "session-sweep-daily"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/19f887fd-d24d-4272-ad27-9809451eda64.jsonl",
+      "content_sha256": "a243e531a3b05e34521d7ebebd127426c47a97c3c73644b243e9308641f062ea",
+      "imported_thread_id": "01a275b9-ed0f-7fc0-8e97-83a2606d04fa",
+      "imported_at": 1797548564,
+      "source_modified_at": 1797507925779000000,
+      "connector_names": [],
+      "title": "dotfiles/Mac Apps Performance Optimizer"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/b2139bf8-a6f3-4642-89ef-6e0cf9d30f25.jsonl",
+      "content_sha256": "128282b39c15aeb4678314c135474f021ee01be10d68191b3f332fb769b9296e",
+      "imported_thread_id": "01a22dd3-29cc-7e41-886a-b38a1a8887fe",
+      "imported_at": 1797548566,
+      "source_modified_at": 1796943762950999975,
+      "connector_names": [],
+      "title": "Help me copy data from the Xtreme Pro volume onto a location on this MacBook. Think about what makes sense to make it..."
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/f93138cb-f15f-453f-b079-fc11efd3657a.jsonl",
+      "content_sha256": "d4ef87b138e42e0e6613aa2d078ab714b825fb150f82d828214ff0039c9bfc86",
+      "imported_thread_id": "01a22dd3-29ca-7ab0-994f-5ff7999c2826",
+      "imported_at": 1797548566,
+      "source_modified_at": 1796943762950999975,
+      "connector_names": [],
+      "title": "Tailscale connection issue on macOS"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/ff4703b5-1167-4d27-ada2-75dc4f42c448.jsonl",
+      "content_sha256": "7235656af35913d398ea76ffb9944afb0f4541aa3bd9adeb4eb11b9511865a23",
+      "imported_thread_id": "01a22dd3-29d4-7092-9e24-57af21e7b8e2",
+      "imported_at": 1797548566,
+      "source_modified_at": 1796943762950999975,
+      "connector_names": [],
+      "title": "Poster first draft"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code/0d59916f-208c-49a0-aa30-8eba70c14a4a.jsonl",
+      "content_sha256": "e74fa045030d2cd216392cd2c88e01c1f3e0a358cbe2ecdf9c7cfe722557b22d",
+      "imported_thread_id": "01a2863e-6ded-7923-824b-946faebbe2cb",
+      "imported_at": 1797548568,
+      "source_modified_at": 1797507458820954569,
+      "connector_names": [],
+      "title": "focus-autostart-pause"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/89eeb135-5c70-4e7b-937e-c074ef727a6a.jsonl",
+      "content_sha256": "5a72f4e797d15bafe150674f258c0bbdacfd59093803cca09abb6df495c00a9e",
+      "imported_thread_id": "01a2863e-6dd3-7d12-bd8d-c21cea2d22eb",
+      "imported_at": 1797548568,
+      "source_modified_at": 1797508149633131087,
+      "connector_names": [],
+      "title": "zotero-flight-session-search"
     }
   ],
   "detected_connector_records": []
