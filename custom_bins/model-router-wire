@@ -873,14 +873,20 @@ def move_role(text: str, old_id: str, new_id: str) -> str:
             sys.exit(f"{SOURCE}: no [[models]] block with id {i!r}")
     (os_, oe), (ns, ne) = blocks[old_id], blocks[new_id]
     role = [ln for ln in lines[os_:oe] if _key_line(ln, ROLE_KEYS + VISIBILITY_KEYS)]
+    seat = next((tomllib.loads(ln.strip())["seat"] for ln in role if _key_line(ln, ("seat",))), "?")
+    today = time.strftime("%Y-%m-%d")
 
     def rebuild(s: int, e: int, drop: tuple[str, ...], add: list[str]) -> list[str]:
         seg = [ln for ln in lines[s:e] if not _key_line(ln, drop)]
         at = next(j for j, ln in enumerate(seg) if re.match(r"^\s*id\s*=", ln))
         return seg[:at + 1] + add + seg[at + 1:]
 
-    old_seg = rebuild(os_, oe, ROLE_KEYS + VISIBILITY_KEYS, ["picker = false", "agent = false"])
-    new_seg = rebuild(ns, ne, VISIBILITY_KEYS, role)
+    old_seg = rebuild(os_, oe, ROLE_KEYS + VISIBILITY_KEYS,
+                      [f"# held council seat {seat} until {today}; now a hidden route (model-router-wire)",
+                       "picker = false", "agent = false"])
+    # The target's own description goes: the row it labels is the role's now.
+    new_seg = rebuild(ns, ne, ("description",) + VISIBILITY_KEYS,
+                      [f"# council seat {seat} moved here from {old_id} on {today} (model-router-wire)", *role])
     for s, e, seg in sorted([(os_, oe, old_seg), (ns, ne, new_seg)], reverse=True):
         lines[s:e] = seg
     return "\n".join(lines)
@@ -912,6 +918,11 @@ def follow_seats(src: dict, base_url: str) -> bool:
     for holder, slug, target in seat_lags(src):
         if target is None:
             print(f"seat:    {lag_line(holder, slug, target)}")
+            continue
+        if target.get("aliases") or target.get("seat") or "writer-priority" in target:
+            # Merging two roles would leave duplicate keys; a person decides.
+            print(f"seat:    {canonical(holder)} (seat {holder['seat']}) stays on {holder['id']}: {target['id']} already carries "
+                  f"a role of its own ({', '.join(k for k in ('aliases', 'seat', 'writer-priority') if k in target)}); move one by hand")
             continue
         ok, why = probe(base_url, target["id"])
         if not ok:

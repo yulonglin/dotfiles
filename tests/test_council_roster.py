@@ -252,7 +252,7 @@ class TestRefreshApplyGuard:
         monkeypatch.setattr(orc, "propose_roster", lambda cfg: ([seat], [], ["Epoch only"]))
         writes = []
         monkeypatch.setattr(orc, "rewrite_seats", lambda *a: writes.append(a))
-        monkeypatch.setattr(orc, "report_picker_gaps", lambda picked: None)
+        monkeypatch.setattr(orc, "sync_router", lambda picked: None)
         orc.cmd_council_refresh(argparse.Namespace(apply=True, epoch_only=epoch_only), {})
         return writes
 

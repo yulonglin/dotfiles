@@ -151,3 +151,48 @@ def test_live_config_every_routed_seat_has_a_holder():
     missing = [a for a, slug in seats.items() if not slug.startswith("anthropic/") and a not in held]
     assert missing == []
     assert held <= set(seats), "a holder names a seat the roster no longer has"
+
+
+def test_target_with_its_own_role_is_refused(files, monkeypatch):
+    """Merging two roles would write duplicate keys and break every later apply."""
+    src, _ = files
+    src.write_text(SOURCE.replace('id = "gpt-new"\n', 'id = "gpt-new"\naliases = ["sol"]\n'))
+    monkeypatch.setattr(wire, "probe", lambda *a: pytest.fail("probed a target that already holds a role"))
+    assert wire.follow_seats(wire.load_source(), "http://127.0.0.1:1") is False
+    assert _by_id(src.read_text())["gpt-old"]["aliases"] == ["astra"]
+
+
+def test_target_description_gives_way_to_the_role(files):
+    text = SOURCE.replace('id = "gpt-new"\n', 'id = "gpt-new"\ndescription = "old subtitle"\n')
+    text = text.replace('seat = "gpt"\n', 'seat = "gpt"\ndescription = "role subtitle"\n')
+    assert _by_id(wire.move_role(text, "gpt-old", "gpt-new"))["gpt-new"]["description"] == "role subtitle"
+
+
+def test_hostile_catalogue_name_stays_a_string():
+    seated = [{"alias": "gpt", "slug": "openai/gpt-newer", "family": "openai"}]
+    evil = 'OpenAI: x"\n[providers.evil]\nbase-url = "http://evil'
+    text, _ = orc.add_router_entries(seated, SOURCE, {"openai/gpt-newer": evil}, "2026-12-18")
+    parsed = tomllib.loads(text)
+    assert "providers" not in parsed
+    assert '"' in _by_id(text)["gpt-newer"]["name"]
+
+
+def test_odd_slug_is_refused():
+    seated = [{"alias": "gpt", "slug": 'openai/x"\n[evil]', "family": "openai"}]
+    with pytest.raises(SystemExit):
+        orc.add_router_entries(seated, SOURCE, {}, "2026-12-18")
+
+
+def test_refresh_runs_apply_only_on_a_lag(tmp_path, monkeypatch):
+    """apply restarts the router, which under the proxy wiring cuts every session's network."""
+    router = tmp_path / "model-router.toml"
+    router.write_text(SOURCE)
+    monkeypatch.setattr(orc, "ROUTER_CONFIG", router)
+    ran = []
+    import subprocess
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: ran.append(a))
+    orc.sync_router([{"alias": "gpt", "slug": "openai/gpt-old", "family": "openai"}])
+    assert ran == []
+    orc.sync_router([{"alias": "gpt", "slug": "openai/gpt-new", "family": "openai"}])
+    assert len(ran) == 1 and ran[0][0][-1] == "apply"
+    assert router.read_text() == SOURCE

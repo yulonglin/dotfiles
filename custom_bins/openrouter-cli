@@ -1463,7 +1463,7 @@ def cmd_council_refresh(args, cfg) -> None:
         return
     rewrite_seats(CONFIG, picked, datetime.date.today().isoformat())
     print(f"\nwrote {len(picked)} seats to {CONFIG}")
-    report_picker_gaps(picked)
+    sync_router(picked)
 
 
 def picker_gaps(seated: list[dict], router: dict) -> list[str]:
@@ -1490,14 +1490,21 @@ def picker_gaps(seated: list[dict], router: dict) -> list[str]:
 def router_entry(seat: dict, holder: dict, name: str, today: str) -> list[str]:
     """A hidden route for a seat's new model, shaped like the seat holder's
     entry: same provider and context window, the OpenRouter slug only off Codex."""
+    # The slug and name come from the OpenRouter catalogue: check the slug's
+    # shape and quote every string as a TOML basic string (json.dumps output is
+    # one), so a hostile catalogue entry cannot add keys or tables.
+    if not re.fullmatch(r"[a-z0-9._-]+/[a-z0-9._:-]+", seat["slug"]):
+        die(f"refusing to write a route for odd slug {seat['slug']!r}")
     tail = seat["slug"].split("/", 1)[-1]
+    name = re.sub(r"[^\x20-\x7e]", "", name or "") or tail
+    q = json.dumps
     lines = [f"# Added by `openrouter-cli council refresh` on {today} for council seat",
              f"# {seat['alias']}; provider and context-window copied from {holder['id']}.",
-             "[[models]]", f'id = "{tail}"', f'name = "{name or tail}"',
-             f'provider = "{holder["provider"]}"']
+             "[[models]]", f"id = {q(tail)}", f"name = {q(name)}",
+             f"provider = {q(holder['provider'])}"]
     if holder["provider"] != "codex":
-        lines.append(f'slug = "{seat["slug"]}"')
-    lines += [f"context-window = {holder['context-window']}", "picker = false", "agent = false"]
+        lines.append(f"slug = {q(seat['slug'])}")
+    lines += [f"context-window = {int(holder['context-window'])}", "picker = false", "agent = false"]
     return lines
 
 
@@ -1523,15 +1530,46 @@ def add_router_entries(seated: list[dict], text: str, names: dict[str, str],
             end -= 1
         name = names.get(s["slug"], "").split(": ", 1)[-1]
         lines[end:end] = ["", *router_entry(s, holder, name, today)]
+        before = len(router.get("models", []))
         text = "\n".join(lines)
         router = tomllib.loads(text)
+        if len(router.get("models", [])) != before + 1:
+            die(f"adding a route for {s['slug']} did not add exactly one [[models]] entry; nothing written")
         added.append(s["slug"])
     return text, added
 
 
 def report_picker_gaps(seated: list[dict]) -> None:
-    """After a refresh: give each moved seat a route, let model-router-wire move
-    the seat holder's alias onto it, and report any seat still unrouted."""
+    import tomllib
+    if not ROUTER_CONFIG.is_file():
+        return
+    gaps = picker_gaps(seated, tomllib.loads(ROUTER_CONFIG.read_text()))
+    if gaps:
+        print(f"\nthe router has no route for these council seats ({ROUTER_CONFIG.name}):")
+        for g in gaps:
+            print(f"  ! {g}")
+        print("edit that file, then `model-router-wire apply`.")
+
+
+def seat_lags(seated: list[dict], router: dict) -> list[str]:
+    """Council aliases whose holder (`seat =` in model-router.toml) is not on
+    the seat's model while that model has a route."""
+    entries = [m for m in router.get("models", []) if m.get("enabled", True)]
+    out = []
+    for s in seated:
+        holder = next((m for m in entries if m.get("seat") == s["alias"]), None)
+        target = next((m for m in entries if not picker_gaps([s], {"models": [m]})), None)
+        if holder is not None and target is not None and target["id"] != holder["id"]:
+            out.append(s["alias"])
+    return out
+
+
+def sync_router(seated: list[dict]) -> None:
+    """After `council refresh --apply`: give each moved seat a hidden route next
+    to its holder, then let `model-router-wire apply` probe it and move the
+    alias. Runs apply only when a holder is off its seat's model, because apply
+    restarts the router, which under the proxy wiring briefly cuts every
+    session's network."""
     import subprocess
     import tomllib
     if not ROUTER_CONFIG.is_file():
@@ -1542,19 +1580,14 @@ def report_picker_gaps(seated: list[dict]) -> None:
     if any(s["alias"] in held and picker_gaps([s], router) for s in seated):
         names = {e.get("id"): e.get("name", "") for e in get_json(f"{OR_BASE}/models").get("data", [])}
         text, added = add_router_entries(seated, text, names, datetime.date.today().isoformat())
-        tomllib.loads(text)  # never write a file that no longer parses
         ROUTER_CONFIG.write_text(text)
         for slug in added:
             print(f"added a hidden route for {slug} to {ROUTER_CONFIG.name}; check its name and context-window")
-    gaps = picker_gaps(seated, tomllib.loads(text))
-    if gaps:
-        print(f"\nthe router has no route for these council seats ({ROUTER_CONFIG.name}):")
-        for g in gaps:
-            print(f"  ! {g}")
-        print("edit that file, then `model-router-wire apply`.")
+    report_picker_gaps(seated)
+    lagging = seat_lags(seated, tomllib.loads(text))
     wire = Path(__file__).resolve().with_name("model-router-wire")
-    if held and wire.is_file():
-        print("\nmodel-router-wire apply (moves a seat holder's alias once the new model answers):")
+    if lagging and wire.is_file():
+        print(f"\nmodel-router-wire apply (seats {', '.join(lagging)} moved; it moves each alias once the new model answers):")
         subprocess.run([str(wire), "apply"], check=False)
 
 
