@@ -80,6 +80,17 @@ Yulong edits his notes while agents write to them, so any write that carries his
 
 **A FIXME is a question to answer and a request to update the note.** Resolving one means changing the body text, figures and diagrams so they state the answer; the reply under the FIXME then shrinks to one labelled line that points at what changed. Replies never pile up in threads: move a settled thread verbatim to a record file in the run directory and leave one pointer line in its place. The insert-only rule above protects Yulong's concurrent edits; it is not a reason to leave stale body text, so editing his prose to resolve a FIXME is allowed, with one atomic `edit_note` per section, a snapshot of the section first, and a fresh read right before the write. Two tags narrow this: `#FIXME/question-only` means answer only, and `#FIXME/ask-before-editing` means propose the edit first. Why: on 9 Dec 2026, 8 FIXMEs drew long reply blocks while the body stayed stale, and Yulong called the result "lots of bloated points, with little to no update to the main text". The answer and the updated text follow three paragraphs of `~/.claude/checklists/writing.md`: "A reference explains itself where it appears", "Describe a check or a limit by what it is" and "A proposal or answer written into a note is readable cold". Each term, exclusion or caveat the text mentions gets a plain clause and a heading link, never a run date or a bare section number. Removing FIXME threads is only the first of five edits that a request to "clean up" a note asks for; the full definition is in `~/.claude/checklists/writing.md`, section "Clean up".
 
+**Yulong's workflow tags are listed in the Bear note "Useful tags for interactive editing (e.g., with coding agents)"**; read it when a note carries a tag not described here, and treat a tag there as an instruction (Yulong, 2026-12-18). Meanings as used so far:
+
+- `#POST/approved` on a draft (a reply he will post to a collaborator): every line under it is his to post, including asides he wrote inside it. Never move, reword or drop a line under an approved draft; put a fact-check or answer below the draft as a labelled `#claude` line. On 18 Dec 2026 two of his sentences were moved out of approved drafts as "not for Wen" asides, and had to be restored.
+- `#POST/approved-with-revisions`: approved once the revisions asked for under it are applied; apply them, and say which in the reply.
+- `#POST/wip`: still being drafted; leave the wording alone unless asked.
+- `#FIXME/run-experiments-or-perform-analysis`, `#FIXME/update-writing-and-or-plots`, `#FIXME/also-update-claude-config`: do that work, then update the body. The last means the lesson also goes into rules, skills or checklists.
+- `#FIXME/discuss`: raise it with Yulong; do not resolve it alone.
+- `#TODO/agent`: a task for an agent to pick up.
+- `#claude`: follows the bold label on every comment Claude writes (see Bear-flavoured Markdown below).
+- `#doc/exclude-from-exports` and `#doc/sync-url`: meanings not yet stated; ask before relying on them. Whether `bear2gdoc.py` drops more than the tag's own line is untested.
+
 ## Surgical-edit playbook (the default workflow)
 
 This mirrors how `Edit` works on source files. Use this for almost every modification.
