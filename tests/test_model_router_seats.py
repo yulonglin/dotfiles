@@ -174,7 +174,7 @@ def test_hostile_catalogue_name_stays_a_string():
     text, _ = orc.add_router_entries(seated, SOURCE, {"openai/gpt-newer": evil}, "2026-12-18")
     parsed = tomllib.loads(text)
     assert "providers" not in parsed
-    assert '"' in _by_id(text)["gpt-newer"]["name"]
+    assert '"' not in _by_id(text)["gpt-newer"]["name"]
 
 
 def test_odd_slug_is_refused():
@@ -196,3 +196,40 @@ def test_refresh_runs_apply_only_on_a_lag(tmp_path, monkeypatch):
     orc.sync_router([{"alias": "gpt", "slug": "openai/gpt-new", "family": "openai"}])
     assert len(ran) == 1 and ran[0][0][-1] == "apply"
     assert router.read_text() == SOURCE
+
+
+def test_quoted_key_move_is_refused_not_split(files, monkeypatch):
+    """A quoted `"aliases"` key would be left behind while `seat` moves."""
+    src, _ = files
+    src.write_text(SOURCE.replace('aliases = ["astra"]', '"aliases" = ["astra"]'))
+    monkeypatch.setattr(wire, "probe", lambda base, model: (True, "answered"))
+    assert wire.follow_seats(wire.load_source(), "http://127.0.0.1:1") is False
+    assert _by_id(src.read_text())["gpt-old"]["seat"] == "gpt"
+
+
+def test_disabled_entry_is_not_duplicated():
+    text = SOURCE.replace('id = "gpt-new"\n', 'id = "gpt-new"\nenabled = false\n')
+    seated = [{"alias": "gpt", "slug": "openai/gpt-new", "family": "openai"}]
+    assert orc.add_router_entries(seated, text, {}, "2026-12-18") == (text, [])
+
+
+def test_exact_slug_beats_collapsed_match(files):
+    src, roster = files
+    src.write_text(SOURCE + '''
+[[models]]
+id = "model-1.2"
+name = "A"
+provider = "codex"
+context-window = 258400
+picker = false
+agent = false
+
+[[models]]
+id = "model-12"
+name = "B"
+provider = "codex"
+context-window = 258400
+picker = false
+agent = false
+''')
+    assert wire.entry_for_slug(wire.load_source(), "vendor-b/model-12")["id"] == "model-12"

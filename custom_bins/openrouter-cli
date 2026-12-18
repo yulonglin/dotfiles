@@ -1496,7 +1496,9 @@ def router_entry(seat: dict, holder: dict, name: str, today: str) -> list[str]:
     if not re.fullmatch(r"[a-z0-9._-]+/[a-z0-9._:-]+", seat["slug"]):
         die(f"refusing to write a route for odd slug {seat['slug']!r}")
     tail = seat["slug"].split("/", 1)[-1]
-    name = re.sub(r"[^\x20-\x7e]", "", name or "") or tail
+    # Printable ASCII without quotes or backslashes: the name is also written
+    # unescaped into the router's own config by model-router-wire.
+    name = re.sub(r'[^\x20-\x7e]|["\\]', "", name or "") or tail
     q = json.dumps
     lines = [f"# Added by `openrouter-cli council refresh` on {today} for council seat",
              f"# {seat['alias']}; provider and context-window copied from {holder['id']}.",
@@ -1521,6 +1523,11 @@ def add_router_entries(seated: list[dict], text: str, names: dict[str, str],
     for s in seated:
         holder = holders.get(s["alias"])
         if holder is None or not picker_gaps([s], router):
+            continue
+        tail = s["slug"].split("/", 1)[-1]
+        if any(m["id"] == tail for m in router.get("models", [])):
+            # Present but disabled: adding a second block would duplicate the id.
+            print(f"{ROUTER_CONFIG.name}: {tail} is there but disabled; enable it to let seat {s['alias']} follow")
             continue
         lines = text.split("\n")
         at = next(i for i, ln in enumerate(lines) if re.match(rf'^\s*id\s*=\s*"{re.escape(holder["id"])}"', ln))

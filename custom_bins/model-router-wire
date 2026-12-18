@@ -85,6 +85,7 @@ import platform
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -750,8 +751,12 @@ def cmd_apply(args: argparse.Namespace) -> int:
         return 1 if install_failed else 0
     rc = restart_and_report()
     # The probe needs the restarted router, which now serves every entry's route.
-    if follow and seat_lags(src) and follow_seats(src, base_url):
-        return cmd_apply(argparse.Namespace(check=False, no_restart=False, install=False, no_follow=True))
+    if follow and seat_lags(src):
+        if rc:
+            print("seat:    not following seats: the router did not come back healthy")
+        elif follow_seats(src, base_url):
+            # Same flags as this pass, so a failed --install stays fail-closed.
+            return cmd_apply(argparse.Namespace(check=False, no_restart=False, install=args.install, no_follow=True))
     return rc or (1 if install_failed else 0)
 
 
@@ -828,9 +833,17 @@ def roster_seats() -> dict[str, str]:
 
 
 def entry_for_slug(src: dict, slug: str) -> dict | None:
-    want = norm(slug.split("/", 1)[-1])
-    return next((m for m in routed(enabled(src))
-                 if norm(str(m.get("slug", m["id"])).split("/", 1)[-1]) == want), None)
+    """The route for a roster slug: an exact match on the full slug or its tail
+    first, then the collapsed norm() match openrouter-cli uses."""
+    tail = slug.split("/", 1)[-1].lower()
+    models = routed(enabled(src))
+    for key in (lambda m: str(m.get("slug", "")).lower() == slug.lower(),
+                lambda m: str(m.get("slug", m["id"])).split("/", 1)[-1].lower() == tail,
+                lambda m: norm(str(m.get("slug", m["id"])).split("/", 1)[-1]) == norm(tail)):
+        hit = next((m for m in models if key(m)), None)
+        if hit:
+            return hit
+    return None
 
 
 def seat_lags(src: dict) -> list[tuple[dict, str | None, dict | None]]:
@@ -900,6 +913,11 @@ def probe(base_url: str, model: str) -> tuple[bool, str]:
     req = urllib.request.Request(base_url.rstrip("/") + "/v1/messages", data=body,
                                  headers={"content-type": "application/json", "anthropic-version": "2023-06-01"})
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+    def deadline(*_):
+        raise TimeoutError("no full answer within 150 s")
+    old = signal.signal(signal.SIGALRM, deadline)
+    signal.alarm(150)  # the socket timeout is per read; this bounds the whole call
     try:
         with opener.open(req, timeout=120) as r:
             d = json.loads(r.read())
@@ -907,7 +925,12 @@ def probe(base_url: str, model: str) -> tuple[bool, str]:
         return False, f"HTTP {e.code}: {e.read()[:200].decode(errors='replace')}"
     except (OSError, ValueError) as e:
         return False, str(e)
-    return d.get("type") == "message", f"answered as {d.get('model')}"
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, old)
+    # A fallback answer from another model is no evidence this one is served.
+    ok = d.get("type") == "message" and d.get("model") == model
+    return ok, f"answered as {d.get('model')}"
 
 
 def follow_seats(src: dict, base_url: str) -> bool:
@@ -928,7 +951,17 @@ def follow_seats(src: dict, base_url: str) -> bool:
         if not ok:
             print(f"seat:    {canonical(holder)} (seat {holder['seat']}) stays on {holder['id']}: {target['id']} did not answer ({why})")
             continue
-        text = move_role(text, holder["id"], target["id"])
+        candidate = move_role(text, holder["id"], target["id"])
+        try:
+            after = {m["id"]: m for m in tomllib.loads(candidate).get("models", [])}
+        except tomllib.TOMLDecodeError as e:
+            after, why = {}, f"{why}; the rewrite did not parse: {e}"
+        new, old = after.get(target["id"], {}), after.get(holder["id"], {})
+        if new.get("seat") != holder["seat"] or new.get("aliases") != holder.get("aliases") or old.get("aliases") or old.get("seat"):
+            print(f"seat:    {canonical(holder)} (seat {holder['seat']}) stays on {holder['id']}: the line move did not carry the role cleanly "
+                  f"(multi-line or quoted keys in its block?); move it by hand")
+            continue
+        text = candidate
         moved = True
         print(f"seat:    {canonical(holder)} moved {holder['id']} -> {target['id']} to follow council seat {holder['seat']} ({why})")
     if moved:
