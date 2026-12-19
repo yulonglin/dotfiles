@@ -60,6 +60,8 @@ done
 # A path in $keep, by -ef since another spelling can name the same folder, or, unless $home is set, a drive or what is at its top (MOUNTED_DRIVE_PATH_RE in BashTool/pathValidation.ts).
 is_kept() {
   [ -n "$home" ] || case "$1" in
+    /mnt/[a-zA-Z]/[Uu][Ss][Ee][Rr][Ss]/*/*) ;;
+    /mnt/[a-zA-Z]/[Uu][Ss][Ee][Rr][Ss]/*) return 0;;  # A Windows home folder, from WSL.
     /[Vv]olumes/*/*/*|/System/Volumes/*/*/*|/media/*/*/*/*|/run/media/*/*/*/*|/mnt/[a-zA-Z]/*/*) ;;
     /[Vv]olumes/*|/System/Volumes|/System/Volumes/*|/media/*|/run/media|/run/media/*|/mnt/[a-zA-Z]/*) return 0;;
     /mnt/*/*) ;;
@@ -229,6 +231,18 @@ rm_in() {
 # Search from after this file's last PATH entry: an rm wrapper listed before that entry would call this script again.
 # The entries ahead of this file come last, for an rm that only they hold.
 run_next_rm() {
+  # Ends a loop, such as one through a wrapper that puts this file back on PATH. Going on to /bin/rm instead could skip another session's check.
+  # 200 leaves room for a wrapper that calls rm for each folder inside. A loop of one rm a round ends in seconds, before its waiting processes use up a Mac's limit.
+  if [ "${#_CC_RM_RUNS}" -ge 200 ]; then
+    printf '%s\n' "rm: Claude Code's rm check ran 200 times, each started from the one before, so it stopped here and this rm removed nothing." >&2
+    exit 126
+  fi
+  export _CC_RM_RUNS="x${_CC_RM_RUNS-}"
+
+  # A program that reads the #! line itself can leave only the name rm in $0. The run before this one started the first rm on PATH, so that is this file if it's in Claude Code's folder for these scripts.
+  bare=
+  case "$0:$_CC_RM_RUNS" in rm:xx*) bare=1;; esac
+
   # Match this file by its path text first: -ef touches every entry's rm on disk, so a dead mount listed after the rm that will run could hang this script.
   # -ef stays for a call by a path that no entry spells.
   for same in = -ef; do
@@ -241,7 +255,12 @@ run_next_rm() {
       d=${left%%:*}
       left=${left#*:}
       rm_in "$d"
-      if [ "$program" "$same" "$0" ]; then after=$left; before=$walked; found=1; else walked=$walked$d:; fi
+      if [ "$program" "$same" "$0" ] || { [ -n "$bare" ] && [ "${program#"$own"/}" != "$program" ]; }; then
+        after=$left before=$walked found=1 bare=
+      else
+        walked=$walked$d:
+        if [ -n "$bare" ] && [ -x "$program" ] && [ ! -d "$program" ]; then bare=; fi
+      fi
     done
     [ -z "$found" ] || break
   done
