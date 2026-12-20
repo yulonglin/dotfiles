@@ -365,11 +365,10 @@ AX_CAPABILITY_FILE="${HOME}/.cache/hide-idle-apps/ax-capability.v2"
 AX_TRACE_LOG="${HOME}/.cache/hide-idle-apps/last-run.log"
 ax_trace() { print -r -- "$(date +%H:%M:%S) $1" >> "$AX_TRACE_LOG" 2>/dev/null || true; }
 
-# How long a "cannot be closed by clicking" verdict is trusted. The record used to
-# be permanent, so an app that GAINED a close button in an update was typed at for
-# the rest of the machine's life - the probe is only ever run when there is no
-# record, so nothing would ever have revisited it. A month of trust costs one
-# extra click attempt per app per month and lets an update correct the verdict.
+# How long a "cannot be closed by clicking" verdict is trusted. Trusted means one
+# click per run before the fallback instead of three, never none: a full probe
+# costs about 3 s on an app that really ignores clicks, a single click about 1 s.
+# Once the record expires the app gets the full probe again.
 AX_CAPABILITY_TTL_DAYS="${AX_CAPABILITY_TTL_DAYS:-30}"
 
 # Checked here rather than in app-lifecycle-config's DEFAULT_KEYS, which validates
@@ -432,7 +431,7 @@ count_app_windows() {
 # the count unmoved, which is what marks the app keystroke-only. The count is
 # consecutive rather than cumulative on purpose: an app that takes longer than
 # the delay to tear a window down would otherwise be branded on its first slow
-# close and, since the record is never revisited, branded forever.
+# close, and then get a single click per run until its record expires.
 ax_close_app_windows() {
     local app="$1" pid="${2:-}"
     local patience="${3:-3}"
@@ -473,7 +472,7 @@ ax_close_app_windows() {
 #             path (default: 3) - it governs both the click probe and the
 #             keystroke fallback, so one knob sets how stubborn closing is
 # Tries the focus-free AX close first, and falls back to keystrokes for apps
-# that cannot do it - remembering which those are so the probe happens once.
+# that cannot do it - remembering which those are so later tries are short.
 # Keystrokes reach only the frontmost app, so that fallback must activate it;
 # without --allow-focus-steal the app is hidden instead, which needs no focus.
 close_app_windows() {
@@ -492,7 +491,8 @@ close_app_windows() {
 # records the verdict. Returns:
 #    0  closed, or the app had no windows to close
 #   10  the click probe failed just now: record the app, then fall back
-#   11  already recorded as click-proof (and it has windows): fall back
+#   11  the click failed again for an app already recorded: fall back, and
+#       leave its stamp alone so the record still expires
 #
 # Usage: close_app_windows_ax "<entry>" [patience]
 close_app_windows_ax() {
@@ -507,11 +507,18 @@ close_app_windows_ax() {
     count=$(count_app_windows "$app" "$pid") || count=""
     [[ "$count" == 0 ]] && return 0
 
-    ax_close_unsupported "$app" && return 11
+    # A record shortens the probe to one click; it never skips it. One failed
+    # probe can be a fluke: ScreenZen was recorded on 2026-12-02 and then only
+    # hidden, window still open, on every run, though its close button works.
+    local failed=10
+    if ax_close_unsupported "$app"; then
+        failed=11
+        patience=1
+    fi
     if remaining=$(ax_close_app_windows "$app" "$pid" "$patience") && [[ "$remaining" == 0 ]]; then
         return 0
     fi
-    return 10
+    return $failed
 }
 
 # The half that may need focus. Without --allow-focus-steal it only hides,
