@@ -348,11 +348,21 @@ check "the click is attempted first" "$(cat "$STUB_AX_LOG" 2>/dev/null)"  "AXClo
 check "keystrokes take over"         "$(cat "$STUB_KEY_LOG" 2>/dev/null)" "keystroke"
 check "and the app is remembered"    "$(cat "$AXCAP" 2>/dev/null)"        "Bear"
 
-print -r -- "11. a remembered app is never probed again"
+print -r -- "11. a remembered app gets one click, then the fallback"
 run --only Bear --allow-focus-steal
-check_eq "no second probe"        "$(cat "$STUB_AX_LOG" 2>/dev/null)" ""
-check    "straight to keystrokes" "$(cat "$STUB_KEY_LOG" 2>/dev/null)" "keystroke"
+check    "one stalled click is enough to give up" "$(cat "$STUB_AX_LOG" 2>/dev/null)" "if stalls >= 1 then"
+check    "then keystrokes"        "$(cat "$STUB_KEY_LOG" 2>/dev/null)" "keystroke"
 check_eq "recorded exactly once"  "$(grep -c $'^Bear\t' "$AXCAP")" "1"
+
+# 2026-12-20: one failed probe on 2 Dec had ScreenZen hidden, its window still
+# open, on every later run, though its close button works. A record must never
+# stop the click from being tried.
+print -r -- "11-bis. a wrongly remembered app is still closed by clicking"
+export STUB_AX_RC=0
+run --only Bear
+check     "the click is tried"    "$(cat "$STUB_AX_LOG" 2>/dev/null)" "AXCloseButton"
+check_not "and it is not hidden"  "$OUT" "hiding it instead"
+export STUB_AX_RC=1
 
 # The manual run is what you trigger while working in another app. Activating
 # each keystroke-only app in turn cycled the desktop for several seconds, so
