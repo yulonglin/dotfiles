@@ -1,0 +1,504 @@
+# Every scheduled or background job this repo installs, for `dotjobs status`.
+#
+# This file describes jobs; it installs nothing. Each job's installer still owns
+# its plist, cron line or systemd unit. Private jobs go in the same format in
+# ~/code/dotfiles-personal/config/jobs.toml, which `dotjobs` reads as well.
+#
+# Fields:
+#   what       one plain sentence: what it changes, deletes, sends or posts
+#   when       the schedule as coded, in local time unless it says otherwise
+#   platforms  "macos", "linux"
+#   installer  path that installs it (repo-relative), or how it is installed
+#   deploy     the deploy.sh component that installs it, or "" if none
+#   mac        launchd label on macOS ("" if none)
+#   mac_domain "gui" (user agent, default) or "system" (root daemon)
+#   cron       Linux crontab tag (the "# <tag>" suffix), "" if none
+#   unit       Linux systemd user unit, "" if none
+#   timed      true when it runs at a time of day, so the zone matters
+
+# ── Claude Code housekeeping ────────────────────────────────────────────────
+
+[[job]]
+id = "clear-claude-code"
+what = "Kills Claude Code processes that are orphaned, stopped, or idle for 24 h; leaves the current session and tmux alone."
+when = "daily 17:00"
+platforms = ["macos", "linux"]
+installer = "scripts/cleanup/setup_claude_cleanup.sh"
+deploy = "claude-cleanup"
+mac = "com.user.clear-claude-code"
+cron = "clear-claude-code"
+timed = true
+
+[[job]]
+id = "cleanup-claude-tmpdir"
+what = "Deletes files older than 7 days in ~/tmp/claude."
+when = "weekly, Sunday 03:00"
+platforms = ["macos", "linux"]
+installer = "scripts/cleanup/setup_claude_tmpdir_cleanup.sh"
+deploy = "claude-cleanup"
+mac = "com.user.cleanup-claude-tmpdir"
+cron = "cleanup-claude-tmpdir"
+timed = true
+
+[[job]]
+id = "claude-cache-clean"
+what = "Deletes abandoned temp_git_* clones and superseded plugin versions in the Claude plugin cache."
+when = "daily 03:00"
+platforms = ["macos", "linux"]
+installer = "scripts/cleanup/setup_cache_clean.sh"
+deploy = "claude-cleanup"
+mac = "com.user.claude-cache-clean"
+cron = "claude-cache-clean"
+timed = true
+
+[[job]]
+id = "session-sweep"
+what = "Starts a background Claude job that finishes, lands and closes done sessions and asks one bundle of questions; skips a day while an earlier sweep is open."
+when = "daily 09:30"
+platforms = ["macos"]
+installer = "scripts/cleanup/setup_session_sweep.sh"
+deploy = "claude-cleanup"
+mac = "com.user.session-sweep"
+timed = true
+
+[[job]]
+id = "remote-control"
+what = "Keeps a Claude Remote Control server for ~/code/dotfiles running, so the phone and claude.ai/code reach this Mac while it is awake."
+when = "always on (KeepAlive)"
+platforms = ["macos"]
+installer = "scripts/cleanup/setup_remote_control.sh"
+deploy = "remote-control"
+mac = "com.user.remote-control"
+
+[[job]]
+id = "claude-accounts"
+what = "Reads Claude usage per org on this Mac and on hn over ssh, and notifies when switching accounts is advised."
+when = "every 30 min"
+platforms = ["macos"]
+installer = "scripts/cleanup/setup_claude_accounts.sh"
+deploy = "claude-accounts"
+mac = "com.user.claude-accounts"
+
+[[job]]
+id = "usage-ping"
+what = "Sends one tiny Haiku message an hour to keep the subscription's 5-hour window warm; uses quota, never the metered API."
+when = "hourly at :00"
+platforms = ["macos", "linux"]
+installer = "scripts/cleanup/setup_usage_ping.sh"
+deploy = "usage-ping"
+mac = "com.user.usage-ping"
+cron = "usage-ping"
+
+[[job]]
+id = "tmux-resume"
+what = "Sends keystrokes to resume Claude or Codex panes stuck on a rate-limit prompt, only in tmux windows named auto-*."
+when = "hourly at :05"
+platforms = ["macos", "linux"]
+installer = "scripts/cleanup/setup_tmux_resume.sh"
+deploy = "tmux-resume"
+mac = "com.user.tmux-resume"
+cron = "tmux-resume"
+
+[[job]]
+id = "claude-plugin-check"
+what = "Reports Claude Code plugins with updates available (with a release-age quarantine); changes nothing."
+when = "daily 09:00"
+platforms = ["macos", "linux"]
+installer = "scripts/claude/install_plugin_check.sh"
+deploy = ""
+mac = "com.user.claude-plugin-check"
+cron = "claude-plugin-check"
+timed = true
+
+[[job]]
+id = "tcc-carry-claude"
+what = "Copies macOS folder-access grants to each new Claude Code version so the permission prompts stop."
+when = "on each new Claude Code version, and every 5 min"
+platforms = ["macos"]
+installer = "scripts/setup/setup_tcc_carry_claude.sh"
+deploy = ""
+mac = "com.user.tcc-carry-claude"
+
+# ── Updates, sync and audits ────────────────────────────────────────────────
+
+[[job]]
+id = "update-ai-tools"
+what = "Upgrades Claude Code, Codex CLI and OpenCode."
+when = "daily 06:00"
+platforms = ["macos", "linux"]
+installer = "scripts/cleanup/setup_ai_update.sh"
+deploy = "ai-update"
+mac = "com.user.update-ai-tools"
+cron = "update-ai-tools"
+timed = true
+
+[[job]]
+id = "update-packages"
+what = "Upgrades all Homebrew packages (and apt/dnf/pacman on Linux), then removes old versions."
+when = "weekly, Sunday 05:00"
+platforms = ["macos", "linux"]
+installer = "scripts/cleanup/setup_brew_update.sh"
+deploy = "brew-update"
+mac = "com.user.update-packages"
+cron = "update-packages"
+timed = true
+
+[[job]]
+id = "mcp-sync"
+what = "Adds or updates the MCP servers from config/mcp-servers.json in the Claude and Codex configs; removes nothing."
+when = "daily 06:30"
+platforms = ["macos", "linux"]
+installer = "scripts/cleanup/setup_mcp_sync.sh"
+deploy = "mcp-sync"
+mac = "com.user.mcp-sync"
+cron = "mcp-sync"
+timed = true
+
+[[job]]
+id = "dotfiles-sync"
+what = "Commits this repo's dirty tree through the pre-commit hooks, rebases and pushes; also records the Mac's zone in dotfiles-personal."
+when = "daily 08:05"
+platforms = ["macos", "linux"]
+installer = "scripts/cleanup/setup_dotfiles_sync.sh"
+deploy = "dotfiles-sync"
+mac = "com.user.dotfiles-sync"
+cron = "dotfiles-sync"
+timed = true
+
+[[job]]
+id = "dotfiles-prune"
+what = "Removes merged Claude worktrees and their merged branches (never --force)."
+when = "weekly, Sunday 08:15"
+platforms = ["macos", "linux"]
+installer = "scripts/cleanup/setup_dotfiles_sync.sh"
+deploy = "dotfiles-sync"
+mac = "com.user.dotfiles-prune"
+cron = "dotfiles-prune"
+timed = true
+
+[[job]]
+id = "sync-gist"
+what = "Syncs SSH config, authorized_keys and git identity with an unlisted GitHub gist, in both directions."
+when = "daily 08:00"
+platforms = ["macos", "linux"]
+installer = "scripts/cleanup/setup_gist_sync.sh"
+deploy = "secrets"
+mac = "com.user.sync-gist"
+cron = "sync-gist"
+timed = true
+
+[[job]]
+id = "sync-text-replacements"
+what = "Syncs text replacements between config/text_replacements.yaml, macOS and Alfred."
+when = "daily 09:00"
+platforms = ["macos"]
+installer = "scripts/cleanup/setup_text_replacements_sync.sh"
+deploy = "text-replacements"
+mac = "com.user.sync-text-replacements"
+timed = true
+
+[[job]]
+id = "dep-audit"
+what = "Scans ~/code, ~/scratch and ~/writing for known-bad packages and signs of compromise; writes a report and notifies."
+when = "weekly, Sunday 10:00"
+platforms = ["macos", "linux"]
+installer = "scripts/security/setup_dep_audit.sh"
+deploy = "dep-audit"
+mac = "com.user.dep-audit"
+cron = "dep-audit"
+timed = true
+
+[[job]]
+id = "stale-claims"
+what = "Re-checks dated claims in CLAUDE.md and the rules files and writes a drift report."
+when = "weekly, Sunday 10:30"
+platforms = ["macos", "linux"]
+installer = "scripts/audit/setup_stale_claims.sh"
+deploy = "stale-claims"
+mac = "com.user.stale-claims"
+cron = "stale-claims"
+timed = true
+
+[[job]]
+id = "credits-check"
+what = "Snapshots compute credit left per billing account into the vault and notifies which need a top-up; spends nothing."
+when = "weekly, Thursday 09:00"
+platforms = ["macos"]
+installer = "scripts/cleanup/setup_credits_check.sh"
+deploy = "credits-check"
+mac = "com.user.credits-check"
+timed = true
+
+[[job]]
+id = "things-orphans"
+what = "If any Things to-dos have no project or area, adds one Today to-do linking them; otherwise read-only."
+when = "weekly, Sunday 09:00"
+platforms = ["macos"]
+installer = "scripts/cleanup/setup_things_orphans.sh"
+deploy = "things-orphans"
+mac = "com.user.things-orphans"
+timed = true
+
+[[job]]
+id = "cleanup-old-files"
+what = "Moves files in ~/Downloads and ~/Screenshots untouched for 180 days to the Trash."
+when = "every 30 days, counted from load (StartInterval), and at load"
+platforms = ["macos"]
+installer = "scripts/cleanup/install.sh"
+deploy = "cleanup"
+mac = "com.user.cleanup-old-files"
+
+# ── Bear and Google Docs ────────────────────────────────────────────────────
+
+[[job]]
+id = "bear2gdoc-sync"
+what = "Patches registered Google Docs from their Bear notes until each entry expires; removes itself when none are left."
+when = "every 30 min, and at load"
+platforms = ["macos"]
+installer = "custom_bins/bear2gdoc-sync add"
+deploy = ""
+mac = "com.user.bear2gdoc-sync"
+
+[[job]]
+id = "gdoc-tab-sync"
+what = "Two-way sync between registered Google Doc tabs and Bear notes; edits the docs in place and backs notes up first."
+when = "every 5 min, and at load"
+platforms = ["macos"]
+installer = "custom_bins/gdoc-tab-sync add"
+deploy = ""
+mac = "com.user.gdoc-tab-sync"
+
+# ── Mac watchdogs ───────────────────────────────────────────────────────────
+
+[[job]]
+id = "alfred-watchdog"
+what = "Kills Alfred workflow scripts that are old and pegging a CPU core."
+when = "every 5 min"
+platforms = ["macos"]
+installer = "scripts/cleanup/setup_alfred_watchdog.sh"
+deploy = "alfred"
+mac = "com.user.alfred-watchdog"
+
+[[job]]
+id = "coreaudio-watch"
+what = "Notifies when CoreAudio wedges and audio apps hang, and when it recovers."
+when = "every 2 min"
+platforms = ["macos"]
+installer = "scripts/cleanup/setup_coreaudio_watch.sh"
+deploy = "coreaudio-watch"
+mac = "com.user.coreaudio-watch"
+
+[[job]]
+id = "kill-sky-cua"
+what = "Kills OpenAI's Sky Computer Use helper processes, which make the Mac lag."
+when = "every 30 s, and at load"
+platforms = ["macos"]
+installer = "scripts/cleanup/setup_kill_sky_cua.sh"
+deploy = "kill-sky-cua"
+mac = "com.user.kill-sky-cua"
+
+[[job]]
+id = "keyboard-repeat"
+what = "Re-applies the keyboard repeat settings that macOS resets."
+when = "every 5 min, and at load"
+platforms = ["macos"]
+installer = "scripts/cleanup/setup_keyboard_repeat.sh"
+deploy = "keyboard"
+mac = "com.user.keyboard-repeat"
+
+[[job]]
+id = "focus-tick"
+what = "Keeps a committed Cold Turkey block locked and ends an overdue focus break."
+when = "every minute, and at load"
+platforms = ["macos"]
+installer = "scripts/cleanup/setup_focus_tick.sh"
+deploy = "focus"
+mac = "com.yulonglin.focus.tick"
+
+[[job]]
+id = "obs-watchdog"
+what = "While OBS runs: restarts screen capture after display sleep, and restarts OBS when the camera frame freezes."
+when = "every 20 s"
+platforms = ["macos"]
+installer = "scripts/cleanup/setup_obs_watchdog.sh"
+deploy = "obs"
+mac = "com.user.obs-watchdog"
+
+[[job]]
+id = "hide-idle-apps"
+what = "Hides apps left covered, then closes their windows, then quits them, per config/app-lifecycle.yaml."
+when = "every 60 s"
+platforms = ["macos"]
+installer = "scripts/cleanup/setup_hide_idle_apps.sh"
+deploy = "hide-idle-apps"
+mac = "com.user.hide-idle-apps"
+
+[[job]]
+id = "wifi-hotspot-deprioritize"
+what = "Moves the iPhone hotspot to the bottom of the preferred Wi-Fi list."
+when = "hourly at :30"
+platforms = ["macos"]
+installer = "scripts/cleanup/setup_wifi_hotspot.sh"
+deploy = ""
+mac = "com.user.wifi-hotspot-deprioritize"
+
+[[job]]
+id = "builtin-display"
+what = "Turns the built-in screen off when an external display connects."
+when = "always on (KeepAlive)"
+platforms = ["macos"]
+installer = "custom_bins/builtin-display auto on"
+deploy = ""
+mac = "com.user.builtin-display"
+
+[[job]]
+id = "builtin-display-heal"
+what = "Turns the built-in screen back on when no external display is present."
+when = "every 2 s"
+platforms = ["macos"]
+installer = "custom_bins/builtin-display auto on"
+deploy = ""
+mac = "com.user.builtin-display-heal"
+
+[[job]]
+id = "mats-slack-tunnel"
+what = "Keeps the private read-only MATS Slack MCP reachable through OpenAI's outbound tunnel."
+when = "always on (KeepAlive)"
+platforms = ["macos"]
+installer = "scripts/setup/setup_mats_slack_tunnel.sh"
+deploy = ""
+mac = "com.yulonglin.mats-slack-tunnel"
+
+[[job]]
+id = "tz-follow"
+what = "When the Mac's zone changes and holds for 10 min, re-arms the time-of-day jobs and records the zone so hn follows."
+when = "on each zone change, and every 15 min"
+platforms = ["macos"]
+installer = "scripts/cleanup/setup_tz_follow.sh"
+deploy = "tz-follow"
+mac = "com.user.tz-follow"
+
+# ── Root daemons (sudo to install) ──────────────────────────────────────────
+
+[[job]]
+id = "enforce-timezone"
+what = "Reverts manual timezone changes and disabled auto-timezone or NTP; accepts a new zone after 3 sightings in 30 min (travel)."
+when = "every 2 min, and on each zone change"
+platforms = ["macos"]
+installer = "scripts/cleanup/setup_bedtime_enforce.sh (sudo)"
+deploy = "bedtime"
+mac = "com.user.enforce-timezone"
+mac_domain = "system"
+
+[[job]]
+id = "tailscale-route-fix"
+what = "Adds routes and pf pass rules so Tailscale works while NordVPN is connected."
+when = "always on (KeepAlive)"
+platforms = ["macos"]
+installer = "deploy.sh --vpn (sudo)"
+deploy = "vpn"
+mac = "com.dotfiles.tailscale-route-fix"
+mac_domain = "system"
+
+# ── Linux systemd user units ────────────────────────────────────────────────
+
+[[job]]
+id = "reset-failed"
+what = "Clears stale failed systemd user units."
+when = "hourly"
+platforms = ["linux"]
+installer = "deploy.sh --pueue"
+deploy = "pueue"
+unit = "reset-failed.timer"
+
+[[job]]
+id = "vault-sync-tripwire"
+what = "Checks the vault for regenerable directories and oversized files, and notifies on findings."
+when = "daily"
+platforms = ["linux"]
+installer = "deploy.sh --pueue"
+deploy = "pueue"
+unit = "vault-sync-tripwire.timer"
+
+[[job]]
+id = "openrouter-drift"
+what = "Checks configured OpenRouter model slugs against the live catalogue and writes a report."
+when = "weekly"
+platforms = ["linux"]
+installer = "deploy.sh --pueue"
+deploy = "pueue"
+unit = "openrouter-drift.timer"
+
+[[job]]
+id = "council-roster"
+what = "Checks the LLM council roster against public capability indices and writes a report."
+when = "1st and 15th, 09:00"
+platforms = ["linux"]
+installer = "deploy.sh --pueue"
+deploy = "pueue"
+unit = "council-roster.timer"
+timed = true
+
+[[job]]
+id = "context-review"
+what = "Measures how much context the Claude setup costs and writes a report, with a copy in ~/vault."
+when = "1st of the month, 09:00"
+platforms = ["linux"]
+installer = "deploy.sh --pueue"
+deploy = "pueue"
+unit = "context-review.timer"
+timed = true
+
+[[job]]
+id = "codex-token-refresh"
+what = "Makes one real Codex request so its OAuth token refreshes."
+when = "daily"
+platforms = ["linux"]
+installer = "deploy.sh --pueue (when ~/.codex/auth.json exists)"
+deploy = "pueue"
+unit = "codex-token-refresh.timer"
+
+[[job]]
+id = "model-router-cooldown"
+what = "Checks model-router for a stuck Codex cooldown and restarts it only on proof."
+when = "hourly"
+platforms = ["linux"]
+installer = "deploy.sh --pueue (when the router ingress token exists)"
+deploy = "pueue"
+unit = "model-router-cooldown.timer"
+
+[[job]]
+id = "cloud-spend-check"
+what = "Reports cloud spend that stayed flat for 14 days, the sign of an idle resource."
+when = "daily"
+platforms = ["linux"]
+installer = "deploy.sh --pueue (when ~/.modal.toml exists)"
+deploy = "pueue"
+unit = "cloud-spend-check.timer"
+
+[[job]]
+id = "website-publish"
+what = "Carries vault writing into the website repo and publishes it when CI passes."
+when = "every 10 min"
+platforms = ["linux"]
+installer = "copied by deploy.sh --pueue; enabled by hand"
+deploy = "pueue"
+unit = "website-publish.timer"
+
+[[job]]
+id = "obsidian-sync"
+what = "Runs the headless Obsidian Sync client on ~/vault."
+when = "always on"
+platforms = ["linux"]
+installer = "copied by deploy.sh --pueue; enabled by hand"
+deploy = "pueue"
+unit = "obsidian-sync.service"
+
+[[job]]
+id = "pueued"
+what = "The Pueue job-queue daemon behind jexp and jagent."
+when = "always on"
+platforms = ["linux"]
+installer = "deploy.sh --pueue"
+deploy = "pueue"
+unit = "pueued.service"

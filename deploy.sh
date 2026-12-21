@@ -1524,6 +1524,10 @@ queue_scheduled_job() {
         queue_scheduled_job tmux-resume "$DOT_DIR/scripts/cleanup/setup_tmux_resume.sh"
     fi
 
+    if [[ "$DEPLOY_TZ_FOLLOW" == "true" ]]; then
+        queue_scheduled_job tz-follow "$DOT_DIR/scripts/cleanup/setup_tz_follow.sh"
+    fi
+
     if [[ "$DEPLOY_BREW_UPDATE" == "true" ]]; then
         queue_scheduled_job brew-update "$DOT_DIR/scripts/cleanup/setup_brew_update.sh"
     fi

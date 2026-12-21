@@ -87,6 +87,7 @@ DEPLOY_REGISTRY=(
     "tmux-resume|Hourly auto-resume of rate-limited tmux Claude/Codex sessions|all|true|Automation"
     "hide-idle-apps|Hide, then close, then quit apps left covered up (per app-lifecycle.yaml)|macos|false|Automation"
     "brew-update|Weekly package upgrade + cleanup|all|true|Automation"
+    "tz-follow|Time-of-day jobs follow travel: re-arm on a Mac zone change; zoned systemd timers on Linux|all|true|Automation"
     "finicky|Browser routing config (symlinked)|macos|true|macOS"
     "file-apps|Default editor for coding file types|macos|true|macOS"
     "keyboard|Keyboard repeat rate enforcement at login|macos|true|macOS"
