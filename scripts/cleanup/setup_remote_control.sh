@@ -8,8 +8,11 @@
 # here keeps the Mac awake (an always-on caffeinate was tried and removed, see
 # docs/mosh-from-phone.md).
 #
-#   setup_remote_control.sh               install, or reinstall and restart
-#   setup_remote_control.sh --uninstall   stop it and remove the plist
+#   setup_remote_control.sh               install; a no-op when the running agent
+#                                         already matches, so a redeploy does not
+#                                         cut off a live session
+#   setup_remote_control.sh --uninstall   stop it and remove the plist; fails, and
+#                                         keeps the plist, if launchd still has it
 #   setup_remote_control.sh --status      print launchd's view of the job
 #
 # Environment for tests: RC_LABEL (default com.user.remote-control),
@@ -28,29 +31,26 @@ DOMAIN=gui/$(id -u)
 
 [[ $OSTYPE == darwin* ]] || { print "Remote Control agent is macOS-only. Skipping."; exit 0 }
 
-uninstall() {
+loaded() { "$LAUNCHCTL" print "$DOMAIN/$LABEL" >/dev/null 2>&1 }
+
+# bootout returns before the job is gone, so wait (bounded) until launchd no
+# longer lists it. Fails, leaving the plist in place, if it is still loaded.
+stop_job() {
+    loaded || return 0
     "$LAUNCHCTL" bootout "$DOMAIN/$LABEL" 2>/dev/null || true
-    [[ -f $PLIST ]] && rm -f "$PLIST"
-    return 0
+    local i
+    for i in {1..20}; do loaded || return 0; sleep 0.25; done
+    print -u2 "$LABEL is still loaded after bootout; leaving $PLIST in place"
+    return 1
 }
 
-case ${1:-} in
-    --uninstall) uninstall; print "Remote Control agent removed."; exit 0 ;;
-    --status) "$LAUNCHCTL" print "$DOMAIN/$LABEL" 2>/dev/null | grep -E '^\s*(state|pid|runs|last exit code) =' || print "$LABEL is not loaded"; exit 0 ;;
-    -h|--help) sed -n '2,/^emulate/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 0 ;;
-    "") ;;
-    *) print -u2 "unknown option: $1"; exit 2 ;;
-esac
+uninstall() {
+    stop_job || return 1
+    rm -f "$PLIST"
+}
 
-if [[ $DOT_DIR == */worktrees/* && ${RC_ALLOW_WORKTREE:-0} != 1 ]]; then
-    print -u2 "refusing to install from a worktree copy ($DOT_DIR); run the main checkout's script"
-    exit 1
-fi
-[[ -x $BIN ]] || { print -u2 "missing $BIN"; exit 1 }
-
-uninstall
-mkdir -p "${PLIST:h}" "${LOG:h}"
-cat > "$PLIST" <<EOF
+render_plist() {
+    cat <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -76,6 +76,43 @@ cat > "$PLIST" <<EOF
 </dict>
 </plist>
 EOF
-/usr/bin/plutil -lint -s "$PLIST"
-"$LAUNCHCTL" bootstrap "$DOMAIN" "$PLIST"
+}
+
+case ${1:-} in
+    --uninstall) uninstall || exit 1; print "Remote Control agent removed."; exit 0 ;;
+    --status) "$LAUNCHCTL" print "$DOMAIN/$LABEL" 2>/dev/null | grep -E '^\s*(state|pid|runs|last exit code) =' || print "$LABEL is not loaded"; exit 0 ;;
+    -h|--help) sed -n '2,/^emulate/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 0 ;;
+    "") ;;
+    *) print -u2 "unknown option: $1"; exit 2 ;;
+esac
+
+if [[ $DOT_DIR == */worktrees/* && ${RC_ALLOW_WORKTREE:-0} != 1 ]]; then
+    print -u2 "refusing to install from a worktree copy ($DOT_DIR); run the main checkout's script"
+    exit 1
+fi
+[[ -x $BIN ]] || { print -u2 "missing $BIN"; exit 1 }
+
+mkdir -p "${PLIST:h}" "${LOG:h}"
+candidate=$(mktemp "${TMPDIR:-/tmp}/$LABEL.XXXXXX")
+trap 'rm -f "$candidate" "$candidate.prev"' EXIT
+render_plist > "$candidate"
+/usr/bin/plutil -lint -s "$candidate"
+
+# A redeploy with nothing changed must not cut off a live phone session.
+if loaded && [[ -f $PLIST ]] && cmp -s "$candidate" "$PLIST"; then
+    print "Remote Control agent unchanged and running ($LABEL)."
+    exit 0
+fi
+
+stop_job
+[[ -f $PLIST ]] && /bin/cp -p "$PLIST" "$candidate.prev"
+/bin/cp "$candidate" "$PLIST"
+if ! "$LAUNCHCTL" bootstrap "$DOMAIN" "$PLIST"; then
+    if [[ -f $candidate.prev ]] && /bin/cp "$candidate.prev" "$PLIST" \
+        && "$LAUNCHCTL" bootstrap "$DOMAIN" "$PLIST" 2>/dev/null; then
+        print -u2 "bootstrap failed; restored the previous agent"
+    fi
+    print -u2 "launchctl bootstrap failed for $LABEL"
+    exit 1
+fi
 print "Remote Control agent installed ($LABEL): serves ~/code/dotfiles while this Mac is awake. Log: $LOG"

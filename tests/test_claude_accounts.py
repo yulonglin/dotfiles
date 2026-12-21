@@ -23,6 +23,16 @@ _spec = importlib.util.spec_from_loader(_loader.name, _loader)
 ca = importlib.util.module_from_spec(_spec)
 _loader.exec_module(ca)
 
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def _no_real_launchctl(monkeypatch):
+    # use_local stops and restarts the Remote Control agent; never touch launchd.
+    monkeypatch.setattr(ca, "stop_remote_control", lambda m: False)
+    monkeypatch.setattr(ca, "start_remote_control", lambda m: True)
+
+
 NOW = datetime(2026, 12, 9, 19, 0, tzinfo=UTC)
 MATS = "c7023a16-0000-0000-0000-000000000000"
 PERSONAL = "3dc5d7ab-0000-0000-0000-000000000000"
@@ -373,3 +383,56 @@ def test_use_decides_already_on_by_org_id_not_the_stale_profile(
         parked["oauthAccount"] is None
     )  # the stale personal profile is not filed under MATS
     assert not ca.login_path(PERSONAL).exists()
+
+
+def test_use_stops_remote_control_before_reading_the_login_and_restarts_it(
+    monkeypatch, tmp_path
+):
+    # The always-on Remote Control server holds the live login; it must be down
+    # before the outgoing login is read and parked, and up again afterwards even
+    # when the switch fails.
+    fake = FakeMac(live(MATS), {"organizationUuid": MATS})
+    install_fake(monkeypatch, tmp_path, fake)
+    target = {
+        "org_uuid": PERSONAL,
+        "label": "personal",
+        "org_name": "p",
+        "claudeAiOauth": live(PERSONAL)["claudeAiOauth"],
+        "oauthAccount": {"organizationUuid": PERSONAL},
+    }
+    ca.save_login(target)
+    events = []
+    real_read = ca.read_live_blob
+    monkeypatch.setattr(ca, "read_live_blob", lambda: events.append("read") or real_read())
+    monkeypatch.setattr(ca, "stop_remote_control", lambda m: events.append("stop") or True)
+    monkeypatch.setattr(ca, "start_remote_control", lambda m: events.append("start") or True)
+
+    monkeypatch.setattr(ca, "fresh_stored_token", lambda u: target)
+    assert ca.use_local("personal") == 0
+    stop = events.index("stop")
+    assert "read" in events[stop:], "the login switched must be read after the stop"
+    assert events[-1] == "start"
+
+    # Failure path: the refresh dies, the agent still comes back.
+    events.clear()
+    fake.blob = live(MATS)
+    ca.save_login(target)
+
+    def boom(u):
+        raise RuntimeError("refresh failed")
+
+    monkeypatch.setattr(ca, "fresh_stored_token", boom)
+    try:
+        ca.use_local("personal")
+    except SystemExit:
+        pass
+    assert events[-1] == "start"
+
+
+def test_use_already_on_leaves_remote_control_running(monkeypatch, tmp_path):
+    fake = FakeMac(live(PERSONAL), {"organizationUuid": PERSONAL})
+    install_fake(monkeypatch, tmp_path, fake)
+    ca.save_login({"org_uuid": PERSONAL, "label": "personal", "org_name": "p",
+                   "claudeAiOauth": live(PERSONAL)["claudeAiOauth"]})
+    monkeypatch.setattr(ca, "stop_remote_control", lambda m: (_ for _ in ()).throw(AssertionError("stopped")))
+    assert ca.use_local("personal") == 0

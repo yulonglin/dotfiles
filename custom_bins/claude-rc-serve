@@ -8,8 +8,9 @@
 #
 # Before it execs the CLI it:
 #   1. gives launchd's bare environment a usable PATH;
-#   2. strips ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN / ANTHROPIC_BASE_URL:
-#      Remote Control needs the claude.ai login and refuses a redirected base URL;
+#   2. strips ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN / ANTHROPIC_BASE_URL and
+#      CLAUDE_CODE_OAUTH_TOKEN: Remote Control needs the claude.ai login (an
+#      inference-only token would outrank it) and refuses a redirected base URL;
 #   3. waits (bounded) for the model-router's local HTTPS proxy when a
 #      managed-settings drop-in routes Claude Code through one. launchd has no
 #      ordering between agents, and with the proxy down the server has no network.
@@ -39,7 +40,7 @@ esac
 log() { print -r -- "$(date -u +%Y-%m-%dT%H:%M:%SZ) claude-rc-serve: $*" }
 
 export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
-unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN ANTHROPIC_BASE_URL CLAUDECODE
+unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN ANTHROPIC_BASE_URL CLAUDE_CODE_OAUTH_TOKEN CLAUDECODE
 
 RC_DIR=${RC_DIR:-$HOME/code/dotfiles}
 RC_SPAWN=${RC_SPAWN:-same-dir}
