@@ -322,7 +322,8 @@ def follow_mac(dry: bool) -> int:
     s = read_state()
     if dry:
         log(f"zone {zone}; state {s or 'none yet'}; a dry run changes nothing")
-    rc = retry_unloaded(s, dry)
+    rc = retry_rearm(s, dry)
+    s = read_state()
     if "applied" not in s:  # first run: adopt what is set, re-arm nothing
         if dry:
             return rc
@@ -342,7 +343,7 @@ def follow_mac(dry: bool) -> int:
     if now() - s.get("since", now()) < SETTLE_SECONDS:
         return rc
 
-    unloaded = set(s.get("unloaded", []))
+    rearm = set(s.get("rearm", []))
     for j in load_jobs():
         if not (j.timed and j.mac and "macos" in j.platforms and j.mac_domain == "gui"):
             continue
@@ -351,7 +352,8 @@ def follow_mac(dry: bool) -> int:
         if info is None or not path.exists():
             continue
         if "pid" in info:
-            log(f"{j.id}: running now, left as is")
+            rearm.add(j.mac)  # re-armed by a later run, once it has finished
+            log(f"{j.id}: running now; will re-arm when it finishes")
             continue
         if dry:
             log(f"{j.id}: would re-arm")
@@ -364,7 +366,7 @@ def follow_mac(dry: bool) -> int:
         r = run([LAUNCHCTL, "bootstrap", f"gui/{os.getuid()}", str(path)])
         if r.returncode:
             rc = 1
-            unloaded.add(j.mac)  # booted out but not back: retried on every later run
+            rearm.add(j.mac)  # booted out but not back: retried on every later run
             log(f"{j.id}: re-arm FAILED ({r.stderr.strip()}); will retry; or run: launchctl bootstrap gui/{os.getuid()} {path}")
         else:
             log(f"{j.id}: re-armed")
@@ -374,37 +376,48 @@ def follow_mac(dry: bool) -> int:
     if tz.exists():
         r = run([str(tz), zone])
         log(f"recorded {zone} for other machines" + ("" if r.returncode == 0 else f" (claude-tz exit {r.returncode})"))
-    write_state({"applied": zone, **({"unloaded": sorted(unloaded)} if unloaded else {})})
+    write_state({"applied": zone, **({"rearm": sorted(rearm)} if rearm else {})})
     log(f"now following {zone}")
     return rc
 
 
 def keep(s: dict, **new) -> dict:
     """New state that still carries the labels awaiting a retried bootstrap."""
-    return {**new, **({"unloaded": s["unloaded"]} if s.get("unloaded") else {})}
+    return {**new, **({"rearm": s["rearm"]} if s.get("rearm") else {})}
 
 
-def retry_unloaded(s: dict, dry: bool) -> int:
-    """Bootstrap again any agent an earlier re-arm booted out but could not load."""
+def retry_rearm(s: dict, dry: bool) -> int:
+    """Finish re-arms an earlier run could not do: an agent that was running
+    then, or one booted out whose bootstrap failed."""
     left, rc = [], 0
-    for label in s.get("unloaded", []):
+    for label in s.get("rearm", []):
         path = plist_path(label, "gui")
-        if launchd_info(label, "gui") is not None or not path.exists():
+        if not path.exists():
+            continue  # uninstalled meanwhile
+        info = launchd_info(label, "gui")
+        if info is not None and "pid" in info:
+            left.append(label)  # still running; next time
             continue
         if dry:
-            log(f"{label}: would retry bootstrap")
+            log(f"{label}: would re-arm")
             left.append(label)
             continue
+        if info is not None:
+            run([LAUNCHCTL, "bootout", domain_target(label, "gui")])
+            for _ in range(20):
+                if launchd_info(label, "gui") is None:
+                    break
+                time.sleep(0.25)
         if run([LAUNCHCTL, "bootstrap", f"gui/{os.getuid()}", str(path)]).returncode:
             left.append(label)
             rc = 1
-            log(f"{label}: bootstrap retry FAILED")
+            log(f"{label}: re-arm FAILED; will retry")
         else:
-            log(f"{label}: loaded again")
-    if not dry and left != s.get("unloaded", []):
-        s = {k: v for k, v in s.items() if k != "unloaded"}
+            log(f"{label}: re-armed")
+    if not dry and left != s.get("rearm", []):
+        s = {k: v for k, v in s.items() if k != "rearm"}
         if left:
-            s["unloaded"] = left
+            s["rearm"] = left
         if s:
             write_state(s)
     return rc
@@ -431,33 +444,43 @@ def follow_linux(dry: bool) -> int:
         if ON_RE.search(text) and ON_RE.search(text).group(0) == want:
             continue
         changed.append(t.name)
-        if not dry:
-            t.write_text(ON_RE.sub(want, text, count=1))
+    # name -> whether it was active before we touched it; a restart that
+    # stops a timer and then fails would otherwise read as "user stopped it".
     try:
-        pending = [n for n in PENDING.read_text().split() if (UNIT_DIR / n).exists()]
+        pending = dict(line.split("\t", 1) for line in PENDING.read_text().splitlines() if "\t" in line)
     except OSError:
-        pending = []
-    todo = sorted(set(changed) | set(pending))
+        pending = {}
+    pending = {n: a for n, a in pending.items() if (UNIT_DIR / n).exists()}
+    for name in changed:
+        pending.setdefault(name, run(["systemctl", "--user", "is-active", name]).stdout.strip())
+    if not dry:
+        for t in timers:
+            if t.name in changed:
+                text = t.read_text()
+                want = f"OnCalendar={CAL_RE.search(text).group(1)}{' ' + zone if zone else ''}"
+                t.write_text(ON_RE.sub(want, text, count=1))
+    todo = sorted(pending)
     if not todo:
         return 0
     log(f"{'would set' if dry else 'set'} {zone or 'the system zone'} on {', '.join(todo)}")
     if dry:
         return 0
     STATE.mkdir(parents=True, exist_ok=True)
-    PENDING.write_text("\n".join(todo))
+    save = lambda names: PENDING.write_text("".join(f"{n}\t{pending[n]}\n" for n in names))
+    save(todo)
     if run(["systemctl", "--user", "daemon-reload"]).returncode:
         log("daemon-reload failed; will retry")
         return 1
     left = []
     for name in todo:
         # Only an active timer is restarted: one the user stopped stays stopped.
-        if run(["systemctl", "--user", "is-active", name]).stdout.strip() != "active":
+        if pending[name] != "active":
             continue
         if run(["systemctl", "--user", "restart", name]).returncode:
             left.append(name)
             log(f"{name}: restart failed; will retry")
     if left:
-        PENDING.write_text("\n".join(left))
+        save(left)
         return 1
     PENDING.unlink(missing_ok=True)
     return 0

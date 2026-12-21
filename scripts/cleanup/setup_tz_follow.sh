@@ -108,6 +108,8 @@ Description=Re-zone dotfiles time-of-day timers (dotjobs follow)
 [Service]
 Type=oneshot
 Environment=PATH=$HOME/.local/bin:/home/linuxbrew/.linuxbrew/bin:/usr/local/bin:/usr/bin:/bin
+Environment=XDG_CONFIG_HOME=${XDG_CONFIG_HOME:-$HOME/.config}
+Environment=DOTFILES_PERSONAL_DIR=$PERSONAL
 ExecStart=$DOTJOBS follow
 EOF
 cat > "$UNIT_DIR/dotjob-tz-follow.path" <<EOF

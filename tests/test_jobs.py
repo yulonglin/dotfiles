@@ -135,6 +135,11 @@ def test_follow_mac_waits_for_the_zone_to_settle_then_rearms(monkeypatch, tmp_pa
     assert not any("com.user.busy" in l for l in labels), "a running job is left alone"
     assert not any("com.user.poll" in l for l in labels), "interval jobs are not time-of-day"
     assert any(c[0].endswith("claude-tz") or "Australia/Sydney" in c for c in calls), calls
+    assert jt.read_state() == {"applied": "Australia/Sydney", "rearm": ["com.user.busy"]}
+    loaded["com.user.busy"] = {"last exit code": "0"}  # it finished
+    calls.clear()
+    assert _follow(monkeypatch, tmp_path, "Australia/Sydney", 2000, calls) == 0
+    assert any(c[0] == "bootstrap" and c[2].endswith("com.user.busy.plist") for c in calls), calls
     assert jt.read_state() == {"applied": "Australia/Sydney"}
 
 
@@ -185,6 +190,18 @@ def test_follow_linux_retries_after_a_failed_reload(monkeypatch, tmp_path):
     assert not (tmp_path / "state/linux-pending").exists()
 
 
+def test_follow_linux_retries_a_restart_that_left_the_timer_stopped(monkeypatch, tmp_path):
+    _, calls, failing = _linux_fixture(monkeypatch, tmp_path, fail=("restart",))
+    assert jt.follow_linux(dry=False) == 1
+    failing.clear()
+    calls.clear()
+    # The failed restart left it inactive; it was active before, so it is restarted.
+    monkeypatch.setattr(jt, "run", lambda cmd: calls.append(cmd) or subprocess.CompletedProcess(cmd, 0, "inactive\n", ""))
+    assert jt.follow_linux(dry=False) == 0
+    assert ["systemctl", "--user", "restart", "dotjob-dotfiles-sync.timer"] in calls
+    assert ["systemctl", "--user", "restart", "dotjob-dotfiles-prune.timer"] not in calls
+
+
 def test_follow_mac_retries_a_failed_bootstrap_and_dry_run_writes_nothing(monkeypatch, tmp_path):
     job = jt.Job(id="sync", what="x.", when="w", platforms=["macos"], installer="x", mac="com.user.sync", timed=True)
     monkeypatch.setattr(jt, "load_jobs", lambda: [job])
@@ -216,10 +233,10 @@ def test_follow_mac_retries_a_failed_bootstrap_and_dry_run_writes_nothing(monkey
     assert jt.follow_mac(dry=True) == 0 and jt.read_state() == before, "dry run writes no state"
     _follow(monkeypatch, tmp_path, "Australia/Sydney", 100, calls)
     assert _follow(monkeypatch, tmp_path, "Australia/Sydney", 800, calls) == 1
-    assert not loaded["com.user.sync"] and jt.read_state()["unloaded"] == ["com.user.sync"]
+    assert not loaded["com.user.sync"] and jt.read_state()["rearm"] == ["com.user.sync"]
     boot_ok["v"] = True
     assert _follow(monkeypatch, tmp_path, "Australia/Sydney", 1700, calls) == 0
-    assert loaded["com.user.sync"] and "unloaded" not in jt.read_state()
+    assert loaded["com.user.sync"] and "rearm" not in jt.read_state()
 
 
 def test_scheduler_writes_a_zoned_timer(tmp_path):

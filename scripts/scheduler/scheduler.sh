@@ -165,7 +165,7 @@ EOF
 remove_systemd_timer() {
     local job_id="$1"
     [[ -f "$SYSTEMD_USER_DIR/dotjob-$job_id.timer" ]] || return 0
-    systemctl --user disable --now "dotjob-$job_id.timer" >/dev/null 2>&1 || true
+    systemctl --user disable --now "dotjob-$job_id.timer" >/dev/null 2>&1 || return 1
     rm -f "$SYSTEMD_USER_DIR/dotjob-$job_id.timer" "$SYSTEMD_USER_DIR/dotjob-$job_id.service"
     systemctl --user daemon-reload 2>/dev/null || true
 }
@@ -251,15 +251,17 @@ schedule_daily() {
         log_file="${log_file:-$HOME/.$job_id.log}"
         if _systemd_user_ok; then
             if ! install_systemd_timer "$job_id" "$command" "*-*-* $(printf '%02d:%02d' "$hour" "$minute"):00" "$log_file"; then
-                add_cron_job "$job_id" "$minute $hour * * *" "$command" "$log_file"
+                add_cron_job "$job_id" "$minute $hour * * *" "$command" "$log_file" || return 1
+                remove_systemd_timer "$job_id" || true
                 _sched_log_info "⚠️  systemd timer failed; installed cron job (daily at $hour:$(printf '%02d' "$minute"), system zone)"
                 return 0
             fi
             remove_cron_job "$job_id" 2>/dev/null || true
             _sched_log_info "✅ Installed systemd timer dotjob-$job_id (daily at $hour:$(printf '%02d' "$minute") $(_sched_zone || true))"
         else
-            remove_systemd_timer "$job_id"
-            add_cron_job "$job_id" "$minute $hour * * *" "$command" "$log_file"
+            # Add cron before retiring the timer, so a failure leaves one schedule.
+            add_cron_job "$job_id" "$minute $hour * * *" "$command" "$log_file" || return 1
+            remove_systemd_timer "$job_id" || _sched_log_warn "dotjob-$job_id.timer still enabled; disable it by hand"
             _sched_log_info "✅ Installed cron job (runs daily at $hour:$(printf '%02d' "$minute"))"
         fi
     fi
@@ -465,15 +467,16 @@ schedule_weekly() {
         if _systemd_user_ok; then
             local dow=("Sun" "Mon" "Tue" "Wed" "Thu" "Fri" "Sat")
             if ! install_systemd_timer "$job_id" "$command" "${dow[$weekday]} *-*-* $(printf '%02d:%02d' "$hour" "$minute"):00" "$log_file"; then
-                add_cron_job "$job_id" "$minute $hour * * $weekday" "$command" "$log_file"
+                add_cron_job "$job_id" "$minute $hour * * $weekday" "$command" "$log_file" || return 1
+                remove_systemd_timer "$job_id" || true
                 _sched_log_info "⚠️  systemd timer failed; installed cron job (weekly on $day_name, system zone)"
                 return 0
             fi
             remove_cron_job "$job_id" 2>/dev/null || true
             _sched_log_info "✅ Installed systemd timer dotjob-$job_id (weekly on $day_name at $hour:$(printf '%02d' "$minute") $(_sched_zone || true))"
         else
-            remove_systemd_timer "$job_id"
-            add_cron_job "$job_id" "$minute $hour * * $weekday" "$command" "$log_file"
+            add_cron_job "$job_id" "$minute $hour * * $weekday" "$command" "$log_file" || return 1
+            remove_systemd_timer "$job_id" || _sched_log_warn "dotjob-$job_id.timer still enabled; disable it by hand"
             _sched_log_info "✅ Installed cron job (runs weekly on $day_name at $hour:$(printf '%02d' "$minute"))"
         fi
     fi
@@ -485,7 +488,9 @@ unschedule() {
     if [[ "$(uname -s)" == "Darwin" ]]; then
         remove_launchd "com.user.$job_id"
     else
-        remove_systemd_timer "$job_id"
-        remove_cron_job "$job_id" || true
+        remove_systemd_timer "$job_id" || return 1
+        if crontab -l 2>/dev/null | grep -qE "(# ${job_id}$|/${job_id} .*>>)"; then
+            remove_cron_job "$job_id" || return 1
+        fi
     fi
 }
