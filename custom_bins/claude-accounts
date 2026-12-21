@@ -973,7 +973,28 @@ def use_local(query: str) -> int:
     print(
         f"{machine}: now on {paint(target['label'], '1')} ({target.get('org_name')}). Restart running Claude Code sessions here."
     )
+    restart_remote_control(machine)
     return 0
+
+
+RC_LABEL = "com.user.remote-control"
+
+
+def restart_remote_control(machine: str) -> None:
+    """Restart the always-on Remote Control agent, if loaded, onto the new login.
+
+    Left running, it would keep the parked login in memory and could rotate it,
+    which breaks switching back (see docs/claude-accounts.md)."""
+    if not IS_MAC:
+        return
+    target = f"gui/{os.getuid()}/{RC_LABEL}"
+    if subprocess.run(["/bin/launchctl", "print", target], capture_output=True).returncode:
+        return
+    r = subprocess.run(["/bin/launchctl", "kickstart", "-k", target], capture_output=True, text=True)
+    if r.returncode:
+        print(f"{machine}: could not restart Remote Control ({r.stderr.strip()}); run: launchctl kickstart -k {target}")
+    else:
+        print(f"{machine}: restarted the Remote Control agent on the new login")
 
 
 def keychain_services() -> set[str]:
