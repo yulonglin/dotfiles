@@ -44,7 +44,19 @@ ensure_cron() {
 # Add a cron job (Linux only, idempotent)
 # Usage: add_cron_job "job_id" "schedule" "command"
 # Example: add_cron_job "my-cleanup" "0 17 * * *" "/path/to/script"
-add_cron_job() {
+# Deploy runs installers in parallel, and each crontab edit is read-modify-write,
+# so two at once can restore a line the other removed. Serialise them.
+_crontab_locked() {
+    command -v flock &>/dev/null || { "$@"; return; }
+    mkdir -p "${XDG_CACHE_HOME:-$HOME/.cache}"
+    # fd form: flock FILE CMD would run CMD outside this shell, without our functions
+    { flock 9; "$@"; } 9>"${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles-crontab.lock"
+}
+
+add_cron_job() { _crontab_locked _add_cron_job "$@"; }
+remove_cron_job() { _crontab_locked _remove_cron_job "$@"; }
+
+_add_cron_job() {
     local job_id="$1"
     local schedule="$2"
     local command="$3"
@@ -53,8 +65,8 @@ add_cron_job() {
     [[ "$(uname -s)" != "Linux" ]] && return 0
     ensure_cron || return 1
 
-    # Remove existing job with same ID
-    remove_cron_job "$job_id" 2>/dev/null || true
+    # Remove existing job with same ID (already under the lock)
+    _remove_cron_job "$job_id" 2>/dev/null || true
 
     # Add new job
     ( (crontab -l 2>/dev/null || true); echo "$schedule $command >> $log_file 2>&1 # $job_id") | crontab -
@@ -62,7 +74,7 @@ add_cron_job() {
 
 # Remove a cron job by ID (Linux only)
 # Matches: "# job_id" at end (new format) OR "/job_id " followed by >> (old format)
-remove_cron_job() {
+_remove_cron_job() {
     local job_id="$1"
     [[ "$(uname -s)" != "Linux" ]] && return 0
 
@@ -86,7 +98,11 @@ SYSTEMD_USER_DIR="${SCHED_SYSTEMD_USER_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/sy
 
 _systemd_user_ok() {
     [[ "$(uname -s)" == "Linux" && "${SCHED_FORCE_CRON:-0}" != "1" ]] || return 1
-    command -v systemctl &>/dev/null && systemctl --user show-environment &>/dev/null
+    command -v systemctl &>/dev/null && systemctl --user show-environment &>/dev/null || return 1
+    # Without lingering the user manager stops at the last logout, and its
+    # timers with it; cron runs regardless, so keep cron there.
+    [[ "${SCHED_ASSUME_LINGER:-0}" == "1" ]] && return 0
+    [[ "$(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null)" == "yes" ]]
 }
 
 # The zone claude-tz resolves (dotfiles-personal first), or empty for the system zone.
@@ -242,6 +258,7 @@ schedule_daily() {
             remove_cron_job "$job_id" 2>/dev/null || true
             _sched_log_info "✅ Installed systemd timer dotjob-$job_id (daily at $hour:$(printf '%02d' "$minute") $(_sched_zone || true))"
         else
+            remove_systemd_timer "$job_id"
             add_cron_job "$job_id" "$minute $hour * * *" "$command" "$log_file"
             _sched_log_info "✅ Installed cron job (runs daily at $hour:$(printf '%02d' "$minute"))"
         fi
@@ -455,6 +472,7 @@ schedule_weekly() {
             remove_cron_job "$job_id" 2>/dev/null || true
             _sched_log_info "✅ Installed systemd timer dotjob-$job_id (weekly on $day_name at $hour:$(printf '%02d' "$minute") $(_sched_zone || true))"
         else
+            remove_systemd_timer "$job_id"
             add_cron_job "$job_id" "$minute $hour * * $weekday" "$command" "$log_file"
             _sched_log_info "✅ Installed cron job (runs weekly on $day_name at $hour:$(printf '%02d' "$minute"))"
         fi
@@ -468,6 +486,6 @@ unschedule() {
         remove_launchd "com.user.$job_id"
     else
         remove_systemd_timer "$job_id"
-        remove_cron_job "$job_id"
+        remove_cron_job "$job_id" || true
     fi
 }

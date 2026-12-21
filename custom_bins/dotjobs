@@ -46,7 +46,10 @@ IS_MAC = platform.system() == "Darwin"
 OS_NAME = "macos" if IS_MAC else "linux"
 STATE = Path(os.environ.get("JOBS_STATE_DIR", HOME / ".local/state/jobs"))
 LAUNCHCTL = os.environ.get("JOBS_LAUNCHCTL", "/bin/launchctl")
-UNIT_DIR = Path(os.environ.get("JOBS_SYSTEMD_USER_DIR", HOME / ".config/systemd/user"))
+XDG_CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config")
+# Same resolution as scripts/scheduler/scheduler.sh, so both see one directory.
+UNIT_DIR = Path(os.environ.get("JOBS_SYSTEMD_USER_DIR") or os.environ.get("SCHED_SYSTEMD_USER_DIR")
+                or XDG_CONFIG / "systemd/user")
 DAEMON_DIR = Path(os.environ.get("JOBS_DAEMON_DIR", "/Library/LaunchDaemons"))
 OWN_PREFIXES = ("com.user.", "com.yulonglin.", "com.dotfiles.")
 SETTLE_SECONDS = 600  # a new zone must hold this long (enforce-timezone flips it back meanwhile)
@@ -192,9 +195,10 @@ def linux_row(j: Job, tags: set[str]) -> Row:
     enabled, active = unit_state(unit)
     if enabled in ("", "not-found"):
         return Row(j, j.id, "missing", f"{unit} not installed")
-    if active == "failed":
-        return Row(j, j.id, "failing", f"{unit} failed")
-    if enabled != "enabled" and active != "active":
+    service = unit.removesuffix(".timer") + ".service" if unit.endswith(".timer") else ""
+    if active == "failed" or (service and unit_state(service)[1] == "failed"):
+        return Row(j, j.id, "failing", f"{service or unit} failed; journalctl --user -u {service or unit}")
+    if active != "active":
         return Row(j, j.id, "stopped", f"{unit} {enabled}/{active}")
     return Row(j, j.id, "ok", f"{unit} {active}")
 
@@ -282,7 +286,7 @@ def mac_zone() -> str:
 
 def linux_zone() -> str:
     """The zone claude-tz resolves: dotfiles-personal first, then ~/.config."""
-    for f in (PERSONAL / "config/local-tz", HOME / ".config/claude/local-tz"):
+    for f in (PERSONAL / "config/local-tz", XDG_CONFIG / "claude/local-tz"):
         try:
             z = f.read_text().split()[0]
         except (OSError, IndexError):
@@ -316,23 +320,29 @@ def follow_mac(dry: bool) -> int:
         log("cannot read the system zone; nothing done")
         return 1
     s = read_state()
+    if dry:
+        log(f"zone {zone}; state {s or 'none yet'}; a dry run changes nothing")
+    rc = retry_unloaded(s, dry)
     if "applied" not in s:  # first run: adopt what is set, re-arm nothing
+        if dry:
+            return rc
         write_state({"applied": zone})
         log(f"recorded {zone} as the starting zone")
         return 0
     if zone == s["applied"]:
-        if "pending" in s:
-            write_state({"applied": zone})
+        if "pending" in s and not dry:
+            write_state(keep(s, applied=zone))
             log(f"zone back to {zone}; pending change dropped")
-        return 0
+        return rc
     if s.get("pending") != zone:
-        write_state({"applied": s["applied"], "pending": zone, "since": now()})
-        log(f"zone now {zone} (was {s['applied']}); acting once it holds {SETTLE_SECONDS // 60} min")
-        return 0
+        if not dry:
+            write_state(keep(s, applied=s["applied"], pending=zone, since=now()))
+            log(f"zone now {zone} (was {s['applied']}); acting once it holds {SETTLE_SECONDS // 60} min")
+        return rc
     if now() - s.get("since", now()) < SETTLE_SECONDS:
-        return 0
+        return rc
 
-    rc = 0
+    unloaded = set(s.get("unloaded", []))
     for j in load_jobs():
         if not (j.timed and j.mac and "macos" in j.platforms and j.mac_domain == "gui"):
             continue
@@ -354,7 +364,8 @@ def follow_mac(dry: bool) -> int:
         r = run([LAUNCHCTL, "bootstrap", f"gui/{os.getuid()}", str(path)])
         if r.returncode:
             rc = 1
-            log(f"{j.id}: re-arm FAILED ({r.stderr.strip()}); run: launchctl bootstrap gui/{os.getuid()} {path}")
+            unloaded.add(j.mac)  # booted out but not back: retried on every later run
+            log(f"{j.id}: re-arm FAILED ({r.stderr.strip()}); will retry; or run: launchctl bootstrap gui/{os.getuid()} {path}")
         else:
             log(f"{j.id}: re-armed")
     if dry:
@@ -363,8 +374,39 @@ def follow_mac(dry: bool) -> int:
     if tz.exists():
         r = run([str(tz), zone])
         log(f"recorded {zone} for other machines" + ("" if r.returncode == 0 else f" (claude-tz exit {r.returncode})"))
-    write_state({"applied": zone})
+    write_state({"applied": zone, **({"unloaded": sorted(unloaded)} if unloaded else {})})
     log(f"now following {zone}")
+    return rc
+
+
+def keep(s: dict, **new) -> dict:
+    """New state that still carries the labels awaiting a retried bootstrap."""
+    return {**new, **({"unloaded": s["unloaded"]} if s.get("unloaded") else {})}
+
+
+def retry_unloaded(s: dict, dry: bool) -> int:
+    """Bootstrap again any agent an earlier re-arm booted out but could not load."""
+    left, rc = [], 0
+    for label in s.get("unloaded", []):
+        path = plist_path(label, "gui")
+        if launchd_info(label, "gui") is not None or not path.exists():
+            continue
+        if dry:
+            log(f"{label}: would retry bootstrap")
+            left.append(label)
+            continue
+        if run([LAUNCHCTL, "bootstrap", f"gui/{os.getuid()}", str(path)]).returncode:
+            left.append(label)
+            rc = 1
+            log(f"{label}: bootstrap retry FAILED")
+        else:
+            log(f"{label}: loaded again")
+    if not dry and left != s.get("unloaded", []):
+        s = {k: v for k, v in s.items() if k != "unloaded"}
+        if left:
+            s["unloaded"] = left
+        if s:
+            write_state(s)
     return rc
 
 
@@ -373,7 +415,11 @@ ON_RE = re.compile(r"^OnCalendar=.*$", re.M)
 
 
 def follow_linux(dry: bool) -> int:
+    """Rewrite the zone on dotjob timers. Names that still need a reload and
+    restart are kept in PENDING until both succeed, so an hourly retry finishes
+    a half-done change even though the files already match."""
     zone = linux_zone()
+    PENDING = STATE / "linux-pending"
     timers = sorted(UNIT_DIR.glob("dotjob-*.timer")) if UNIT_DIR.exists() else []
     changed = []
     for t in timers:
@@ -387,19 +433,34 @@ def follow_linux(dry: bool) -> int:
         changed.append(t.name)
         if not dry:
             t.write_text(ON_RE.sub(want, text, count=1))
-    if not changed:
+    try:
+        pending = [n for n in PENDING.read_text().split() if (UNIT_DIR / n).exists()]
+    except OSError:
+        pending = []
+    todo = sorted(set(changed) | set(pending))
+    if not todo:
         return 0
-    log(f"{'would set' if dry else 'set'} {zone or 'the system zone'} on {', '.join(changed)}")
+    log(f"{'would set' if dry else 'set'} {zone or 'the system zone'} on {', '.join(todo)}")
     if dry:
         return 0
-    rc = 0
+    STATE.mkdir(parents=True, exist_ok=True)
+    PENDING.write_text("\n".join(todo))
     if run(["systemctl", "--user", "daemon-reload"]).returncode:
-        rc = 1
-    for name in changed:
+        log("daemon-reload failed; will retry")
+        return 1
+    left = []
+    for name in todo:
+        # Only an active timer is restarted: one the user stopped stays stopped.
+        if run(["systemctl", "--user", "is-active", name]).stdout.strip() != "active":
+            continue
         if run(["systemctl", "--user", "restart", name]).returncode:
-            rc = 1
-            log(f"{name}: restart failed")
-    return rc
+            left.append(name)
+            log(f"{name}: restart failed; will retry")
+    if left:
+        PENDING.write_text("\n".join(left))
+        return 1
+    PENDING.unlink(missing_ok=True)
+    return 0
 
 
 def cmd_follow(a) -> int:

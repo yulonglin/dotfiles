@@ -138,23 +138,88 @@ def test_follow_mac_waits_for_the_zone_to_settle_then_rearms(monkeypatch, tmp_pa
     assert jt.read_state() == {"applied": "Australia/Sydney"}
 
 
-def test_follow_linux_rewrites_only_the_zone(monkeypatch, tmp_path):
+def _linux_fixture(monkeypatch, tmp_path, active=("dotjob-dotfiles-sync.timer",), fail=()):
     units = tmp_path / "units"
-    units.mkdir()
-    t = units / "dotjob-dotfiles-sync.timer"
-    t.write_text("# dotjob-calendar: *-*-* 08:05:00\n[Timer]\nOnCalendar=*-*-* 08:05:00 America/New_York\n")
+    units.mkdir(exist_ok=True)
+    for name in ("dotjob-dotfiles-sync.timer", "dotjob-dotfiles-prune.timer"):
+        (units / name).write_text("# dotjob-calendar: *-*-* 08:05:00\n[Timer]\nOnCalendar=*-*-* 08:05:00 America/New_York\n")
     personal = tmp_path / "personal"
-    (personal / "config").mkdir(parents=True)
+    (personal / "config").mkdir(parents=True, exist_ok=True)
     (personal / "config/local-tz").write_text("Australia/Sydney\n")
     monkeypatch.setattr(jt, "UNIT_DIR", units)
     monkeypatch.setattr(jt, "PERSONAL", personal)
-    calls = []
-    monkeypatch.setattr(jt, "run", lambda cmd: calls.append(cmd) or subprocess.CompletedProcess(cmd, 0, "", ""))
+    monkeypatch.setattr(jt, "STATE", tmp_path / "state")
+    monkeypatch.setattr(jt, "valid_zone", lambda z: bool(z))
+    calls, failing = [], set(fail)
+
+    def fake(cmd):
+        calls.append(cmd)
+        verb = cmd[2] if len(cmd) > 2 else ""
+        if verb == "is-active":
+            return subprocess.CompletedProcess(cmd, 0, "active\n" if cmd[3] in active else "inactive\n", "")
+        return subprocess.CompletedProcess(cmd, 1 if verb in failing else 0, "", "")
+
+    monkeypatch.setattr(jt, "run", fake)
+    return units, calls, failing
+
+
+def test_follow_linux_rewrites_only_the_zone_and_keeps_stopped_timers_stopped(monkeypatch, tmp_path):
+    units, calls, _ = _linux_fixture(monkeypatch, tmp_path)
     assert jt.follow_linux(dry=False) == 0
-    assert "OnCalendar=*-*-* 08:05:00 Australia/Sydney" in t.read_text()
-    assert ["systemctl", "--user", "restart", t.name] in calls
+    for name in ("dotjob-dotfiles-sync.timer", "dotjob-dotfiles-prune.timer"):
+        assert "OnCalendar=*-*-* 08:05:00 Australia/Sydney" in (units / name).read_text()
+    restarts = [c[3] for c in calls if c[2] == "restart"]
+    assert restarts == ["dotjob-dotfiles-sync.timer"], "the stopped prune timer is not started"
     calls.clear()
     assert jt.follow_linux(dry=False) == 0 and calls == [], "no-op when already right"
+
+
+def test_follow_linux_retries_after_a_failed_reload(monkeypatch, tmp_path):
+    _, calls, failing = _linux_fixture(monkeypatch, tmp_path, fail=("daemon-reload",))
+    assert jt.follow_linux(dry=False) == 1
+    failing.clear()
+    calls.clear()
+    assert jt.follow_linux(dry=False) == 0  # files already match; the pending list drives the retry
+    assert ["systemctl", "--user", "daemon-reload"] in calls
+    assert ["systemctl", "--user", "restart", "dotjob-dotfiles-sync.timer"] in calls
+    assert not (tmp_path / "state/linux-pending").exists()
+
+
+def test_follow_mac_retries_a_failed_bootstrap_and_dry_run_writes_nothing(monkeypatch, tmp_path):
+    job = jt.Job(id="sync", what="x.", when="w", platforms=["macos"], installer="x", mac="com.user.sync", timed=True)
+    monkeypatch.setattr(jt, "load_jobs", lambda: [job])
+    home = tmp_path / "home"
+    (home / "Library/LaunchAgents").mkdir(parents=True)
+    (home / "Library/LaunchAgents/com.user.sync.plist").write_text("<plist/>")
+    monkeypatch.setattr(jt, "HOME", home)
+    loaded = {"com.user.sync": True}
+    boot_ok = {"v": False}
+    monkeypatch.setattr(jt, "launchd_info", lambda label, d: {"last exit code": "0"} if loaded.get(label) else None)
+
+    def fake(cmd):
+        if cmd[1] == "bootout":
+            loaded["com.user.sync"] = False
+        if cmd[1] == "bootstrap":
+            if not boot_ok["v"]:
+                return subprocess.CompletedProcess(cmd, 5, "", "Input/output error")
+            loaded["com.user.sync"] = True
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(jt, "run", fake)
+    monkeypatch.setattr(jt, "time", type("T", (), {"sleep": staticmethod(lambda s: None),
+                                                   "strftime": staticmethod(__import__("time").strftime),
+                                                   "gmtime": staticmethod(__import__("time").gmtime)}))
+    calls = []
+    _follow(monkeypatch, tmp_path, "America/New_York", 0, calls)
+    before = jt.read_state()
+    monkeypatch.setattr(jt, "mac_zone", lambda: "Australia/Sydney")
+    assert jt.follow_mac(dry=True) == 0 and jt.read_state() == before, "dry run writes no state"
+    _follow(monkeypatch, tmp_path, "Australia/Sydney", 100, calls)
+    assert _follow(monkeypatch, tmp_path, "Australia/Sydney", 800, calls) == 1
+    assert not loaded["com.user.sync"] and jt.read_state()["unloaded"] == ["com.user.sync"]
+    boot_ok["v"] = True
+    assert _follow(monkeypatch, tmp_path, "Australia/Sydney", 1700, calls) == 0
+    assert loaded["com.user.sync"] and "unloaded" not in jt.read_state()
 
 
 def test_scheduler_writes_a_zoned_timer(tmp_path):
