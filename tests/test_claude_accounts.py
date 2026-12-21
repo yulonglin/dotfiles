@@ -26,6 +26,9 @@ _loader.exec_module(ca)
 import pytest
 
 
+REAL_STOP_RC = ca.stop_remote_control  # kept before the autouse fixture stubs it
+
+
 @pytest.fixture(autouse=True)
 def _no_real_launchctl(monkeypatch):
     # use_local stops and restarts the Remote Control agent; never touch launchd.
@@ -436,3 +439,15 @@ def test_use_already_on_leaves_remote_control_running(monkeypatch, tmp_path):
                    "claudeAiOauth": live(PERSONAL)["claudeAiOauth"]})
     monkeypatch.setattr(ca, "stop_remote_control", lambda m: (_ for _ in ()).throw(AssertionError("stopped")))
     assert ca.use_local("personal") == 0
+
+
+def test_loaded_agent_without_plist_blocks_the_switch(monkeypatch, tmp_path):
+    # A loaded agent whose plist is gone could not be restarted; refuse to switch.
+    monkeypatch.setattr(ca, "IS_MAC", True)
+    monkeypatch.setattr(ca, "_rc_loaded", lambda: True)
+    monkeypatch.setattr(ca, "RC_PLIST", tmp_path / "missing.plist")
+    calls = []
+    monkeypatch.setattr(ca.subprocess, "run", lambda *a, **k: calls.append(a) or None)
+    with pytest.raises(SystemExit):
+        REAL_STOP_RC("m")
+    assert calls == [], "must not boot out an agent it cannot restart"

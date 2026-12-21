@@ -1005,8 +1005,6 @@ def _rc_target() -> str:
 
 
 def _rc_loaded() -> bool:
-    if not RC_PLIST.exists():  # not installed on this machine
-        return False
     return subprocess.run(["/bin/launchctl", "print", _rc_target()], capture_output=True).returncode == 0
 
 
@@ -1017,6 +1015,8 @@ def stop_remote_control(machine: str) -> bool:
     breaks switching back. bootout returns early, so wait until it is gone."""
     if not IS_MAC or not _rc_loaded():
         return False
+    if not RC_PLIST.exists():
+        die(f"{machine}: Remote Control agent is loaded but {RC_PLIST} is gone, so it could not be restarted; nothing switched")
     subprocess.run(["/bin/launchctl", "bootout", _rc_target()], capture_output=True)
     for _ in range(40):
         if not _rc_loaded():

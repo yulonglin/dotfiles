@@ -98,6 +98,14 @@ if [[ $ROOT == */worktrees/* ]]; then
     check "setup refuses a worktree copy (rc=$rc)" '(( rc == 1 ))'
 fi
 
+# A failed FIRST install must leave no plist for RunAtLoad to start at login.
+H2=$WORK/home2; mkdir -p $H2
+PL2=$H2/Library/LaunchAgents/$LABEL.plist
+mv $STUB_STATE $WORK/loaded.saved
+env HOME=$H2 RC_LABEL=$LABEL RC_LAUNCHCTL=$STUB RC_ALLOW_WORKTREE=1 STUB_FAIL_BOOT=1 $SETUP > /dev/null 2>&1; rc=$?
+check "failed first install exits 1 and leaves no plist (rc=$rc)" '(( rc == 1 )) && [[ ! -e $PL2 ]]'
+mv $WORK/loaded.saved $STUB_STATE
+
 # A redeploy with an identical plist while loaded must not restart the server.
 : > $STUB_LOG
 env HOME=$H RC_LABEL=$LABEL RC_LAUNCHCTL=$STUB RC_ALLOW_WORKTREE=1 $SETUP > $WORK/redeploy 2>&1; rc=$?
@@ -109,6 +117,11 @@ print '<!-- old -->' >> $PL
 env HOME=$H RC_LABEL=$LABEL RC_LAUNCHCTL=$STUB RC_ALLOW_WORKTREE=1 STUB_FAIL_BOOT=1 $SETUP > /dev/null 2>&1; rc=$?
 check "failed bootstrap exits non-zero (rc=$rc)" '(( rc == 1 ))'
 check "failed bootstrap restores the previous plist" 'grep -q "<!-- old -->" $PL'
+
+# Rollback must not start a previous agent that was not running.
+rm -f $STUB_STATE; : > $STUB_LOG
+env HOME=$H RC_LABEL=$LABEL RC_LAUNCHCTL=$STUB RC_ALLOW_WORKTREE=1 STUB_FAIL_BOOT=1 $SETUP > /dev/null 2>&1; rc=$?
+check "rollback of a stopped agent bootstraps once only (rc=$rc)" '(( rc == 1 )) && (( $(grep -c ^bootstrap $STUB_LOG) == 1 )) && grep -q "<!-- old -->" $PL'
 touch $STUB_STATE
 
 # Uninstall must not delete the plist while launchd still has the job.

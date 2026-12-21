@@ -104,13 +104,21 @@ if loaded && [[ -f $PLIST ]] && cmp -s "$candidate" "$PLIST"; then
     exit 0
 fi
 
+was_loaded=0
+loaded && was_loaded=1
 stop_job
 [[ -f $PLIST ]] && /bin/cp -p "$PLIST" "$candidate.prev"
 /bin/cp "$candidate" "$PLIST"
 if ! "$LAUNCHCTL" bootstrap "$DOMAIN" "$PLIST"; then
-    if [[ -f $candidate.prev ]] && /bin/cp "$candidate.prev" "$PLIST" \
-        && "$LAUNCHCTL" bootstrap "$DOMAIN" "$PLIST" 2>/dev/null; then
-        print -u2 "bootstrap failed; restored the previous agent"
+    if [[ -f $candidate.prev ]]; then
+        # Put the old plist back, and start it again only if it was running.
+        /bin/cp "$candidate.prev" "$PLIST"
+        if (( was_loaded )) && "$LAUNCHCTL" bootstrap "$DOMAIN" "$PLIST" 2>/dev/null; then
+            print -u2 "bootstrap failed; restored the previous agent"
+        fi
+    else
+        # First install: leave nothing that RunAtLoad would start at next login.
+        rm -f "$PLIST"
     fi
     print -u2 "launchctl bootstrap failed for $LABEL"
     exit 1
