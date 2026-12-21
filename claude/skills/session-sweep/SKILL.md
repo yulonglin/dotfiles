@@ -74,7 +74,7 @@ Leave in agent view any session whose follow-up is still open — it is the remi
 
 ## Step 6: Report — the Bear note is where Yulong looks
 
-**Everything that needs Yulong goes in one Bear note, `Claude sessions: needs you`**, except a hand action with a date or a reminder, which goes to the Things project `👉 agent messages to yulong` instead (`things3`). Never `📋 paperwork`, and never a second note. The sweep owns the note and rewrites it every run, so it always shows the current list and never piles up. Load `bear` before the first call; create the note with `ifNotExists` if it is missing.
+**Everything that needs Yulong goes in one Bear note, `Claude sessions: needs you`**, except a hand action with a date or a reminder, which goes to the Things project `👉 agent messages to yulong` instead (`things3`; during the Todoist trial from 22 Dec 2026, the Todoist section `📐 Optimisation › agent messages to yulong`). Never `📋 paperwork`, and never a second note. The sweep owns the note and rewrites it every run, so it always shows the current list and never piles up. Load `bear` before the first call; create the note with `ifNotExists` if it is missing.
 
 ```
 # Claude sessions: needs you

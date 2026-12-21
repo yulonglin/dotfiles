@@ -7,6 +7,15 @@ description: Access Things 3 task manager via MCP, and apply Yulong's task syste
 
 Things 3 is Yulong's task manager. Access it through platform-specific MCP backends.
 
+## Todoist trial: tasks live in Todoist from 22 Dec 2026
+
+**While the trial runs, write every task to Todoist, not Things.** Yulong's phone and app agents need full read and write, and Things has no public API, so all open to-dos were copied once into Todoist on 22 Dec 2026 and Things is frozen as a fallback (spec R8b: https://claude.ai/artifact/TjyBtHo77po7D5csizK7yq). Nothing syncs between the two; a write to Things during the trial is lost to Yulong.
+
+- Use the claude.ai Todoist connector (`mcp__claude_ai_Todoist__*`). The same routing rules below apply, with Todoist names: `📋 Paperwork` › `unsorted` for admin Yulong asks for (never Claude's own hand-backs), `📐 Optimisation` › `agent messages to yulong` for dated hand-backs, `💸 Buy` with its sections, `🔭 Research` for research next actions, and the Inbox when nothing fits.
+- Todoist Free allows 5 projects (the Inbox does not count; all 5 are used) and has no deadlines: put a deadline in the title, or use it as the due date.
+- Each copied task's description ends with a `things:///show?id=…` link to its Things original.
+- Read Things only for history. The trial ends with a decision around 5 Jan 2027; remove this section then.
+
 ## New tasks go under a project heading, never loose in an area
 
 An area has no headings, so a task added straight to an area cannot be sorted later (Yulong, 2026-11-21). Add every new todo to a project and a heading, passing `list_title` and `heading` (look up IDs with `get_projects` and `get_headings` when a title call fails):
