@@ -62,6 +62,7 @@ apps:
   NordVPN:               {manual: hide}   # matches NordVPN's own Cmd+Q in menu-bar mode (hide:); AppleScript quit prompts to disconnect VPN
   ChatGPT:               {manual: close}
   FineTune:              {manual: close}
+  Mail:                  {manual: close}   # Yulong 2026-12-21: keep running so it keeps fetching and verification codes from email autofill on the Mac
   Spark Desktop:         {slow: true}      # ignores keystrokes; poll up to 30 s
   FaceTime:              {manual: quit, auto: skip}   # never touched automatically
   ScreenZen:             {manual: close}   # Yulong 2026-11-29: close its window, keep it running (it enforces the focus-mode blocks). A menu-bar agent that System Events lists as background-only, so it is reached only through the agent pass in clear-mac-apps (get_running_apps)

@@ -3295,51 +3295,6 @@
       "title": "claude-research vault path"
     },
     {
-      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/2f447278-f52f-46e1-a3a3-fe241a5d46d9.jsonl",
-      "content_sha256": "8e0b494fe158baea3a29f25985a208d0b1b1906b9be59a759e33374a0a9b832f",
-      "imported_thread_id": "01a2910e-b14e-7de0-975a-8604ca10fe69",
-      "imported_at": 1797773192,
-      "source_modified_at": 1797771771726000000,
-      "connector_names": [],
-      "title": "session-sweep-daily"
-    },
-    {
-      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code/0d8c9ec6-0e50-48d9-bc58-beb1fd50d860.jsonl",
-      "content_sha256": "2dc2d0ce7aaea3a55538bcf347e4fc30f7f38e9367208bc343db212eea7d6fd3",
-      "imported_thread_id": "01a2910e-b156-7cd1-ae98-533145c806e5",
-      "imported_at": 1797773192,
-      "source_modified_at": 1797771771431000000,
-      "connector_names": [],
-      "title": "tsfix-and-oom-caps/SSH Access Troubleshooting"
-    },
-    {
-      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/9c48436e-95da-4941-b734-1b81b18a21bb.jsonl",
-      "content_sha256": "c9f6773c9eed26d69dc9b7f7b02f157a3a131e419aa4ad559c48c5d8f72cabdd",
-      "imported_thread_id": "01a2910e-b154-7091-b8b1-d636afdc170d",
-      "imported_at": 1797773192,
-      "source_modified_at": 1797771771431000000,
-      "connector_names": [],
-      "title": "dotfiles/Bear Notes Read/Edit Playbook"
-    },
-    {
-      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault/b8c36d23-b62d-4112-a250-30030d786185.jsonl",
-      "content_sha256": "4d20f4139db48f7be482c010d5f652cb020f12dfa91738bac22d24ae051c866d",
-      "imported_thread_id": "01a2910e-b169-7e62-baae-e89175f68cab",
-      "imported_at": 1797773192,
-      "source_modified_at": 1797771771429000000,
-      "connector_names": [],
-      "title": "monitorability/Bear Notes Read/Edit Playbook"
-    },
-    {
-      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code/05a0115e-629c-4f79-a95d-dae1bd3a8787.jsonl",
-      "content_sha256": "19f2f66a0e335b7099e552cd412c7ac69d1dc3cf588c6138763cedce068ff0ea",
-      "imported_thread_id": "01a2910e-b14b-7dc1-a995-5205098d52ce",
-      "imported_at": 1797773192,
-      "source_modified_at": 1797771771428000000,
-      "connector_names": [],
-      "title": "launchd-remote-control-agent"
-    },
-    {
       "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code/99ffecfd-fc33-4646-b070-66ab1026dd1e.jsonl",
       "content_sha256": "1ade92903283d412a8b96aa217bdce1a44280dd467f19c3914c4924177bf8689",
       "imported_thread_id": "01a293a1-f341-78e2-b1d8-457d636b39d4",
@@ -3347,6 +3302,51 @@
       "source_modified_at": 1797771769423000000,
       "connector_names": [],
       "title": "clear-mac-apps-screenzen-exclusion"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/2f447278-f52f-46e1-a3a3-fe241a5d46d9.jsonl",
+      "content_sha256": "8e0b494fe158baea3a29f25985a208d0b1b1906b9be59a759e33374a0a9b832f",
+      "imported_thread_id": "01a2910e-b14e-7de0-975a-8604ca10fe69",
+      "imported_at": 1797842908,
+      "source_modified_at": 1797841652550000000,
+      "connector_names": [],
+      "title": "session-sweep-daily"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code/05a0115e-629c-4f79-a95d-dae1bd3a8787.jsonl",
+      "content_sha256": "19f2f66a0e335b7099e552cd412c7ac69d1dc3cf588c6138763cedce068ff0ea",
+      "imported_thread_id": "01a2910e-b14b-7dc1-a995-5205098d52ce",
+      "imported_at": 1797842908,
+      "source_modified_at": 1797841652343000000,
+      "connector_names": [],
+      "title": "launchd-remote-control-agent"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code/0d8c9ec6-0e50-48d9-bc58-beb1fd50d860.jsonl",
+      "content_sha256": "2dc2d0ce7aaea3a55538bcf347e4fc30f7f38e9367208bc343db212eea7d6fd3",
+      "imported_thread_id": "01a2910e-b156-7cd1-ae98-533145c806e5",
+      "imported_at": 1797842908,
+      "source_modified_at": 1797841652342000000,
+      "connector_names": [],
+      "title": "tsfix-and-oom-caps/SSH Access Troubleshooting"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/9c48436e-95da-4941-b734-1b81b18a21bb.jsonl",
+      "content_sha256": "c9f6773c9eed26d69dc9b7f7b02f157a3a131e419aa4ad559c48c5d8f72cabdd",
+      "imported_thread_id": "01a2910e-b154-7091-b8b1-d636afdc170d",
+      "imported_at": 1797842908,
+      "source_modified_at": 1797841652342000000,
+      "connector_names": [],
+      "title": "dotfiles/Bear Notes Read/Edit Playbook"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault/b8c36d23-b62d-4112-a250-30030d786185.jsonl",
+      "content_sha256": "4d20f4139db48f7be482c010d5f652cb020f12dfa91738bac22d24ae051c866d",
+      "imported_thread_id": "01a2910e-b169-7e62-baae-e89175f68cab",
+      "imported_at": 1797842908,
+      "source_modified_at": 1797841652341000000,
+      "connector_names": [],
+      "title": "monitorability/Bear Notes Read/Edit Playbook"
     }
   ],
   "detected_connector_records": []
