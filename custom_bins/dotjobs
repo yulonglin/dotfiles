@@ -1,0 +1,513 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# ///
+"""dotjobs: one view of every scheduled job, and time-of-day jobs that follow travel.
+
+Reads config/jobs.toml in this repo and ~/code/dotfiles-personal/config/jobs.toml
+(private jobs, same format). Each job's own installer still owns its plist, cron
+line or systemd unit; this tool only reports on them, plus `follow`.
+
+  dotjobs [status] [--all] [--json]   what is installed, loaded, failing or unlisted
+  dotjobs explain ID                  what one job does, when, and how to install it
+  dotjobs follow [--dry-run]          make time-of-day jobs follow the local zone:
+      macOS  once a new zone has held for 10 minutes, re-arm the loaded
+             time-of-day launchd jobs (skipping any that is running) and record
+             the zone with claude-tz, which pushes it to dotfiles-personal
+      Linux  rewrite the zone on each dotjob-*.timer (written by
+             scripts/scheduler/scheduler.sh) to the zone claude-tz resolves
+
+Named dotjobs because `jobs` is a shell builtin.
+
+Exit codes: 0 ok, 1 a job is failing (status) or a step failed (follow), 2 usage.
+Environment: JOBS_MANIFESTS (colon-separated list files, for tests),
+JOBS_STATE_DIR, JOBS_LAUNCHCTL, JOBS_SYSTEMD_USER_DIR, JOBS_DAEMON_DIR, JOBS_NOW (epoch, tests).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import time
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+
+HOME = Path.home()
+DOT = Path(__file__).resolve().parent.parent
+PERSONAL = Path(os.environ.get("DOTFILES_PERSONAL_DIR", HOME / "code/dotfiles-personal"))
+IS_MAC = platform.system() == "Darwin"
+OS_NAME = "macos" if IS_MAC else "linux"
+STATE = Path(os.environ.get("JOBS_STATE_DIR", HOME / ".local/state/jobs"))
+LAUNCHCTL = os.environ.get("JOBS_LAUNCHCTL", "/bin/launchctl")
+XDG_CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config")
+# Same resolution as scripts/scheduler/scheduler.sh, so both see one directory.
+UNIT_DIR = Path(os.environ.get("JOBS_SYSTEMD_USER_DIR") or os.environ.get("SCHED_SYSTEMD_USER_DIR")
+                or XDG_CONFIG / "systemd/user")
+DAEMON_DIR = Path(os.environ.get("JOBS_DAEMON_DIR", "/Library/LaunchDaemons"))
+OWN_PREFIXES = ("com.user.", "com.yulonglin.", "com.dotfiles.")
+SETTLE_SECONDS = 600  # a new zone must hold this long (enforce-timezone flips it back meanwhile)
+
+
+COLOR = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
+TONE = {"failing": "31", "stopped": "33", "ok": "32", "missing": "2", "unlisted": "33", "unknown": "2"}
+
+
+def paint(text: str, code: str) -> str:
+    return f"\033[{code}m{text}\033[0m" if COLOR else text
+
+
+def now() -> float:
+    return float(os.environ.get("JOBS_NOW") or time.time())
+
+
+@dataclass
+class Job:
+    id: str
+    what: str
+    when: str
+    platforms: list[str]
+    installer: str
+    deploy: str = ""
+    mac: str = ""
+    mac_domain: str = "gui"
+    cron: str = ""
+    unit: str = ""
+    timed: bool = False
+    source: str = ""
+
+
+@dataclass
+class Row:
+    job: Job | None
+    name: str
+    state: str  # ok | failing | stopped | missing | unlisted | unknown
+    detail: str = ""
+    extra: dict = field(default_factory=dict)
+
+
+def manifests() -> list[Path]:
+    env = os.environ.get("JOBS_MANIFESTS")
+    if env:
+        return [Path(p) for p in env.split(":") if p]
+    return [DOT / "config/jobs.toml", PERSONAL / "config/jobs.toml"]
+
+
+def load_jobs() -> list[Job]:
+    jobs, seen = [], set()
+    for path in manifests():
+        if not path.exists():
+            continue
+        for raw in tomllib.loads(path.read_text()).get("job", []):
+            j = Job(**raw, source=str(path))
+            if j.id in seen:
+                sys.exit(f"dotjobs: duplicate job id {j.id!r} in {path}")
+            seen.add(j.id)
+            jobs.append(j)
+    return jobs
+
+
+def run(cmd: list[str]) -> subprocess.CompletedProcess:
+    return subprocess.run(cmd, capture_output=True, text=True)
+
+
+# ── macOS ───────────────────────────────────────────────────────────────────
+
+def plist_path(label: str, domain: str) -> Path:
+    if domain == "system":
+        return DAEMON_DIR / f"{label}.plist"
+    return HOME / "Library/LaunchAgents" / f"{label}.plist"
+
+
+def domain_target(label: str, domain: str) -> str:
+    return f"system/{label}" if domain == "system" else f"gui/{os.getuid()}/{label}"
+
+
+def launchd_info(label: str, domain: str) -> dict | None:
+    """Top-level fields of `launchctl print`, or None when launchd has no such job."""
+    r = run([LAUNCHCTL, "print", domain_target(label, domain)])
+    if r.returncode:
+        return None
+    info = {}
+    for line in r.stdout.splitlines():
+        m = re.match(r"^\t(state|pid|runs|last exit code) = (.*)$", line)
+        if m:
+            info[m.group(1)] = m.group(2).strip()
+    return info
+
+
+def mac_row(j: Job) -> Row:
+    path = plist_path(j.mac, j.mac_domain)
+    info = launchd_info(j.mac, j.mac_domain)
+    if info is None:
+        if path.exists():
+            return Row(j, j.id, "stopped", f"plist present, not loaded ({path})")
+        return Row(j, j.id, "missing", "not installed")
+    code = info.get("last exit code", "")
+    running = "pid" in info
+    if code and code not in ("0", "(never exited)") and not running:
+        return Row(j, j.id, "failing", f"last exit {code}, runs {info.get('runs', '?')}")
+    detail = "running" if running else f"idle, last exit {code or '?'}"
+    return Row(j, j.id, "ok", detail)
+
+
+def mac_unlisted(listed: set[str]) -> list[Row]:
+    rows = []
+    for d, domain in ((HOME / "Library/LaunchAgents", "gui"), (DAEMON_DIR, "system")):
+        for p in sorted(d.glob("*.plist")) if d.exists() else []:
+            label = p.stem
+            if label.startswith(OWN_PREFIXES) and label not in listed:
+                rows.append(Row(None, label, "unlisted", f"{p} is not in any jobs.toml"))
+    return rows
+
+
+# ── Linux ───────────────────────────────────────────────────────────────────
+
+def crontab_tags() -> set[str]:
+    if not shutil.which("crontab"):
+        return set()
+    r = run(["crontab", "-l"])
+    return {m.group(1) for m in re.finditer(r"# ([\w-]+)\s*$", r.stdout, re.M)}
+
+
+def unit_state(unit: str) -> tuple[str, str]:
+    enabled = run(["systemctl", "--user", "is-enabled", unit]).stdout.strip()
+    active = run(["systemctl", "--user", "is-active", unit]).stdout.strip()
+    return enabled, active
+
+
+def linux_row(j: Job, tags: set[str]) -> Row:
+    dotjob = f"dotjob-{j.cron}.timer" if j.cron else ""
+    if dotjob and (UNIT_DIR / dotjob).exists():
+        unit = dotjob
+    elif j.unit:
+        unit = j.unit
+    elif j.cron:
+        return Row(j, j.id, "ok" if j.cron in tags else "missing", "cron" if j.cron in tags else "not installed")
+    else:
+        return Row(j, j.id, "unknown", "no Linux schedule recorded")
+    enabled, active = unit_state(unit)
+    if enabled in ("", "not-found"):
+        return Row(j, j.id, "missing", f"{unit} not installed")
+    service = unit.removesuffix(".timer") + ".service" if unit.endswith(".timer") else ""
+    if active == "failed" or (service and unit_state(service)[1] == "failed"):
+        return Row(j, j.id, "failing", f"{service or unit} failed; journalctl --user -u {service or unit}")
+    if active != "active":
+        return Row(j, j.id, "stopped", f"{unit} {enabled}/{active}")
+    return Row(j, j.id, "ok", f"{unit} {active}")
+
+
+def linux_unlisted(jobs: list[Job], tags: set[str]) -> list[Row]:
+    known = {j.cron for j in jobs if j.cron}
+    return [Row(None, t, "unlisted", "crontab line not in any jobs.toml") for t in sorted(tags - known)]
+
+
+# ── status / explain ────────────────────────────────────────────────────────
+
+ORDER = ["failing", "stopped", "ok", "missing", "unlisted", "unknown"]
+HEAD = {
+    "failing": "Failing: last run exited with an error",
+    "stopped": "Stopped: installed but not loaded",
+    "ok": "Running as scheduled",
+    "missing": "Not installed on this machine",
+    "unlisted": "Installed but in no jobs.toml (yours, unexplained)",
+    "unknown": "Unknown",
+}
+
+
+def collect(all_platforms: bool) -> list[Row]:
+    jobs = load_jobs()
+    mine = [j for j in jobs if OS_NAME in j.platforms]
+    if IS_MAC:
+        rows = [mac_row(j) for j in mine if j.mac]
+        rows += mac_unlisted({j.mac for j in jobs if j.mac})
+    else:
+        tags = crontab_tags()
+        rows = [linux_row(j, tags) for j in mine]
+        rows += linux_unlisted(jobs, tags)
+    if all_platforms:
+        rows += [Row(j, j.id, "unknown", f"{'/'.join(j.platforms)} only") for j in jobs if OS_NAME not in j.platforms]
+    return rows
+
+
+def cmd_status(a) -> int:
+    rows = collect(a.all)
+    if a.json:
+        print(json.dumps([{"id": r.name, "state": r.state, "detail": r.detail,
+                           "what": r.job.what if r.job else "", "when": r.job.when if r.job else ""}
+                          for r in rows], indent=2))
+    else:
+        for state in ORDER:
+            group = [r for r in rows if r.state == state]
+            if not group:
+                continue
+            print("\n" + paint(f"{HEAD[state]} ({len(group)})", "1;" + TONE[state]))
+            for r in group:
+                when = f" [{r.job.when}]" if r.job else ""
+                print(f"  {paint(f'{r.name:<26}', '1')} {paint(r.detail, TONE[r.state])}{paint(when, '2')}")
+                if r.job and state in ("failing", "missing", "stopped"):
+                    print(f"  {'':<26} {r.job.what}")
+        print(paint("\n`dotjobs explain <id>` for one job; nothing here was changed.", "2"))
+    return 1 if any(r.state == "failing" for r in rows) else 0
+
+
+def cmd_explain(a) -> int:
+    for j in load_jobs():
+        if j.id == a.id or a.id in (j.mac, j.cron, j.unit):
+            print(f"{j.id}\n  what       {j.what}\n  when       {j.when}\n  platforms  {', '.join(j.platforms)}")
+            print(f"  installer  {j.installer}\n  deploy     {('--' + j.deploy) if j.deploy else 'not installed by deploy.sh'}")
+            for k in ("mac", "cron", "unit"):
+                if getattr(j, k):
+                    print(f"  {k:<10} {getattr(j, k)}")
+            print(f"  zone       {'follows the local zone' if j.timed else 'not time-of-day'}\n  listed in  {j.source}")
+            return 0
+    print(f"dotjobs: no job {a.id!r}; `dotjobs status --all` lists them", file=sys.stderr)
+    return 2
+
+
+# ── follow ──────────────────────────────────────────────────────────────────
+
+def valid_zone(z: str) -> bool:
+    return bool(z) and ".." not in z and (Path("/usr/share/zoneinfo") / z).is_file()
+
+
+def mac_zone() -> str:
+    try:
+        return os.readlink("/etc/localtime").split("zoneinfo/", 1)[1]
+    except (OSError, IndexError):
+        return ""
+
+
+def linux_zone() -> str:
+    """The zone claude-tz resolves: dotfiles-personal first, then ~/.config."""
+    for f in (PERSONAL / "config/local-tz", XDG_CONFIG / "claude/local-tz"):
+        try:
+            z = f.read_text().split()[0]
+        except (OSError, IndexError):
+            continue
+        if valid_zone(z):
+            return z
+    return ""
+
+
+def read_state() -> dict:
+    try:
+        return json.loads((STATE / "zone.json").read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def write_state(s: dict) -> None:
+    STATE.mkdir(parents=True, exist_ok=True)
+    tmp = STATE / "zone.json.tmp"
+    tmp.write_text(json.dumps(s))
+    tmp.replace(STATE / "zone.json")
+
+
+def log(msg: str) -> None:
+    print(f"{time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())} dotjobs follow: {msg}")
+
+
+def follow_mac(dry: bool) -> int:
+    zone = mac_zone()
+    if not valid_zone(zone):
+        log("cannot read the system zone; nothing done")
+        return 1
+    s = read_state()
+    if dry:
+        log(f"zone {zone}; state {s or 'none yet'}; a dry run changes nothing")
+    rc = retry_rearm(s, dry)
+    s = read_state()
+    if "applied" not in s:  # first run: adopt what is set, re-arm nothing
+        if dry:
+            return rc
+        write_state({"applied": zone})
+        log(f"recorded {zone} as the starting zone")
+        return 0
+    if zone == s["applied"]:
+        if "pending" in s and not dry:
+            write_state(keep(s, applied=zone))
+            log(f"zone back to {zone}; pending change dropped")
+        return rc
+    if s.get("pending") != zone:
+        if not dry:
+            write_state(keep(s, applied=s["applied"], pending=zone, since=now()))
+            log(f"zone now {zone} (was {s['applied']}); acting once it holds {SETTLE_SECONDS // 60} min")
+        return rc
+    if now() - s.get("since", now()) < SETTLE_SECONDS:
+        return rc
+
+    rearm = set(s.get("rearm", []))
+    for j in load_jobs():
+        if not (j.timed and j.mac and "macos" in j.platforms and j.mac_domain == "gui"):
+            continue
+        info = launchd_info(j.mac, "gui")
+        path = plist_path(j.mac, "gui")
+        if info is None or not path.exists():
+            continue
+        if "pid" in info:
+            rearm.add(j.mac)  # re-armed by a later run, once it has finished
+            log(f"{j.id}: running now; will re-arm when it finishes")
+            continue
+        if dry:
+            log(f"{j.id}: would re-arm")
+            continue
+        run([LAUNCHCTL, "bootout", domain_target(j.mac, "gui")])
+        for _ in range(20):
+            if launchd_info(j.mac, "gui") is None:
+                break
+            time.sleep(0.25)
+        r = run([LAUNCHCTL, "bootstrap", f"gui/{os.getuid()}", str(path)])
+        if r.returncode:
+            rc = 1
+            rearm.add(j.mac)  # booted out but not back: retried on every later run
+            log(f"{j.id}: re-arm FAILED ({r.stderr.strip()}); will retry; or run: launchctl bootstrap gui/{os.getuid()} {path}")
+        else:
+            log(f"{j.id}: re-armed")
+    if dry:
+        return rc
+    tz = DOT / "custom_bins/claude-tz"
+    if tz.exists():
+        r = run([str(tz), zone])
+        log(f"recorded {zone} for other machines" + ("" if r.returncode == 0 else f" (claude-tz exit {r.returncode})"))
+    write_state({"applied": zone, **({"rearm": sorted(rearm)} if rearm else {})})
+    log(f"now following {zone}")
+    return rc
+
+
+def keep(s: dict, **new) -> dict:
+    """New state that still carries the labels awaiting a retried bootstrap."""
+    return {**new, **({"rearm": s["rearm"]} if s.get("rearm") else {})}
+
+
+def retry_rearm(s: dict, dry: bool) -> int:
+    """Finish re-arms an earlier run could not do: an agent that was running
+    then, or one booted out whose bootstrap failed."""
+    left, rc = [], 0
+    for label in s.get("rearm", []):
+        path = plist_path(label, "gui")
+        if not path.exists():
+            continue  # uninstalled meanwhile
+        info = launchd_info(label, "gui")
+        if info is not None and "pid" in info:
+            left.append(label)  # still running; next time
+            continue
+        if dry:
+            log(f"{label}: would re-arm")
+            left.append(label)
+            continue
+        if info is not None:
+            run([LAUNCHCTL, "bootout", domain_target(label, "gui")])
+            for _ in range(20):
+                if launchd_info(label, "gui") is None:
+                    break
+                time.sleep(0.25)
+        if run([LAUNCHCTL, "bootstrap", f"gui/{os.getuid()}", str(path)]).returncode:
+            left.append(label)
+            rc = 1
+            log(f"{label}: re-arm FAILED; will retry")
+        else:
+            log(f"{label}: re-armed")
+    if not dry and left != s.get("rearm", []):
+        s = {k: v for k, v in s.items() if k != "rearm"}
+        if left:
+            s["rearm"] = left
+        if s:
+            write_state(s)
+    return rc
+
+
+CAL_RE = re.compile(r"^# dotjob-calendar: (.+)$", re.M)
+ON_RE = re.compile(r"^OnCalendar=.*$", re.M)
+
+
+def follow_linux(dry: bool) -> int:
+    """Rewrite the zone on dotjob timers. Names that still need a reload and
+    restart are kept in PENDING until both succeed, so an hourly retry finishes
+    a half-done change even though the files already match."""
+    zone = linux_zone()
+    PENDING = STATE / "linux-pending"
+    timers = sorted(UNIT_DIR.glob("dotjob-*.timer")) if UNIT_DIR.exists() else []
+    changed = []
+    for t in timers:
+        text = t.read_text()
+        m = CAL_RE.search(text)
+        if not m:
+            continue
+        want = f"OnCalendar={m.group(1)}{' ' + zone if zone else ''}"
+        if ON_RE.search(text) and ON_RE.search(text).group(0) == want:
+            continue
+        changed.append(t.name)
+    # name -> whether it was active before we touched it; a restart that
+    # stops a timer and then fails would otherwise read as "user stopped it".
+    try:
+        pending = dict(line.split("\t", 1) for line in PENDING.read_text().splitlines() if "\t" in line)
+    except OSError:
+        pending = {}
+    pending = {n: a for n, a in pending.items() if (UNIT_DIR / n).exists()}
+    for name in changed:
+        pending.setdefault(name, run(["systemctl", "--user", "is-active", name]).stdout.strip())
+    if not dry:
+        for t in timers:
+            if t.name in changed:
+                text = t.read_text()
+                want = f"OnCalendar={CAL_RE.search(text).group(1)}{' ' + zone if zone else ''}"
+                t.write_text(ON_RE.sub(want, text, count=1))
+    todo = sorted(pending)
+    if not todo:
+        return 0
+    log(f"{'would set' if dry else 'set'} {zone or 'the system zone'} on {', '.join(todo)}")
+    if dry:
+        return 0
+    STATE.mkdir(parents=True, exist_ok=True)
+    save = lambda names: PENDING.write_text("".join(f"{n}\t{pending[n]}\n" for n in names))
+    save(todo)
+    if run(["systemctl", "--user", "daemon-reload"]).returncode:
+        log("daemon-reload failed; will retry")
+        return 1
+    left = []
+    for name in todo:
+        # Only an active timer is restarted: one the user stopped stays stopped.
+        if pending[name] != "active":
+            continue
+        if run(["systemctl", "--user", "restart", name]).returncode:
+            left.append(name)
+            log(f"{name}: restart failed; will retry")
+    if left:
+        save(left)
+        return 1
+    PENDING.unlink(missing_ok=True)
+    return 0
+
+
+def cmd_follow(a) -> int:
+    return follow_mac(a.dry_run) if IS_MAC else follow_linux(a.dry_run)
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(prog="dotjobs", description=__doc__.split("\n\n")[0])
+    sub = p.add_subparsers(dest="cmd")
+    s = sub.add_parser("status", help="installed, loaded, failing or unlisted jobs (read-only)")
+    for q in (p, s):
+        q.add_argument("--all", action="store_true", help="also list jobs for other platforms")
+        q.add_argument("--json", action="store_true")
+    e = sub.add_parser("explain", help="what one job does")
+    e.add_argument("id")
+    f = sub.add_parser("follow", help="make time-of-day jobs follow the local zone")
+    f.add_argument("--dry-run", action="store_true")
+    a = p.parse_args()
+    if a.cmd == "explain":
+        return cmd_explain(a)
+    if a.cmd == "follow":
+        return cmd_follow(a)
+    return cmd_status(a)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -44,7 +44,19 @@ ensure_cron() {
 # Add a cron job (Linux only, idempotent)
 # Usage: add_cron_job "job_id" "schedule" "command"
 # Example: add_cron_job "my-cleanup" "0 17 * * *" "/path/to/script"
-add_cron_job() {
+# Deploy runs installers in parallel, and each crontab edit is read-modify-write,
+# so two at once can restore a line the other removed. Serialise them.
+_crontab_locked() {
+    command -v flock &>/dev/null || { "$@"; return; }
+    mkdir -p "${XDG_CACHE_HOME:-$HOME/.cache}"
+    # fd form: flock FILE CMD would run CMD outside this shell, without our functions
+    { flock 9; "$@"; } 9>"${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles-crontab.lock"
+}
+
+add_cron_job() { _crontab_locked _add_cron_job "$@"; }
+remove_cron_job() { _crontab_locked _remove_cron_job "$@"; }
+
+_add_cron_job() {
     local job_id="$1"
     local schedule="$2"
     local command="$3"
@@ -53,8 +65,8 @@ add_cron_job() {
     [[ "$(uname -s)" != "Linux" ]] && return 0
     ensure_cron || return 1
 
-    # Remove existing job with same ID
-    remove_cron_job "$job_id" 2>/dev/null || true
+    # Remove existing job with same ID (already under the lock)
+    _remove_cron_job "$job_id" 2>/dev/null || true
 
     # Add new job
     ( (crontab -l 2>/dev/null || true); echo "$schedule $command >> $log_file 2>&1 # $job_id") | crontab -
@@ -62,7 +74,7 @@ add_cron_job() {
 
 # Remove a cron job by ID (Linux only)
 # Matches: "# job_id" at end (new format) OR "/job_id " followed by >> (old format)
-remove_cron_job() {
+_remove_cron_job() {
     local job_id="$1"
     [[ "$(uname -s)" != "Linux" ]] && return 0
 
@@ -71,6 +83,91 @@ remove_cron_job() {
         return 0
     fi
     return 1
+}
+
+# ─── Linux: time-of-day jobs as systemd user timers that follow the zone ─────
+# Debian/Ubuntu cron runs every job in the system zone (man 5 crontab: no
+# per-user or per-job zone), and hn's system zone is UTC. So where a systemd
+# user manager is available, daily and weekly jobs become dotjob-<id>.timer
+# with the reader's zone on OnCalendar ("*-*-* 08:05:00 Australia/Sydney").
+# `dotjobs follow` rewrites that zone when it changes, from the
+# "# dotjob-calendar:" line. Hourly and interval jobs stay in cron: the zone
+# does not move them. SCHED_FORCE_CRON=1 keeps everything in cron.
+
+SYSTEMD_USER_DIR="${SCHED_SYSTEMD_USER_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user}"
+
+_systemd_user_ok() {
+    [[ "$(uname -s)" == "Linux" && "${SCHED_FORCE_CRON:-0}" != "1" ]] || return 1
+    command -v systemctl &>/dev/null && systemctl --user show-environment &>/dev/null || return 1
+    # Without lingering the user manager stops at the last logout, and its
+    # timers with it; cron runs regardless, so keep cron there.
+    [[ "${SCHED_ASSUME_LINGER:-0}" == "1" ]] && return 0
+    [[ "$(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null)" == "yes" ]]
+}
+
+# The zone claude-tz resolves (dotfiles-personal first), or empty for the system zone.
+_sched_zone() {
+    local f z
+    for f in "${DOTFILES_PERSONAL_DIR:-$HOME/code/dotfiles-personal}/config/local-tz" \
+             "${XDG_CONFIG_HOME:-$HOME/.config}/claude/local-tz"; do
+        [[ -r "$f" ]] || continue
+        z=$(head -1 "$f" | tr -d '[:space:]')
+        if [[ -n "$z" && "$z" != *..* && -f "/usr/share/zoneinfo/$z" ]]; then
+            echo "$z"; return 0
+        fi
+    done
+}
+
+# Usage: install_systemd_timer "job_id" "command" "calendar" "log_file"
+# Returns non-zero (and writes nothing) if the command is not one plain path,
+# or if systemd refuses the timer, so the caller keeps the cron line.
+install_systemd_timer() {
+    local job_id="$1" command="$2" calendar="$3" log_file="$4"
+    if [[ "$command" =~ [[:space:]\'\"\$\\] ]]; then
+        _sched_log_warn "dotjob-$job_id: command is not a plain path; keeping cron" 2>/dev/null || true
+        return 1
+    fi
+    local zone; zone="$(_sched_zone)"
+    mkdir -p "$SYSTEMD_USER_DIR"
+    cat > "$SYSTEMD_USER_DIR/dotjob-$job_id.service" <<EOF
+# Written by scripts/scheduler/scheduler.sh; reinstall with the job's setup script.
+[Unit]
+Description=dotfiles job $job_id
+
+[Service]
+Type=oneshot
+Environment=PATH=$HOME/.local/bin:/home/linuxbrew/.linuxbrew/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=${command//%/%%}
+StandardOutput=append:$log_file
+StandardError=append:$log_file
+EOF
+    cat > "$SYSTEMD_USER_DIR/dotjob-$job_id.timer" <<EOF
+# Written by scripts/scheduler/scheduler.sh. The zone on OnCalendar follows
+# config/local-tz; \`dotjobs follow\` rewrites it from the next line.
+# dotjob-calendar: $calendar
+[Unit]
+Description=dotfiles job $job_id (timer)
+
+[Timer]
+OnCalendar=$calendar${zone:+ $zone}
+
+[Install]
+WantedBy=timers.target
+EOF
+    systemctl --user daemon-reload || return 1
+    systemctl --user enable --now "dotjob-$job_id.timer" >/dev/null 2>&1 || {
+        rm -f "$SYSTEMD_USER_DIR/dotjob-$job_id.timer" "$SYSTEMD_USER_DIR/dotjob-$job_id.service"
+        systemctl --user daemon-reload 2>/dev/null || true
+        return 1
+    }
+}
+
+remove_systemd_timer() {
+    local job_id="$1"
+    [[ -f "$SYSTEMD_USER_DIR/dotjob-$job_id.timer" ]] || return 0
+    systemctl --user disable --now "dotjob-$job_id.timer" >/dev/null 2>&1 || return 1
+    rm -f "$SYSTEMD_USER_DIR/dotjob-$job_id.timer" "$SYSTEMD_USER_DIR/dotjob-$job_id.service"
+    systemctl --user daemon-reload 2>/dev/null || true
 }
 
 # Create a launchd plist (macOS only)
@@ -152,8 +249,21 @@ schedule_daily() {
         _sched_log_info "✅ Installed launchd agent (runs daily at $hour:$(printf '%02d' "$minute"))"
     else
         log_file="${log_file:-$HOME/.$job_id.log}"
-        add_cron_job "$job_id" "$minute $hour * * *" "$command" "$log_file"
-        _sched_log_info "✅ Installed cron job (runs daily at $hour:$(printf '%02d' "$minute"))"
+        if _systemd_user_ok; then
+            if ! install_systemd_timer "$job_id" "$command" "*-*-* $(printf '%02d:%02d' "$hour" "$minute"):00" "$log_file"; then
+                add_cron_job "$job_id" "$minute $hour * * *" "$command" "$log_file" || return 1
+                remove_systemd_timer "$job_id" || true
+                _sched_log_info "⚠️  systemd timer failed; installed cron job (daily at $hour:$(printf '%02d' "$minute"), system zone)"
+                return 0
+            fi
+            remove_cron_job "$job_id" 2>/dev/null || true
+            _sched_log_info "✅ Installed systemd timer dotjob-$job_id (daily at $hour:$(printf '%02d' "$minute") $(_sched_zone || true))"
+        else
+            # Add cron before retiring the timer, so a failure leaves one schedule.
+            add_cron_job "$job_id" "$minute $hour * * *" "$command" "$log_file" || return 1
+            remove_systemd_timer "$job_id" || _sched_log_warn "dotjob-$job_id.timer still enabled; disable it by hand"
+            _sched_log_info "✅ Installed cron job (runs daily at $hour:$(printf '%02d' "$minute"))"
+        fi
     fi
 }
 
@@ -354,8 +464,21 @@ schedule_weekly() {
         _sched_log_info "✅ Installed launchd agent (runs weekly on $day_name at $hour:$(printf '%02d' "$minute"))"
     else
         log_file="${log_file:-$HOME/.$job_id.log}"
-        add_cron_job "$job_id" "$minute $hour * * $weekday" "$command" "$log_file"
-        _sched_log_info "✅ Installed cron job (runs weekly on $day_name at $hour:$(printf '%02d' "$minute"))"
+        if _systemd_user_ok; then
+            local dow=("Sun" "Mon" "Tue" "Wed" "Thu" "Fri" "Sat")
+            if ! install_systemd_timer "$job_id" "$command" "${dow[$weekday]} *-*-* $(printf '%02d:%02d' "$hour" "$minute"):00" "$log_file"; then
+                add_cron_job "$job_id" "$minute $hour * * $weekday" "$command" "$log_file" || return 1
+                remove_systemd_timer "$job_id" || true
+                _sched_log_info "⚠️  systemd timer failed; installed cron job (weekly on $day_name, system zone)"
+                return 0
+            fi
+            remove_cron_job "$job_id" 2>/dev/null || true
+            _sched_log_info "✅ Installed systemd timer dotjob-$job_id (weekly on $day_name at $hour:$(printf '%02d' "$minute") $(_sched_zone || true))"
+        else
+            add_cron_job "$job_id" "$minute $hour * * $weekday" "$command" "$log_file" || return 1
+            remove_systemd_timer "$job_id" || _sched_log_warn "dotjob-$job_id.timer still enabled; disable it by hand"
+            _sched_log_info "✅ Installed cron job (runs weekly on $day_name at $hour:$(printf '%02d' "$minute"))"
+        fi
     fi
 }
 
@@ -365,6 +488,9 @@ unschedule() {
     if [[ "$(uname -s)" == "Darwin" ]]; then
         remove_launchd "com.user.$job_id"
     else
-        remove_cron_job "$job_id"
+        remove_systemd_timer "$job_id" || return 1
+        if crontab -l 2>/dev/null | grep -qE "(# ${job_id}$|/${job_id} .*>>)"; then
+            remove_cron_job "$job_id" || return 1
+        fi
     fi
 }
