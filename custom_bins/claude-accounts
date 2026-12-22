@@ -914,6 +914,26 @@ def cmd_use(args) -> int:
 
 
 def use_local(query: str) -> int:
+    """Switch this machine's live login, with the Remote Control agent stopped.
+
+    The agent is stopped before the outgoing login is read and parked, so it
+    cannot rotate that token mid-switch, and started again afterwards on
+    success or failure (see docs/claude-accounts.md)."""
+    machine = machine_name()
+    live_org = ((read_live_blob() or {}).get("claudeAiOauth") or {}).get("organizationUuid")
+    target = find_org(query, stored_logins())
+    if live_org and target["org_uuid"] == live_org:
+        print(f"{machine}: already on {target['label']}")
+        return 0
+    stopped = stop_remote_control(machine)
+    try:
+        return switch_local(query)
+    finally:
+        if stopped and not start_remote_control(machine):
+            raise SystemExit(1)
+
+
+def switch_local(query: str) -> int:
     machine = machine_name()
     blob = read_live_blob() or {}
     live = blob.get("claudeAiOauth") or {}
@@ -974,6 +994,45 @@ def use_local(query: str) -> int:
         f"{machine}: now on {paint(target['label'], '1')} ({target.get('org_name')}). Restart running Claude Code sessions here."
     )
     return 0
+
+
+RC_LABEL = "com.user.remote-control"
+RC_PLIST = Path.home() / f"Library/LaunchAgents/{RC_LABEL}.plist"
+
+
+def _rc_target() -> str:
+    return f"gui/{os.getuid()}/{RC_LABEL}"
+
+
+def _rc_loaded() -> bool:
+    return subprocess.run(["/bin/launchctl", "print", _rc_target()], capture_output=True).returncode == 0
+
+
+def stop_remote_control(machine: str) -> bool:
+    """Boot out the always-on Remote Control agent if loaded; True if it was.
+
+    Left running, it holds the outgoing login in memory and can rotate it, which
+    breaks switching back. bootout returns early, so wait until it is gone."""
+    if not IS_MAC or not _rc_loaded():
+        return False
+    if not RC_PLIST.exists():
+        die(f"{machine}: Remote Control agent is loaded but {RC_PLIST} is gone, so it could not be restarted; nothing switched")
+    subprocess.run(["/bin/launchctl", "bootout", _rc_target()], capture_output=True)
+    for _ in range(40):
+        if not _rc_loaded():
+            return True
+        time.sleep(0.25)
+    die(f"{machine}: Remote Control agent did not stop; nothing switched. Try: launchctl bootout {_rc_target()}")
+    raise AssertionError
+
+
+def start_remote_control(machine: str) -> bool:
+    r = subprocess.run(["/bin/launchctl", "bootstrap", f"gui/{os.getuid()}", str(RC_PLIST)], capture_output=True, text=True)
+    if r.returncode:
+        print(f"{machine}: could not restart Remote Control ({r.stderr.strip()}); run: launchctl bootstrap gui/{os.getuid()} {RC_PLIST}", file=sys.stderr)
+        return False
+    print(f"{machine}: Remote Control agent restarted")
+    return True
 
 
 def keychain_services() -> set[str]:

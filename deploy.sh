@@ -1575,6 +1575,19 @@ queue_scheduled_job() {
         queue_scheduled_job kill-sky-cua "$DOT_DIR/scripts/cleanup/setup_kill_sky_cua.sh"
     fi
 
+    # Always-on Remote Control server for ~/code/dotfiles (launchd KeepAlive), so
+    # the phone and claude.ai/code reach this Mac whenever it is awake.
+    if [[ "$DEPLOY_REMOTE_CONTROL" == "true" ]] && is_macos; then
+        queue_scheduled_job remote-control "$DOT_DIR/scripts/cleanup/setup_remote_control.sh"
+    elif is_macos && (( ${EXPLICIT_OPT_OUTS[(Ie)REMOTE_CONTROL]} )); then
+        # Unlike the read-only jobs above, a failure here leaves remote access
+        # on, so it is reported, not swallowed.
+        if [[ -f "$DOT_DIR/scripts/cleanup/setup_remote_control.sh" ]] && \
+            ! "$DOT_DIR/scripts/cleanup/setup_remote_control.sh" --uninstall >/dev/null; then
+            log_warning "Remote Control agent is still loaded; remove it with: launchctl bootout gui/$(id -u)/com.user.remote-control"
+        fi
+    fi
+
     # Usage per Claude org across this Mac and hn; notifies when one org will run
     # out before reset and another has room. Read-only on live logins.
     if [[ "$DEPLOY_CLAUDE_ACCOUNTS" == "true" ]] && is_macos; then

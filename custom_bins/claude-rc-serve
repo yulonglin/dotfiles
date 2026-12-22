@@ -1,0 +1,95 @@
+#!/usr/bin/env zsh
+# claude-rc-serve: run `claude remote-control` as an always-on server for launchd.
+#
+# Installed by scripts/cleanup/setup_remote_control.sh as the launchd agent
+# com.user.remote-control (RunAtLoad + KeepAlive), so a Remote Control server
+# for ~/code/dotfiles is up whenever this Mac is logged in and awake, and comes
+# back if it dies. Sessions are reached from claude.ai/code or the Claude app.
+#
+# Before it execs the CLI it:
+#   1. gives launchd's bare environment a usable PATH;
+#   2. strips ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN / ANTHROPIC_BASE_URL and
+#      CLAUDE_CODE_OAUTH_TOKEN: Remote Control needs the claude.ai login (an
+#      inference-only token would outrank it) and refuses a redirected base URL;
+#   3. waits (bounded) for the model-router's local HTTPS proxy when a
+#      managed-settings drop-in routes Claude Code through one. launchd has no
+#      ordering between agents, and with the proxy down the server has no network.
+#      On timeout it exits 75, and launchd retries after ThrottleInterval;
+#   4. logs the logged-in org, so the log says which account the server serves.
+#
+# Exit codes: 75 dependency not ready (launchd retries), 2 usage error; otherwise
+# the CLI's own exit code. Environment, for tests and overrides:
+#   RC_DIR         directory to serve (default ~/code/dotfiles)
+#   RC_SPAWN       spawn mode (default same-dir)
+#   RC_CLAUDE_BIN  claude binary (default: first claude on the PATH below)
+#   RC_PROXY       host:port to wait for; "none" skips the wait
+#                  (default: HTTPS_PROXY from the managed-settings drop-ins)
+#   RC_WAIT_SECS   how long to wait for the proxy (default 60)
+#   RC_MANAGED_DIR managed-settings drop-in dir (default the macOS system one)
+emulate -L zsh
+setopt no_unset pipe_fail
+
+case ${1:-} in
+    -h|--help)
+        sed -n '2,/^emulate/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'
+        exit 0 ;;
+    "") ;;
+    *) print -u2 "claude-rc-serve: takes no arguments (got '$1'); see --help"; exit 2 ;;
+esac
+
+log() { print -r -- "$(date -u +%Y-%m-%dT%H:%M:%SZ) claude-rc-serve: $*" }
+
+export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN ANTHROPIC_BASE_URL CLAUDE_CODE_OAUTH_TOKEN CLAUDECODE
+
+RC_DIR=${RC_DIR:-$HOME/code/dotfiles}
+RC_SPAWN=${RC_SPAWN:-same-dir}
+RC_WAIT_SECS=${RC_WAIT_SECS:-60}
+RC_MANAGED_DIR=${RC_MANAGED_DIR:-"/Library/Application Support/ClaudeCode/managed-settings.d"}
+claude_bin=${RC_CLAUDE_BIN:-${commands[claude]:-}}
+
+[[ -n $claude_bin && -x $claude_bin ]] || { log "claude CLI not found on PATH; retrying later"; exit 75 }
+[[ -d $RC_DIR ]] || { log "directory to serve is missing: $RC_DIR"; exit 75 }
+
+# The proxy the drop-ins point Claude Code at, as host:port, or empty.
+managed_proxy() {
+    local f url
+    setopt local_options null_glob
+    for f in "$RC_MANAGED_DIR"/*.json; do
+        url=$(/usr/bin/plutil -extract env.HTTPS_PROXY raw -o - "$f" 2>/dev/null) || continue
+        [[ -n $url ]] || continue
+        url=${url#*://}; url=${url%%/*}
+        print -r -- "$url"
+        return 0
+    done
+}
+
+proxy=${RC_PROXY:-$(managed_proxy)}
+if [[ -n $proxy && $proxy != none ]]; then
+    host=${proxy%:*} port=${proxy##*:}
+    zmodload zsh/net/tcp
+    waited=0
+    until ztcp "$host" "$port" 2>/dev/null; do
+        if (( waited >= RC_WAIT_SECS )); then
+            log "router proxy $host:$port not answering after ${waited}s; exiting for launchd to retry"
+            exit 75
+        fi
+        sleep 2; (( waited += 2 ))
+    done
+    ztcp -c "$REPLY"
+    (( waited )) && log "router proxy $host:$port answered after ${waited}s"
+fi
+
+# Which org this server will serve. Names only: no token, no email.
+auth_out=$("$claude_bin" auth status 2>/dev/null)
+if [[ $auth_out == *'"loggedIn": true'* ]]; then
+    org=${${auth_out#*\"orgName\": \"}%%\"*}
+    [[ $auth_out == *orgName* ]] || org="<unknown org>"
+    log "serving $RC_DIR (spawn $RC_SPAWN) as $org"
+else
+    log "not logged in to a claude.ai account; run 'claude auth login' in a terminal"
+    exit 75
+fi
+
+cd "$RC_DIR" || exit 75
+exec "$claude_bin" remote-control --spawn "$RC_SPAWN"
