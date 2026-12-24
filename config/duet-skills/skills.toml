@@ -1,0 +1,37 @@
+# Skills exported to Claude Duet (and any claude.ai surface) by `duet-skills`.
+#
+# A skill saved to a Claude account is one SKILL.md with no helper files, so the
+# exporter folds a skill's own reference files and the checklists named here into
+# that one file. Each entry is one skill under claude/skills/ unless `source`
+# points at a hand-written Duet version under config/duet-skills/overrides/.
+#
+# Keys (all optional):
+#   checklists   claude/checklists/<name>.md files to append, by name
+#   description  replaces the frontmatter description (claude.ai caps it at 1024 chars)
+#   note         a paragraph placed under the title, saying what differs in Duet
+#   source       path, relative to the repo root, of a hand-written SKILL.md to export instead
+
+[skills.read-paper]
+
+[skills.review-paper]
+note = "There is no Task tool. Read a long PDF yourself with the Read tool and its `pages` parameter, a section at a time, and keep notes as you go rather than holding the whole paper in mind."
+
+[skills.interview-me]
+note = "There is no AskUserQuestion tool and no `md2artifact`. Send each round as one message of numbered questions, each with its options lettered and your recommended option first, so the user can answer every question in one reply such as \"1a, 2c, 3: <comment>\"."
+
+[skills.sharpen]
+description = "Make a task deeper, not bigger — say what a top practitioner would do that the prompt does not ask for, what raw material and methods they would use, and what outside check would show the result is right — then rewrite the prompt to ask for exactly that, leaving the user's own choices open. Use only when the user says \"sharpen\" or \"sharpen this\", or asks to make a task or prompt deeper."
+
+[skills.reduce-ambiguity]
+note = "`openrouter-cli` and `council` are not available. Use two fresh helper agents as the readers, and say that both came from the same model family."
+
+[skills.evidence-packs]
+
+[skills.clear-writing]
+checklists = ["writing"]
+
+[skills.research-integrity]
+checklists = ["results-analysis"]
+
+[skills.fetch-walled-web]
+source = "config/duet-skills/overrides/fetch-walled-web/SKILL.md"

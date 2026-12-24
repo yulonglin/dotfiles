@@ -129,6 +129,18 @@ enumerate_claude_skills "$HOME/.claude" | while IFS=$'\t' read -r type name path
 done
 ```
 
+## Claude Duet and claude.ai
+
+A skill saved to a Claude account (which is what Claude Duet and claude.ai sessions see) is one `SKILL.md` with no helper files, so nothing here can be symlinked or shared the way Codex and Antigravity share `~/.claude/skills`. `custom_bins/duet-skills` builds self-contained copies instead: it folds a skill's own `references/*.md` and the checklists named in `config/duet-skills/skills.toml` into the one file, rewords every other `~/.claude/...` path as Claude Code only, keeps only `name` and `description` in the frontmatter, and adds a short note where a Claude Code tool (AskUserQuestion, Task, `openrouter-cli`) is missing. A skill whose Duet version has to differ in substance, such as `fetch-walled-web` without its Reddit and Codex routes, is hand-written under `config/duet-skills/overrides/` and exported as is.
+
+```bash
+duet-skills --list                 # what is configured, and where each comes from
+duet-skills                        # build every configured skill into out/duet-skills/
+duet-skills --check                # report problems, write nothing
+```
+
+Saving each built copy to the account stays manual: one save card in Duet, or one upload in claude.ai's skill settings. Rebuild after editing a source skill, then save the copy again. Tests: `tests/test_duet_skills.py`.
+
 ## Tool-Specific Docs
 
 - Claude Code: [claude.ai/docs](https://docs.anthropic.com/en/docs/claude-code)
