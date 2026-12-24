@@ -1,6 +1,6 @@
 #!/bin/sh
 # Stand-in for rm, first on PATH for Claude's shell commands (src/utils/shell/rmGuard.ts).
-# Apart from shell builtins, the only program it runs is the next rm on PATH. It records fixed codes only, never a path or command text.
+# Apart from shell builtins, it runs only the next rm on PATH and, in Git Bash, /usr/bin/readlink. It records fixed codes only, never a path or command text.
 set +euxv  # bash run as sh turns these on from an exported SHELLOPTS: -e would let a failed write stop rm, and -x and -v would print paths.
 set +f  # An exported noglob would hide a folder's entries.
 unset -f cd command echo kill printf shopt test  # bash run as sh takes exported functions.
@@ -14,6 +14,8 @@ home=
 # With $home set, only ranks 7 and 8 count, for the home folder, the folders above it and the system's folders directly inside /.
 if [ "$outcome" = refused_local ]; then home=$left; elif [ -n "$left" ]; then checked=1; fi
 own=/Users/yulong/code/dotfiles/claude/rm-guard
+windows=
+[ ! -d /proc/cygdrive ] || windows=1  # Git Bash.
 many=20
 newline='
 '
@@ -34,16 +36,19 @@ is_system_folder() {
   return 1
 }
 
-# With checked=1 the first path is the folder that the line started in, where a failed cd leaves rm. Once rm runs outside it, only the folders above it are kept, unless it holds .git.
+# With checked=1 the first path is the folder that the line started in, where a failed cd leaves rm. Once rm runs outside it, only the folders above it are kept, unless it holds .git or can't be found.
 if [ "$checked" = 1 ]; then
   start=${left%%"$newline"*}
   up=.
   while [ -d "$up" ] && [ ! "$up" -ef "$start" ] && [ ! "$up" -ef "$up/.." ]; do up=$up/..; done
-  [ "$up" -ef "$start" ] || [ -e "$start/.git" ] || left=${start%/*}${left#"$start"}
+  [ "$up" -ef "$start" ] || [ -e "$start/.git" ] || [ ! -e "$start" ] || left=${start%/*}${left#"$start"}
 fi
 
 # The paths to keep, one a line, each with the folders above it.
 keep=$newline/$newline
+lost=
+# Nothing can be checked on a drive where -ef fails.
+[ -z "$windows" ] || [ ! -e "$PWD" ] || [ . -ef "$PWD" ] || lost=1
 left=$left$newline
 [ -z "$home" ] || left=$left/System/Volumes/Data$newline  # On macOS this holds the home folder too.
 while [ -n "$left" ]; do
@@ -53,12 +58,16 @@ while [ -n "$left" ]; do
     case "$k" in /?*) ;; *) break;; esac
     case "$keep" in *"$newline$k$newline"*) break;; esac
     keep=$keep$k$newline
+    # Under a locale that isn't UTF-8, Git Bash can't find a non-ASCII name written here, so nothing can be checked.
+    [ -z "$windows" ] || case "${k##*/}" in *[!\ -~]*) [ -e "$k" ] || lost=1;; esac
     k=${k%/*}
   done
 done
 
 # A path in $keep, by -ef since another spelling can name the same folder, or, unless $home is set, a drive or what is at its top (MOUNTED_DRIVE_PATH_RE in BashTool/pathValidation.ts).
 is_kept() {
+  # In Git Bash: what is at the top of a drive (/c/x), the drives, and Git's own folders such as /usr.
+  [ -z "$windows" ] || case "$1" in /[a-zA-Z]/*/*|/home/*/*) ;; /[a-zA-Z]/*|/home/*) return 0;; /*/*) ;; *) return 0;; esac
   [ -n "$home" ] || case "$1" in
     /mnt/[a-zA-Z]/[Uu][Ss][Ee][Rr][Ss]/*/*) ;;
     /mnt/[a-zA-Z]/[Uu][Ss][Ee][Rr][Ss]/*) return 0;;  # A Windows home folder, from WSL.
@@ -68,6 +77,7 @@ is_kept() {
     /mnt/*) return 0;;
   esac
   [ -d "$1" ] && [ ! -L "$1" ] || return 1
+  [ -z "$windows" ] || case "$keep" in *"$newline$1$newline"*) return 0;; esac  # -ef fails on some drives.
   left=${keep#"$newline"}
   while [ -n "$left" ]; do
     [ ! "$1" -ef "${left%%"$newline"*}" ] || return 0
@@ -106,10 +116,38 @@ covers_kept_folder() {
     case "${entry##*/}" in .*|-*) continue;; esac
     counts "$entry" || continue
     entries=$((entries + 1))
-    [ ! -d "$entry" ] || [ -L "$entry" ] || folders=$((folders + 1))
+    [ -L "$entry" ] || [ ! -d "$entry" ] || folders=$((folders + 1))
+    # The rest can't change the answer, and a temp folder can hold thousands.
+    if [ "$entries" -gt "$2" ] && { [ "$3" = 0 ] || [ "$folders" -gt "$3" ]; }; then return 1; fi
   done
   [ "$2" -lt "$entries" ] || return 0
   [ "$3" -gt 0 ] && [ "$3" -ge "$folders" ] && { [ "$3" -gt 1 ] || [ "$4" = 1 ]; }
+}
+
+# In Git Bash: //host, or one of Windows' device paths, which can name a host too.
+is_network_path() { case "$1" in //*|*'/??/'*|*/proc/*sys/*|\\*) return 0;; esac; return 1; }
+
+# Reads links from the left, since a lookup through one could sign in to a network host.
+leads_to_network() {
+  walked= ahead=$1 hops=0
+  while [ -n "$ahead" ]; do
+    ! is_network_path "$walked$ahead" || return 0
+    part=${ahead%%/*}
+    ahead=${ahead#"$part"}
+    if [ -n "$part" ] && [ -L "$walked$part" ]; then
+      [ "$last_link" = "$walked$part" ] || last_link=$walked$part to=$(/usr/bin/readlink -- "$walked$part")
+      hops=$((hops + 1))
+      [ -n "$to" ] && [ "$hops" -lt 9 ] || return 0
+      # Windows drops link/.. by its text.
+      case "$ahead/" in */../*) return 0;; esac
+      case "$to" in ?:*|*\\*) return 0;; /*) walked=;; esac
+      ahead=${to%/}$ahead
+    else
+      walked=$walked$part
+      walked=${walked%/}/ ahead=${ahead#/}
+    fi
+  done
+  return 1
 }
 
 # Prints a rank from 0 (nothing to note) to 8; the case below names each. The worst operand decides.
@@ -119,21 +157,35 @@ worst_rank() {
   # macOS finds /usr/LOCAL as /usr/local, and its sh is bash by default. Another sh has no shopt, and must not find one on PATH.
   [ "$checked" = 0 ] || PATH=/dev/null shopt -s nocasematch
   note() { [ "$1" -le "$worst" ] || worst=$1; }
+  [ -z "$lost" ] || note 6
   options_over=0
+  last_link=
   last_dir=
   last_real=
   run_parent=
   run=0
   tallies=0
   tally=0
+  full=
   here=
   # In a deleted folder cd -P . still succeeds: dash and ash leave PWD empty, and bash sets it to a dot.
   if cd -P . 2>/dev/null; then case "$PWD" in /*) here=$PWD;; esac; fi
   for a in "$@"; do
     set --  # The loop has its list. Without this, the time under macOS's sh grows with the square of the number of paths.
+    # An unquoted /x/OneDrive - Work/app arrives in pieces, and the first one, still in $full, is another folder.
+    case "$checked$keep$here$newline$start" in 1*"$newline$full ${a%%[/\\]*}"*) [ -z "${a%%/*}" ] || [ ! -e "$full" ] || note 8;; esac
     if [ "$options_over" = 0 ]; then
       # BSD rm takes a -word after its first path as a path, and one with a slash can lead through a link.
-      case "$a" in --) options_over=1; continue;; -*/*) [ "$checked" = 1 ] || [ -n "$home" ] || continue;; -?*) continue;; esac
+      case "$a" in --) options_over=1; continue;; -*/*|-*\\*) [ "$checked" = 1 ] || [ -n "$home" ] || continue;; -?*) continue;; esac
+    fi
+    # Git Bash's rm also takes C:\x for /c/x.
+    if [ -n "$windows" ]; then
+      typed=$a
+      while :; do case "$a" in *\\*) a=${a%%\\*}/${a#*\\};; *) break;; esac; done
+      case "$a" in [a-zA-Z]:|[a-zA-Z]:/*) a=/${a%%:*}${a#?:};; [a-zA-Z]:*) note 6; continue;; esac
+      if is_network_path "$typed" || leads_to_network "$a"; then note 6; continue; fi
+      # Other spellings lead elsewhere, as \x does to the top of the current drive.
+      [ ! -e "$typed" ] || [ "$typed" -ef "$a" ] || note 6
     fi
     case "$a" in
       '') continue;;
@@ -142,6 +194,8 @@ worst_rank() {
     esac
     # bash keeps a leading // through cd and pwd, and it would match no name below.
     while :; do case "$p" in //*) p=${p#/};; *) break;; esac; done
+    # In Git Bash //x is a network path, and /x is another folder.
+    [ -z "$windows" ] || [ ! -e "$a" ] || [ "$a" -ef "$p" ] || note 6
     slash=0
     while :; do case "$p" in /) break;; */) slash=1; p=${p%/};; *) break;; esac; done
     base=${p##*/}
@@ -163,6 +217,8 @@ worst_rank() {
         case "$last_real" in /*) last_real=${last_real%.};; *) last_real=$dir resolved=0;; esac
       fi
       while :; do case "$last_real" in //*) last_real=${last_real#/};; *) break;; esac; done
+      # In Git Bash rm can land elsewhere, as through a link to a network share or by link/..
+      [ -z "$windows" ] || [ "$dir" -ef "$last_real" ] || resolved=0
     fi
     # rm can reach by a short relative path what is too long to resolve in full. It can't empty a folder that may not be entered.
     if [ "$resolved" = 0 ] && { [ -e "$a" ] || [ -L "$a" ]; } && { [ "$slash" = 0 ] || [ -x "$a" ]; }; then note 6; fi
@@ -182,6 +238,7 @@ worst_rank() {
     # This script's own folder, what is in it, and the folders above it: without this script, a loop's next rm would go unchecked.
     case "$full" in "$own"|"$own"/*) note 2;; esac
     case "$own" in "$full"/*) note 2;; esac
+    [ -z "$windows" ] || { [ ! "$full" -ef "$0" ] && [ ! "$full" -ef "${0%/*}" ]; } || note 2
     if [ "$parent" = "$run_parent" ]; then
       run=$((run + 1))
     else
@@ -189,7 +246,7 @@ worst_rank() {
       # One tally for each kept folder, as a link among `*/`'s matches leads out of the row. eval is given only numbers.
       if { [ "$checked" = 1 ] && is_kept "$parent"; } || { [ -n "$home" ] && [ "$parent" -ef "$home" ]; }; then
         tally=$tallies
-        while [ "$tally" -gt 0 ] && eval "[ \"\$kept_$tally\" != \"\$parent\" ]"; do tally=$((tally - 1)); done
+        while [ "$tally" -gt 0 ] && eval "[ \"\$kept_$tally\" != \"\$parent\" ] && [ ! \"\$kept_$tally\" -ef \"\$parent\" ]"; do tally=$((tally - 1)); done
         if [ "$tally" = 0 ]; then
           tally=$((tallies += 1))
           eval "kept_$tally=\$parent entries_$tally=0 folders_$tally=0 slash_$tally=0 hidden_$tally=0 hidden_folder_$tally=0"
@@ -313,6 +370,7 @@ case "$rank" in
     next="A file or folder that you or the user made and that you meant to remove can still go: name it by its full path in an rm of its own. Don't clear out the folder that holds these paths another way: $tell";;
   6)
     reason=no_working_folder why="a relative path, and the working folder is gone or can't be reached"
+    [ -z "$windows" ] || why="a path that can't be placed, such as a network path or one that starts with a backslash"
     next="To go on, name each path in full, starting with /. Don't remove these paths another way: $tell";;
   5) reason=root why='the root folder';;
   4) reason=many_root_entries why='many items directly inside the root folder';;

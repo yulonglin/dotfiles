@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDisplayName</key>
+	<string>Skydive</string>
+	<key>CFBundleExecutable</key>
+	<string>Skydive</string>
+	<key>CFBundleIconFile</key>
+	<string>SkydiveAppIcon</string>
+	<key>CFBundleIconName</key>
+	<string>SkydiveAppIcon</string>
+	<key>CFBundleIdentifier</key>
+	<string>com.openai.sky.dive</string>
+	<key>CFBundleName</key>
+	<string>Skydive</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>26.1217.1002610</string>
+	<key>CFBundleVersion</key>
+	<string>1002610</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>26.0</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Skydive uses your mic so you can control your Mac with your voice.</string>
+	<key>NSScreenCaptureUsageDescription</key>
+	<string>Skydive looks at your screen to help you use your Mac.</string>
+	<key>SkydiveCommitSHA</key>
+	<string>312d59d8e376f4ff2f36e43050218aea83fce2a3</string>
+	<key>SkydiveSupportsBackgroundLaunch</key>
+	<true/>
+	<key>SkydiveSupportsHostReturn</key>
+	<true/>
+	<key>SkydiveSupportsSettingsHelper</key>
+	<true/>
+	<key>SkydiveSupportsWorkspaceLaunch</key>
+	<true/>
+</dict>
+</plist>

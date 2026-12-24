@@ -4,6 +4,10 @@
     "key": null
   },
   {
+    "command": "openOrbit",
+    "key": null
+  },
+  {
     "command": "temporaryChat",
     "key": null
   }

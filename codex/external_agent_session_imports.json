@@ -3196,33 +3196,6 @@
       "title": "dotfiles/Mac Apps Performance Optimizer"
     },
     {
-      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/b2139bf8-a6f3-4642-89ef-6e0cf9d30f25.jsonl",
-      "content_sha256": "128282b39c15aeb4678314c135474f021ee01be10d68191b3f332fb769b9296e",
-      "imported_thread_id": "01a22dd3-29cc-7e41-886a-b38a1a8887fe",
-      "imported_at": 1797548566,
-      "source_modified_at": 1796943762950999975,
-      "connector_names": [],
-      "title": "Help me copy data from the Xtreme Pro volume onto a location on this MacBook. Think about what makes sense to make it..."
-    },
-    {
-      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/f93138cb-f15f-453f-b079-fc11efd3657a.jsonl",
-      "content_sha256": "d4ef87b138e42e0e6613aa2d078ab714b825fb150f82d828214ff0039c9bfc86",
-      "imported_thread_id": "01a22dd3-29ca-7ab0-994f-5ff7999c2826",
-      "imported_at": 1797548566,
-      "source_modified_at": 1796943762950999975,
-      "connector_names": [],
-      "title": "Tailscale connection issue on macOS"
-    },
-    {
-      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/ff4703b5-1167-4d27-ada2-75dc4f42c448.jsonl",
-      "content_sha256": "7235656af35913d398ea76ffb9944afb0f4541aa3bd9adeb4eb11b9511865a23",
-      "imported_thread_id": "01a22dd3-29d4-7092-9e24-57af21e7b8e2",
-      "imported_at": 1797548566,
-      "source_modified_at": 1796943762950999975,
-      "connector_names": [],
-      "title": "Poster first draft"
-    },
-    {
       "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code/0d59916f-208c-49a0-aa30-8eba70c14a4a.jsonl",
       "content_sha256": "e74fa045030d2cd216392cd2c88e01c1f3e0a358cbe2ecdf9c7cfe722557b22d",
       "imported_thread_id": "01a2863e-6ded-7923-824b-946faebbe2cb",
@@ -3304,15 +3277,6 @@
       "title": "clear-mac-apps-screenzen-exclusion"
     },
     {
-      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/2f447278-f52f-46e1-a3a3-fe241a5d46d9.jsonl",
-      "content_sha256": "8e0b494fe158baea3a29f25985a208d0b1b1906b9be59a759e33374a0a9b832f",
-      "imported_thread_id": "01a2910e-b14e-7de0-975a-8604ca10fe69",
-      "imported_at": 1797842908,
-      "source_modified_at": 1797841652550000000,
-      "connector_names": [],
-      "title": "session-sweep-daily"
-    },
-    {
       "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code/05a0115e-629c-4f79-a95d-dae1bd3a8787.jsonl",
       "content_sha256": "19f2f66a0e335b7099e552cd412c7ac69d1dc3cf588c6138763cedce068ff0ea",
       "imported_thread_id": "01a2910e-b14b-7dc1-a995-5205098d52ce",
@@ -3325,28 +3289,154 @@
       "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code/0d8c9ec6-0e50-48d9-bc58-beb1fd50d860.jsonl",
       "content_sha256": "2dc2d0ce7aaea3a55538bcf347e4fc30f7f38e9367208bc343db212eea7d6fd3",
       "imported_thread_id": "01a2910e-b156-7cd1-ae98-533145c806e5",
-      "imported_at": 1797842908,
-      "source_modified_at": 1797841652342000000,
+      "imported_at": 1797911768,
+      "source_modified_at": 1797909449315000000,
       "connector_names": [],
       "title": "tsfix-and-oom-caps/SSH Access Troubleshooting"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/cf4a28cf-728d-4bb4-9f5c-426e55cd22d5.jsonl",
+      "content_sha256": "119c1f5ed9e066e24249faac30befe6cacd115989d01ed4e5ff6815465cd98cd",
+      "imported_thread_id": "01a29be4-74a3-7032-89af-df38a98820f6",
+      "imported_at": 1797911770,
+      "source_modified_at": 1797908459318000000,
+      "connector_names": [],
+      "title": "mail-otp-autofill-config"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/a75aaf21-771c-46d9-b505-e4540f68b854.jsonl",
+      "content_sha256": "00ca3e3b03190628689738bc3dd7b56bba1f3adafb66b50d29db293dfc51b71d",
+      "imported_thread_id": "01a29be4-74ab-74e0-9425-31287db15526",
+      "imported_at": 1797911770,
+      "source_modified_at": 1797910206273000000,
+      "connector_names": [],
+      "title": "session-sweep-daily"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/9bf03fb4-1784-41ed-b276-56d7e6052a5d.jsonl",
+      "content_sha256": "fac0f0f957cba5e690360affa15317ba72c117d07c526d36a22ddba002c0b0be",
+      "imported_thread_id": "01a29be4-74af-7c10-aac6-95d36ae8f3de",
+      "imported_at": 1797911770,
+      "source_modified_at": 1797909449318000000,
+      "connector_names": [],
+      "title": "todoist-things-sync-setup"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles--claude-worktrees-remote-control-agent/05a0115e-629c-4f79-a95d-dae1bd3a8787.jsonl",
+      "content_sha256": "03646c90a922ce7cdff870b764d1589ffeab85c2ed9100c6f188fb7d7873b065",
+      "imported_thread_id": "01a29be4-74be-75c3-9100-44545336d231",
+      "imported_at": 1797911770,
+      "source_modified_at": 1797909449551000000,
+      "connector_names": [],
+      "title": "launchd-remote-control-agent"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/6e81cd3b-c37f-4a6b-9d21-d3c338f1b2e2.jsonl",
+      "content_sha256": "3052bcee82814b2c752033780f61e77fda270ec542a4b87ae42da17ef92e75af",
+      "imported_thread_id": "01a29be4-74a5-79d1-bf79-ba697b9e95e6",
+      "imported_at": 1797911770,
+      "source_modified_at": 1797911687880000000,
+      "connector_names": [],
+      "title": "runpod-move-session-check"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code/13ab6a8e-53d5-4b77-b669-4cbd8fd0e8f8.jsonl",
+      "content_sha256": "dabea5f549b843f6b033b9b22b374acb87c4eda988a0f117374ae031ddb387fe",
+      "imported_thread_id": "01a29be4-74da-78d2-9753-0eff44a2172a",
+      "imported_at": 1797911770,
+      "source_modified_at": 1797892701225783266,
+      "connector_names": [],
+      "title": "Emergency Laptop Access Override"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code/53c296cd-b999-43ab-a04c-6d65a521acf5.jsonl",
+      "content_sha256": "4b77707783c82f46c4ac0a122172069c3fcb564cbcc5dbe67a72e03ea9606fcb",
+      "imported_thread_id": "01a29be4-74e1-7fa0-92ee-0c2176fbd036",
+      "imported_at": 1797911770,
+      "source_modified_at": 1797889918981794244,
+      "connector_names": [],
+      "title": "dotfiles-ai-config-sync"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/68f3c210-5426-4030-bcd5-fc0ca353cee0.jsonl",
+      "content_sha256": "76ce1b48743bd802bae333f31afd8747258dc03aff099fbd863906bca8015c62",
+      "imported_thread_id": "01a29be4-74d7-7f91-b0f5-7534d816f2d5",
+      "imported_at": 1797911770,
+      "source_modified_at": 1797893713085133751,
+      "connector_names": [],
+      "title": "admin/Sutter Tdap Appeal Follow-up"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/ac837492-a9e8-47bb-9e9f-a30f44918a5d.jsonl",
+      "content_sha256": "734074a2bbd1e9f96dfea2c762ea5d68655014ef4f11b7e04b6a4a6e2ac48681",
+      "imported_thread_id": "01a29be4-74ed-7203-8053-059dd3d98f7e",
+      "imported_at": 1797911770,
+      "source_modified_at": 1797845753171392954,
+      "connector_names": [],
+      "title": "dotfiles/Personal AI Assistant Setup"
     },
     {
       "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/9c48436e-95da-4941-b734-1b81b18a21bb.jsonl",
       "content_sha256": "c9f6773c9eed26d69dc9b7f7b02f157a3a131e419aa4ad559c48c5d8f72cabdd",
       "imported_thread_id": "01a2910e-b154-7091-b8b1-d636afdc170d",
-      "imported_at": 1797842908,
-      "source_modified_at": 1797841652342000000,
+      "imported_at": 1798110013,
+      "source_modified_at": 1798107394065000000,
       "connector_names": [],
       "title": "dotfiles/Bear Notes Read/Edit Playbook"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/2f447278-f52f-46e1-a3a3-fe241a5d46d9.jsonl",
+      "content_sha256": "8e0b494fe158baea3a29f25985a208d0b1b1906b9be59a759e33374a0a9b832f",
+      "imported_thread_id": "01a2910e-b14e-7de0-975a-8604ca10fe69",
+      "imported_at": 1798110013,
+      "source_modified_at": 1798107394063000000,
+      "connector_names": [],
+      "title": "session-sweep-daily"
     },
     {
       "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault/b8c36d23-b62d-4112-a250-30030d786185.jsonl",
       "content_sha256": "4d20f4139db48f7be482c010d5f652cb020f12dfa91738bac22d24ae051c866d",
       "imported_thread_id": "01a2910e-b169-7e62-baae-e89175f68cab",
-      "imported_at": 1797842908,
-      "source_modified_at": 1797841652341000000,
+      "imported_at": 1798110013,
+      "source_modified_at": 1798107394062000000,
       "connector_names": [],
       "title": "monitorability/Bear Notes Read/Edit Playbook"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/b2139bf8-a6f3-4642-89ef-6e0cf9d30f25.jsonl",
+      "content_sha256": "128282b39c15aeb4678314c135474f021ee01be10d68191b3f332fb769b9296e",
+      "imported_thread_id": "01a22dd3-29cc-7e41-886a-b38a1a8887fe",
+      "imported_at": 1798110013,
+      "source_modified_at": 1797505092565000057,
+      "connector_names": [],
+      "title": "Help me copy data from the Xtreme Pro volume onto a location on this MacBook. Think about what makes sense to make it..."
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/f93138cb-f15f-453f-b079-fc11efd3657a.jsonl",
+      "content_sha256": "d4ef87b138e42e0e6613aa2d078ab714b825fb150f82d828214ff0039c9bfc86",
+      "imported_thread_id": "01a22dd3-29ca-7ab0-994f-5ff7999c2826",
+      "imported_at": 1798110013,
+      "source_modified_at": 1797505092565000057,
+      "connector_names": [],
+      "title": "Tailscale connection issue on macOS"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/ff4703b5-1167-4d27-ada2-75dc4f42c448.jsonl",
+      "content_sha256": "7235656af35913d398ea76ffb9944afb0f4541aa3bd9adeb4eb11b9511865a23",
+      "imported_thread_id": "01a22dd3-29d4-7092-9e24-57af21e7b8e2",
+      "imported_at": 1798110013,
+      "source_modified_at": 1797505092565000057,
+      "connector_names": [],
+      "title": "Poster first draft"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/69fc4ce0-9e8d-4546-9f66-8c30589c7898.jsonl",
+      "content_sha256": "8ba3fe29272605122680143d8871a8a3b8fe49416b221a4235a68f70d130223d",
+      "imported_thread_id": "01a2a7b5-7eeb-7e93-9fb5-a6d1776e864a",
+      "imported_at": 1798110019,
+      "source_modified_at": 1797948404367116998,
+      "connector_names": [],
+      "title": "session-sweep-triage"
     }
   ],
   "detected_connector_records": []
