@@ -31,6 +31,9 @@ log_step() {
 uninstall_macos() {
     local plist_file="$HOME/Library/LaunchAgents/com.user.cleanup-old-files.plist"
 
+    # deploy.sh --cleanup also installs the screenshots-to-photos agent; remove it with the cleanup.
+    zsh "$(dirname "${BASH_SOURCE[0]}")/setup_screenshots_to_photos.sh" --uninstall || true
+
     if [[ ! -f "$plist_file" ]]; then
         log_warn "Cleanup job not found (launchd plist doesn't exist)"
         return 1
