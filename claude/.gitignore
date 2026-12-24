@@ -36,6 +36,10 @@ paste-cache/
 tasks/
 teams/
 daemon/
+# Remote Control session spawn files and rm-guard shims: written by Claude Code
+# at runtime; dotfiles-sync committed them to the public repo daily until 2026-12-24.
+bridge-spawn/
+rm-guard/
 daemon.lock
 daemon.status.json
 daemon-auth-*

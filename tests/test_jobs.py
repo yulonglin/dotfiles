@@ -254,7 +254,9 @@ def test_scheduler_writes_a_zoned_timer(tmp_path):
         f'source "{REPO}/scripts/scheduler/scheduler.sh"; '
         'install_systemd_timer dotfiles-sync /x/dotfiles-sync "*-*-* 08:05:00" /x/log'
     )
-    env = dict(os.environ, PATH=f"{bindir}:{os.environ['PATH']}", SC_LOG=str(tmp_path / "sc"),
+    # HOME is a temp dir: on a Mac a branch that reaches launchd would otherwise
+    # install a real agent (it did once, as com.user.prune).
+    env = dict(os.environ, HOME=str(tmp_path / "home"), PATH=f"{bindir}:{os.environ['PATH']}", SC_LOG=str(tmp_path / "sc"),
                SCHED_SYSTEMD_USER_DIR=str(units), DOTFILES_PERSONAL_DIR=str(personal))
     subprocess.run(["bash", "-c", script], env=env, check=True)
     timer = (units / "dotjob-dotfiles-sync.timer").read_text()
