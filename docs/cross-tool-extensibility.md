@@ -12,6 +12,7 @@ How extensibility concepts map across Claude Code, Codex CLI, and Antigravity (`
 - **Codex CLI 0.176 and later hides skill descriptions by default** and drops skills past a context budget. `codex/config.toml` turns descriptions back on and raises the budget; without both, 29 of 77 skills were invisible (2026-12-22). `codex debug prompt-input hi` prints what the model sees.
 - **The ChatGPT app's "import from Claude Code" must not import skills, agents, rules or memory.** It replaces "Claude" with "Codex" in the text, which breaks paths, and it copied private auto-memory notes into ChatGPT's memory. Its item types are set per kind in `[desktop]` of `codex/config.toml`, a table that stays on each machine, so set it again on a new Mac.
 - **Claude app and Claude Duet** read plugins from the claude.ai account, not from this Mac. `ai-app-sync claude-plugin` builds one plugin of the skills that work without the Mac, with the checklists they cite inside. Uploading it is a confirmed step, so raise `version` and save it again after a change worth shipping.
+- **One source, standard outputs.** Skills use the open Agent Skills format and `~/.agents/skills` is the cross-tool folder: [Antigravity](https://antigravity.google/docs/skills) reads it too, so the same links serve Gemini there. `AGENTS.md` is the cross-tool rules file. Prefer those two over a per-app copy; only an app that cannot see this Mac needs an upload.
 - **Gemini app chat** takes skills only by upload, one at a time, under Customize › Skills.
 
 ## Concept Mapping
