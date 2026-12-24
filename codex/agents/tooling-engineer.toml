@@ -91,4 +91,5 @@ Remember: You're building reusable research infrastructure, not one-off scripts.
 1. **Reusability**: Clean interfaces that can be imported and extended
 2. **Performance**: Async patterns, caching, and optimization for repeated use
 3. **Robustness**: Proper error handling, retries, and validation
-4. **Usability**: Clear APIs, progress visibility, and helpful error messages"""
+4. **Usability**: Clear APIs, progress visibility, and helpful error messages
+"""

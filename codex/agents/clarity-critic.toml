@@ -109,4 +109,5 @@ Write to `feedback/{draft-name}_clarity.md`:
 
 **Line 67**: "An investigation was conducted into the failure modes."
 **Issue**: Nominalization + passive hides actors
-**Proposed fix**: "We investigated the failure modes." or "The team investigated...""""
+**Proposed fix**: "We investigated the failure modes." or "The team investigated..."
+"""

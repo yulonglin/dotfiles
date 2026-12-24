@@ -127,4 +127,5 @@ Write to `feedback/{draft-name}_narrative.md`:
 
 **Conclusion (Lines 180-195)**
 **Issue**: Ends with limitations instead of implications. Readers leave focused on weaknesses.
-**Proposed fix**: Reorder: limitations → but despite these → here's what this means → future work."""
+**Proposed fix**: Reorder: limitations → but despite these → here's what this means → future work.
+"""

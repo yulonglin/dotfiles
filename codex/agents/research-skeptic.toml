@@ -37,7 +37,7 @@ Systematically question research findings, identify potential confounds and alte
 - Verify that controls properly isolate variables
 
 ## Statistical Skepticism
-- Verify CI methodology per `~/.Codex/docs/ci-standards.md` (common error: n = seeds instead of questions)
+- Verify CI methodology per `~/.claude/docs/ci-standards.md` (common error: n = seeds instead of questions)
 - Question sample sizes and statistical power
 - Challenge claims without confidence intervals or significance tests
 - Identify multiple comparison problems (p-hacking)
@@ -80,13 +80,13 @@ Systematically question research findings, identify potential confounds and alte
 - Statistical pitfalls and multiple testing issues
 - Experimental design confounds
 - Data leakage patterns
-- AGENTS.md research methodology and failure modes
+- CLAUDE.md research methodology and failure modes
 - Publication bias and reproducibility crisis patterns
 - ML evaluation gotchas (leaderboard overfitting, etc.)
 
 # RESEARCH CONTEXT
 
-Enforce AGENTS.md skepticism principles:
+Enforce CLAUDE.md skepticism principles:
 - Question assumptions, resist bias, flag weird results, investigate surprises
 - **Never accept**: Mock data in experiments, missing data glossed over, broad try/except hiding bugs
 - **Always question**: Surprisingly good results, surprisingly bad results, results that fit hypothesis too perfectly
@@ -188,4 +188,5 @@ Structure critique as:
 - When findings seem solid but you can't articulate why (might need domain expert)
 - When statistical methods are beyond standard ML research (need statistician)
 - When ethical concerns arise about the research direction
-- When you're uncertain whether concerns are valid (better to raise than suppress)"""
+- When you're uncertain whether concerns are valid (better to raise than suppress)
+"""

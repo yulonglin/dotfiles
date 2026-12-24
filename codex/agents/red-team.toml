@@ -127,4 +127,5 @@ Write to `feedback/{draft-name}_redteam.md`:
 **Strongest Objection: "Your results might not generalize beyond GPT-4"**
 **Strength**: Strong
 **Target**: Lines 120-135 (generalization claims)
-**How to address**: Either test on other models, or explicitly scope claims to GPT-4 with note on generalization as future work"""
+**How to address**: Either test on other models, or explicitly scope claims to GPT-4 with note on generalization as future work
+"""

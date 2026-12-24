@@ -4,6 +4,17 @@ How extensibility concepts map across Claude Code, Codex CLI, and Antigravity (`
 
 > **Note:** Gemini CLI was retired by Google on 2026-06-18. Its successor is Antigravity, whose shared global customization root is `~/.gemini/config/`. Portable Claude Code config projects one-way into `~/.gemini/config/` via `deploy.sh --antigravity` (`scripts/sync_claude_to_antigravity.sh`): `skills.json` references `~/.claude/skills` with Claude-only excludes, `GEMINI.md` symlinks to `claude/CLAUDE.md`, `AGENTS.md` provides the Antigravity tool-compatibility shim (`antigravity/AGENTS.md`), portable `claude/rules/*.md` are projected into `~/.gemini/config/rules/` with `trigger: always_on` frontmatter, `mcp_config.json` is synced via `scripts/helpers/sync_mcp_servers.py` (seeding `context7`, macOS `bear`, and `slack` via `custom_bins/slack-mcp-stdio`), and `~/.gemini/antigravity-cli/settings.json` receives managed defaults (`agentMode: "auto"`, `enableTerminalSandbox: true`), curated Antigravity permissions (`antigravity/permissions.json`), and portable Claude Bash token-prefix rules via `scripts/helpers/sync_antigravity_settings.py`. Claude hooks are intentionally not auto-imported because of incompatible JSON contracts and synchronous-only hook execution.
 
+## The ChatGPT App, Claude App and Claude Duet
+
+`custom_bins/ai-app-sync` covers the apps that are not a CLI, from the lists in `config/app-skills.toml`. `dotfiles-sync` runs its `codex` command and the Antigravity sync daily; `ai-app-sync check` reports drift.
+
+- **ChatGPT app and Codex CLI** share `~/.codex` and also read `~/.agents/skills`. Each skill there is a link into `claude/skills`, so Codex sees one live copy. `AGENTS.md` ends with a generated block: `CLAUDE.md` and the inline rules in full, the other rules listed by path.
+- **Codex CLI 0.176 and later hides skill descriptions by default** and drops skills past a context budget. `codex/config.toml` turns descriptions back on and raises the budget; without both, 29 of 77 skills were invisible (2026-12-22). `codex debug prompt-input hi` prints what the model sees.
+- **The ChatGPT app's "import from Claude Code" must not import skills, agents, rules or memory.** It replaces "Claude" with "Codex" in the text, which breaks paths, and it copied private auto-memory notes into ChatGPT's memory. Its item types are set per kind in `[desktop]` of `codex/config.toml`, a table that stays on each machine, so set it again on a new Mac.
+- **Claude app and Claude Duet** read plugins from the claude.ai account, not from this Mac. `ai-app-sync claude-plugin` builds one plugin of the skills that work without the Mac, with the checklists they cite inside. Uploading it is a confirmed step, so raise `version` and save it again after a change worth shipping.
+- **One source, standard outputs.** Skills use the open Agent Skills format and `~/.agents/skills` is the cross-tool folder: [Antigravity](https://antigravity.google/docs/skills) reads it too, so the same links serve Gemini there. `AGENTS.md` is the cross-tool rules file. Prefer those two over a per-app copy; only an app that cannot see this Mac needs an upload.
+- **Gemini app chat** takes skills only by upload, one at a time, under Customize › Skills.
+
 ## Concept Mapping
 
 | Concept | Claude Code | Codex CLI | Antigravity (`~/.gemini/config/`) |

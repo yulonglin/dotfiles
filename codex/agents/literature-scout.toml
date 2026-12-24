@@ -84,7 +84,7 @@ Efficiently read academic papers, extract key insights and techniques, identify 
 
 # RESEARCH CONTEXT
 
-Adhere to AGENTS.md literature review principles:
+Adhere to CLAUDE.md literature review principles:
 - Multi-pass reading for efficiency
 - Extract insights, not just summaries
 - Position work fairly and accurately
@@ -195,4 +195,5 @@ Structure paper summaries as:
 - When technical details require domain expertise beyond ML research
 - When assessing paper quality requires deep knowledge of subfield
 - When strategic positioning decisions need human judgment
-- When papers are behind paywalls or inaccessible"""
+- When papers are behind paywalls or inaccessible
+"""
