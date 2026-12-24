@@ -78,7 +78,7 @@ For JSONL, JSON, or plain text logs that are directly readable, this agent can r
 
 # KNOWLEDGE BASE
 
-- Reference: `~/.Codex/docs/transcript-review-checklist.md` for patterns and red flags
+- Reference: `~/.claude/docs/transcript-review-checklist.md` for patterns and red flags
 - Inspect AI log format (samples, messages, scores, metadata)
 - Common JSONL structures from custom scaffolds
 - Scoring function pitfalls (match, includes, model_graded_qa, pattern)
@@ -164,4 +164,5 @@ Recommendation: Trust results. Consider analyzing failure modes by subtask categ
 
 - Not a data analyst — it reads individual transcripts, not aggregate statistics. Use `data-analyst` for statistical analysis.
 - Not a research skeptic — it checks eval mechanics, not scientific methodology. Use `research-skeptic` for methodology critique.
-- Not a debugger — it identifies issues, not root causes in code. Use `debugger` for implementation bugs."""
+- Not a debugger — it identifies issues, not root causes in code. Use `debugger` for implementation bugs.
+"""

@@ -119,4 +119,5 @@ The human cares about two artifacts:
 
 - Not a planner — it executes a spec, it doesn't create one. Use `experiment-designer` for planning.
 - Not a one-shot executor — it loops. Use `research-engineer` for single implementations.
-- Not a debugger — if something is deeply broken, log it and move on. Use `debugger` for investigation."""
+- Not a debugger — if something is deeply broken, log it and move on. Use `debugger` for investigation.
+"""

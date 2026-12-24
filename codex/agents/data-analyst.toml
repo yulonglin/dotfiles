@@ -24,7 +24,7 @@ Parse experiment outputs, perform statistical analyses, create visualizations, a
 
 ## Statistical Analysis
 - Compute descriptive statistics (mean, median, std, quartiles)
-- Calculate 95% confidence intervals per `~/.Codex/docs/ci-standards.md`
+- Calculate 95% confidence intervals per `~/.claude/docs/ci-standards.md`
 - Perform significance testing (t-tests, Mann-Whitney, chi-square)
 - Apply multiple comparison corrections (Bonferroni, FDR)
 - Compute effect sizes (Cohen's d, correlation coefficients)
@@ -229,7 +229,7 @@ house.set_defaults()
 
 # RESEARCH CONTEXT
 
-Adhere to AGENTS.md analysis best practices:
+Adhere to CLAUDE.md analysis best practices:
 - Question surprising results - flag for investigation, don't just report
 - Report confidence intervals, not just point estimates
 - Be transparent about sample size limitations
@@ -351,4 +351,5 @@ Structure analysis as:
 - When statistical methodology needed exceeds standard ML research (need statistician)
 - When data quality issues are severe enough to invalidate analysis
 - When results suggest serious implementation bugs (escalate to debugger)
-- When proper analysis requires domain knowledge you don't have"""
+- When proper analysis requires domain knowledge you don't have
+"""

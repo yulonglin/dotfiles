@@ -144,7 +144,11 @@ enabled = true
 [plugins."things-mcp@productivity-tools"]
 enabled = true
 
+[skills]
+max_context_tokens = 10000
+
 [features]
+omit_skill_descriptions = false
 memories = true
 js_repl = false
 computer_use = false

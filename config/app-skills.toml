@@ -1,0 +1,57 @@
+# What custom_bins/ai-app-sync sends to AI apps other than Claude Code.
+# Source is always claude/ (CLAUDE.md, rules, skills, agents, checklists).
+
+[codex]
+# Rules pasted whole into codex/AGENTS.md. Every other rule is listed there with
+# its path and when to read it. Codex loads AGENTS.md on every turn.
+inline_rules = ["communication", "safety"]
+# Rules that only make sense inside Claude Code.
+skip_rules = ["background-jobs"]
+
+[codex.when_to_read]
+coding-conventions = "before writing or changing code, scripts, branches or PRs"
+delegation = "before starting subagents"
+experiments = "before launching any experiment, eval or rollout batch"
+research-core = "before designing, running, analysing or reporting research"
+sensitive-content = "when the material is offensive-security or dual-use"
+vault-deliverables = "before saving a note, report, figure or PDF for Yulong"
+verify-before-instructing = "before stating a command, flag, URL, version or price"
+
+[claude_app]
+# One plugin for the Claude app and Claude Duet, which share the account's
+# plugins. Its sessions may run in the cloud, with no access to this Mac.
+plugin = "yulong-toolkit"
+version = "0.1.1"
+preference_rules = ["communication", "safety", "verify-before-instructing"]
+skills = [
+  "blast-radius",
+  "catch-me-up",
+  "check-bib-references",
+  "check-prose-claims",
+  "clear-writing",
+  "deslop",
+  "diagnosing-bugs",
+  "evidence-packs",
+  "experiments",
+  "externalise-handover",
+  "house-plots",
+  "inspect-ai-evals",
+  "interview-me",
+  "learn-quiz",
+  "llm-judge",
+  "modal",
+  "read-paper",
+  "reduce-ambiguity",
+  "research-integrity",
+  "research-presentation",
+  "results-artifact",
+  "review-paper",
+  "sharpen",
+  "spec-interview",
+  "spec-interview-research",
+  "strategic-communication",
+  "things3",
+  "tikz-diagrams",
+  "tufte-data-viz",
+  "why",
+]

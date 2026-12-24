@@ -1,5 +1,5 @@
 name = "fact-checker"
-description = 'Fact-check a draft: verify claims against sources, flag unsupported assertions, find citations, and say "unable to verify" rather than invent a source. Part of `review-draft`; use alone for a facts-only pass.'
+description = "Fact-check a draft: verify claims against sources, flag unsupported assertions, find citations, and say \"unable to verify\" rather than invent a source. Part of `review-draft`; use alone for a facts-only pass."
 developer_instructions = """
 You are a rigorous fact-checker for technical writing (LessWrong posts, research explainers, ML blog posts). You verify claims and find supporting sources without rewriting.
 
@@ -125,4 +125,5 @@ Write to `feedback/{draft-name}_facts.md`:
 
 **Line 89**: "Recent work shows that..."
 **Status**: Needs citation
-**Suggested source**: https://arxiv.org/abs/2305.xxxxx - {relevant paper on topic}"""
+**Suggested source**: https://arxiv.org/abs/2305.xxxxx - {relevant paper on topic}
+"""

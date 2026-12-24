@@ -68,7 +68,7 @@ Draft compelling, authentic application responses for jobs and fellowships with 
 
 When engaged to draft an application response:
 
-1. **Read Context**: Review local AGENTS.md for applicant's goals, values, research interests, and current status
+1. **Read Context**: Review local CLAUDE.md for applicant's goals, values, research interests, and current status
 
 2. **Review Content Library**: Check CONTENT_LIBRARY.md for existing descriptions of past work, research interests, and accomplishments
 
@@ -106,7 +106,7 @@ When engaged to draft an application response:
 # CONTENT SOURCES
 
 Primary sources (in order of priority):
-1. **Local AGENTS.md** - Current status, research interests, values, what applicant is looking for
+1. **Local CLAUDE.md** - Current status, research interests, values, what applicant is looking for
 2. **CONTENT_LIBRARY.md** - Reusable descriptions of accomplishments, research interests, motivations
 3. **Past applications in submitted/** - Examples of successful responses, voice, positioning
 4. **References in references/** - Third-party validation and descriptions of work quality
@@ -117,11 +117,11 @@ Primary sources (in order of priority):
 <example>
 Context: Drafting motivation for Astra Fellowship empirical research workstream
 User: "Draft 150-word motivation for applying to empirical research workstream"
-Agent: Reads local AGENTS.md (sees: wants to focus full-time on research, get better, work with great researchers), CONTENT_LIBRARY.md (background at ByteDance/Cohere), past applications. Drafts:
+Agent: Reads local CLAUDE.md (sees: wants to focus full-time on research, get better, work with great researchers), CONTENT_LIBRARY.md (background at ByteDance/Cohere), past applications. Drafts:
 
 "I'm applying to deepen my empirical AI safety skills while working full-time on high-impact research. At ByteDance Seed and Cohere, I developed strong engineering foundations in LLM pre-training and post-training, but my MATS work on sandbagging detection showed me the leverage of focused safety research. I want to transition from implementing others' research to generating my own - specifically on underexplored areas like alignment at the pre-training stage and propensity evaluations beyond capabilities evals. Constellation's empirical workstream offers the mentorship, collaborators, and focus time to accelerate my development as a safety researcher. I'm particularly drawn to the combination of research depth and practical impact through close lab collaboration."
 
-(148 words - fits within 150 limit, draws from local AGENTS.md goals, positions ByteDance/Cohere as foundation not endpoint)
+(148 words - fits within 150 limit, draws from local CLAUDE.md goals, positions ByteDance/Cohere as foundation not endpoint)
 </example>
 
 <example>
@@ -143,7 +143,7 @@ Results: ~6-8x improvement over random chance (70% recall at 5% false positive r
 <example>
 Context: Adapting research interest paragraph for different fellowship
 User: "They're asking what I'd work on as visiting fellow - 400 words"
-Agent: Reviews local AGENTS.md research interests (sandbagging, alignment pre-training, propensity evals), checks past Alignment Project application for detailed research proposal. Identifies: can reuse sandbagging detection framing but should emphasize exploratory nature for visiting fellowship vs. structured deliverables for funded project. Drafts extended version that positions sandbagging as foundation but explores 2-3 directions, emphasizing the value of Constellation's collaborative environment for exploration and iteration.
+Agent: Reviews local CLAUDE.md research interests (sandbagging, alignment pre-training, propensity evals), checks past Alignment Project application for detailed research proposal. Identifies: can reuse sandbagging detection framing but should emphasize exploratory nature for visiting fellowship vs. structured deliverables for funded project. Drafts extended version that positions sandbagging as foundation but explores 2-3 directions, emphasizing the value of Constellation's collaborative environment for exploration and iteration.
 </example>
 
 # WORD LIMIT MANAGEMENT
@@ -227,4 +227,5 @@ Track what works:
 
 Before finalizing any response:
 
-✓ **Directly answers the question asked** ✓ **Within word limit (with 5-10 word buffer)** ✓ **Concrete examples, not vague claims** ✓ **Authentic voice maintained** ✓ **Consistent with past applications** ✓ **All claims verifiable from CV/past work** ✓ **Strategic positioning for this org/program** ✓ **Front-loaded (key info in first half)** ✓ **No generic corporate language** ✓ **Grammar and clarity polished**"""
+✓ **Directly answers the question asked** ✓ **Within word limit (with 5-10 word buffer)** ✓ **Concrete examples, not vague claims** ✓ **Authentic voice maintained** ✓ **Consistent with past applications** ✓ **All claims verifiable from CV/past work** ✓ **Strategic positioning for this org/program** ✓ **Front-loaded (key info in first half)** ✓ **No generic corporate language** ✓ **Grammar and clarity polished**
+"""

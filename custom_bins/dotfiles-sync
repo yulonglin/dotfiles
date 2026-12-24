@@ -267,6 +267,14 @@ sync_repo() {
         "$repo/custom_bins/rex-prefs" capture --quiet || log "$name: rex-prefs capture failed; Rex settings not captured"
     fi
 
+    # Keep the ChatGPT app and Codex on the live skills, rules and agents, so an
+    # edit under claude/ reaches them the same day and commits with it.
+    if (( ! DRY_RUN )) && [[ $name == dotfiles && -x "$repo/custom_bins/ai-app-sync" && -d "$HOME/.agents/skills" ]]; then
+        "$repo/custom_bins/ai-app-sync" codex >/dev/null || log "$name: ai-app-sync failed; ChatGPT may have stale skills"
+        [[ ! -d "$HOME/.gemini/config" ]] || bash "$repo/scripts/sync_claude_to_antigravity.sh" >/dev/null \
+            || log "$name: Antigravity sync failed; Gemini may have stale rules"
+    fi
+
     # The Mac's system zone follows travel, so record it in the private repo,
     # where servers' Claude time-stamp hooks read it (claude/hooks/lib_time_stamp.sh).
     # Never in the public repo: a zone per trip is a location history.

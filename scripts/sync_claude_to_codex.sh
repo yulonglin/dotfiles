@@ -72,6 +72,11 @@ TOTAL=$(find -L "$TARGET_SKILLS" -maxdepth 1 -mindepth 1 | wc -l | tr -d ' ')
 echo "  Synced $TOTAL skills to $TARGET_SKILLS"
 fi
 
+# ---------- Instructions, subagents and the ChatGPT app's skills folder ----------
+
+echo ">>> Linking skills into ~/.agents/skills and rebuilding AGENTS.md and subagents..."
+python3 "$DOTFILES_DIR/custom_bins/ai-app-sync" codex | tail -1
+
 # ---------- Permissions Sync ----------
 
 echo ">>> Syncing Claude Code Permissions to Codex CLI Rules..."
