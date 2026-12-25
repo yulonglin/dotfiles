@@ -10,6 +10,7 @@
 #   things-cloud create "Buy milk" --when today
 # Exit codes: 2 usage, 3 blocked command, 4 snapshot failed, else things-cli's.
 set -euo pipefail
+umask 077
 
 env_file=${THINGS_CLOUD_ENV:-$HOME/.config/things-cloud-mcp/env}
 cli=${THINGS_CLI:-$HOME/.local/bin/things-cli}

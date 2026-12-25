@@ -11,6 +11,16 @@ Things 3 is Yulong's task manager. Access it through platform-specific MCP backe
 
 **Write tasks to Things, never to Todoist.** A Todoist trial ran 22–25 Dec 2026 and was dropped: Things keeps do dates (`when`) apart from deadlines, which Todoist Free cannot, and Things Cloud already serves Things to hn without the MacBook (`things-cloud-mcp`, read-only, on hn). Both Todoist accounts hold a stale copy and are left for Yulong to delete. Spec: https://claude.ai/artifact/TjyBtHo77po7D5csizK7yq
 
+## On hn (Linux, no Mac needed): use `things-cloud` for reads and writes
+
+`things-cloud` (in `custom_bins/`) runs `things-cli` 0.6.0 from arthursoares/things-cloud-sdk against Things Cloud with the login in `~/.config/things-cloud-mcp/env`. A write from hn reached the Mac on 25 Dec 2026. Examples: `things-cloud inbox`, `things-cloud today`, `things-cloud search "rent"`, `things-cloud create "Title" --note "…" --when today`, `things-cloud complete <uuid>`; `things-cloud --help` lists the rest.
+
+- The wrapper allows only listed commands, blocks `purge` and `batch` (batch reads commands from stdin and can carry a purge), refuses a heading without `--project` (an Inbox heading crashes Things.app), and strips `THINGS_ENDPOINT` and `THINGS_DEBUG`. Never call `~/.local/bin/things-cli` directly, and never pass the password on a command line.
+- Every write takes a snapshot first (`~/.local/state/things-cloud/backups`, kept 14 days; a timer adds three a day) and is logged in `~/.local/state/things-cloud/writes.log`. Restoring Things itself goes through the Mac app's own daily backups.
+- Never edit, complete or move a repeating to-do from hn: the SDK does not keep repeat rules (issue #39). `things-cli` refuses edits to recurring targets, but creates and trashes are not checked.
+- Prefer `trash` over anything permanent, and ask Yulong before trashing more than a few items.
+- The older `things-cloud-mcp` server on hn stays read-only; its reads can miss Today items and show cancelled tasks in the Inbox.
+
 ## New tasks go under a project heading, never loose in an area
 
 An area has no headings, so a task added straight to an area cannot be sorted later (Yulong, 2026-11-21). Add every new todo to a project and a heading, passing `list_title` and `heading` (look up IDs with `get_projects` and `get_headings` when a title call fails):

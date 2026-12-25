@@ -30,6 +30,7 @@ DEST = Path(os.environ.get("THINGS_BACKUP_DIR", STATE / "things-cloud/backups"))
 
 
 def main() -> int:
+    os.umask(0o077)
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--reason", default="scheduled", help="label added to the folder name")
     ap.add_argument("--keep-days", type=int, default=14, help="delete snapshots older than this")
