@@ -1,0 +1,50 @@
+#!/usr/bin/env zsh
+# things-cloud — run things-cli against Things Cloud for agents on a Linux server.
+#
+# Loads the Things Cloud login from ~/.config/things-cloud-mcp/env, refuses
+# permanent deletes, snapshots the local replicas before every write, and logs
+# each write to ~/.local/state/things-cloud/writes.log.
+#
+# Usage: things-cloud <things-cli command> [args...]
+#   things-cloud inbox
+#   things-cloud create "Buy milk" --when today
+# Exit codes: 2 usage, 3 blocked command, 4 snapshot failed, else things-cli's.
+set -euo pipefail
+
+env_file=${THINGS_CLOUD_ENV:-$HOME/.config/things-cloud-mcp/env}
+cli=${THINGS_CLI:-$HOME/.local/bin/things-cli}
+state=${XDG_STATE_HOME:-$HOME/.local/state}/things-cloud
+
+usage() { print "usage: things-cloud <things-cli command> [args...]  (purge and batch are blocked; writes are snapshotted and logged)"; }
+
+cmd=${1:-}
+case $cmd in
+  "") usage >&2; exit 2 ;;
+  -h|--help|help) usage; exec $cli --help ;;
+  purge|batch)
+    print -u2 "things-cloud: '$cmd' is blocked (purge deletes permanently; batch reads commands from stdin, so it can carry a purge). Use trash, one command at a time."
+    exit 3 ;;
+esac
+
+# Allowlist: anything not named here (new or unknown subcommands) is refused.
+reads=(list today inbox anytime someday upcoming search show areas projects tags)
+writes=(create create-area create-tag add-checklist edit complete trash move-to-today move-to-project move-to-area)
+if ! (( ${reads[(Ie)$cmd]} || ${writes[(Ie)$cmd]} )); then
+  print -u2 "things-cloud: '$cmd' is not on the allowlist"; exit 3
+fi
+# A heading created outside a project lands in the Inbox, which crashes Things.app (SDK README).
+if [[ $cmd == create && " $* " == *" --type heading "* && " $* " != *" --project "* ]]; then
+  print -u2 "things-cloud: a heading needs --project"; exit 3
+fi
+
+if (( ${writes[(Ie)$cmd]} )); then
+  mkdir -p -m 700 $state
+  things-cloud-backup --quiet --reason "pre-$cmd" || { print -u2 "things-cloud: snapshot failed; refusing to write"; exit 4; }
+  print -r -- "$(date -u +%FT%TZ) $*" >> $state/writes.log
+fi
+
+[[ -r $env_file ]] || { print -u2 "things-cloud: cannot read $env_file"; exit 2; }
+set -a; source $env_file; set +a
+# THINGS_ENDPOINT can point the login at any host, and THINGS_DEBUG prints it to stderr.
+unset THINGS_ENDPOINT THINGS_DEBUG
+exec $cli "$@"

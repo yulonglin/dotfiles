@@ -1,0 +1,6 @@
+[Unit]
+Description=Snapshot the local Things Cloud replicas (things-cloud-mcp DB, things-cli cache)
+
+[Service]
+Type=oneshot
+ExecStart=%h/code/dotfiles/custom_bins/things-cloud-backup --quiet --reason scheduled

@@ -1,0 +1,10 @@
+[Unit]
+Description=Snapshot the local Things Cloud replicas three times a day
+
+[Timer]
+OnCalendar=*-*-* 00/8:00:00
+Persistent=true
+RandomizedDelaySec=10m
+
+[Install]
+WantedBy=timers.target
