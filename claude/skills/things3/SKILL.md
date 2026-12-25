@@ -7,14 +7,9 @@ description: Access Things 3 task manager via MCP, and apply Yulong's task syste
 
 Things 3 is Yulong's task manager. Access it through platform-specific MCP backends.
 
-## Todoist trial: tasks live in Todoist from 22 Dec 2026
+## Todoist trial ended: Things is the only task home (25 Dec 2026)
 
-**While the trial runs, write every task to Todoist, not Things.** Yulong's phone and app agents need full read and write, and Things has no public API, so all open to-dos were copied once into Todoist on 22 Dec 2026 and Things is frozen as a fallback (spec R8b: https://claude.ai/artifact/TjyBtHo77po7D5csizK7yq). Nothing syncs between the two; a write to Things during the trial is lost to Yulong.
-
-- Use the claude.ai Todoist connector labelled `apple` (`mcp__claude_ai_Todoist_ec22a307__*`; check `user-info` shows user ID `61986044`). Since 24 Dec 2026 that Sign in with Apple account is the only real one; the `linyulong97` account (`mcp__claude_ai_Todoist__*`, user ID `15037598`) holds a stale copy and is to be deleted, so never write to it. The same routing rules below apply, with Todoist names: `📋 Paperwork` › `unsorted` for admin Yulong asks for (never Claude's own hand-backs), `📐 Optimisation` › `agent messages to yulong` for dated hand-backs, `💸 Buy` with its sections, `🔭 Research` for research next actions, and the Inbox when nothing fits.
-- Todoist Free allows 5 projects (the Inbox does not count; all 5 are used) and has no deadlines: put a deadline in the title, or use it as the due date.
-- Each copied task's description ends with a `things:///show?id=…` link to its Things original.
-- Read Things only for history. The trial ends with a decision around 5 Jan 2027; remove this section then.
+**Write tasks to Things, never to Todoist.** A Todoist trial ran 22–25 Dec 2026 and was dropped: Things keeps do dates (`when`) apart from deadlines, which Todoist Free cannot, and Things Cloud already serves Things to hn without the MacBook (`things-cloud-mcp`, read-only, on hn). Both Todoist accounts hold a stale copy and are left for Yulong to delete. Spec: https://claude.ai/artifact/TjyBtHo77po7D5csizK7yq
 
 ## New tasks go under a project heading, never loose in an area
 
