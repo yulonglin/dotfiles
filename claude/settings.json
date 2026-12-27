@@ -161,6 +161,7 @@
     ],
     "defaultMode": "auto"
   },
+  "model": "claude-opus-5-6",
   "modelPicker": {
     "options": [
       {
@@ -1203,6 +1204,5 @@
     "enabled": true
   },
   "installMethod": "native",
-  "mcpServers": {},
-  "model": "opus"
+  "mcpServers": {}
 }

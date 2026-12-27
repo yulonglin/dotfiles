@@ -31,7 +31,6 @@
 # Skipped non-Bash permission (allow): Artifact
 # Skipped non-Bash permission (allow): Read
 # Skipped non-Bash permission (allow): EnterWorktree
-# Skipped non-Bash permission (allow): Read(**/.envrc)
 prefix_rule(pattern=["bash", "-lc", "model-router-wire *"], decision="allow")
 prefix_rule(pattern=["model-router-wire", "*"], decision="allow")
 prefix_rule(pattern=["bash", "-lc", "mutool draw *"], decision="allow")
