@@ -300,8 +300,21 @@ def stored_logins() -> list[dict]:
     return out
 
 
+def known_names() -> dict:
+    """Label and profile per org, kept after `use` drops that org's stored login."""
+    try:
+        return json.loads((STATE / "names.json").read_text())
+    except (OSError, ValueError):
+        return {}
+
+
 def save_login(rec: dict) -> None:
     ensure_state()
+    names = known_names()
+    names[rec["org_uuid"]] = {
+        k: rec.get(k) for k in ("label", "org_name", "email", "oauthAccount")
+    }
+    atomic_write(STATE / "names.json", json.dumps(names, indent=2), mode=0o600)
     atomic_write(login_path(rec["org_uuid"]), json.dumps(rec, indent=2), mode=0o600)
 
 
@@ -880,7 +893,15 @@ def use_local(query: str) -> int:
     success or failure (see docs/claude-accounts.md)."""
     machine = machine_name()
     live_org = ((read_live_blob() or {}).get("claudeAiOauth") or {}).get("organizationUuid")
-    target = find_org(query, stored_logins())
+    # The live org has no stored login after a switch, so offer it by its known name.
+    stored = {r["org_uuid"]: r for r in stored_logins()}
+    known = known_names().get(live_org) or stored.pop(live_org, None)
+    if not known:
+        name = (read_oauth_account() or {}).get("organizationName")
+        known = {"label": org_label(name, live_org or ""), "org_name": name}
+    known = known | {"org_uuid": live_org}
+    logins = [r for u, r in stored.items() if u != live_org]
+    target = find_org(query, [*logins, known] if live_org else logins)
     if live_org and target["org_uuid"] == live_org:
         print(f"{machine}: already on {target['label']}")
         return 0
@@ -922,13 +943,15 @@ def switch_local(query: str) -> int:
         # would leave this copy dead, so restart them.
         dead = login_expired({"claudeAiOauth": live})
         if live and not (dead and login_path(live_org).exists()):
+            known = known_names().get(live_org) or {}
+            live_account = live_account or known.get("oauthAccount")
             live_name = (live_account or {}).get("organizationName")
             try:
                 save_login(
                     {
                         "org_uuid": live_org,
                         "org_name": live_name,
-                        "label": org_label(live_name, live_org),
+                        "label": known.get("label") or org_label(live_name, live_org),
                         "email": (live_account or {}).get("emailAddress"),
                         "added_at": iso(now_utc()),
                         "origin": "parked by use",
@@ -1028,8 +1051,16 @@ def background_sessions() -> list[dict]:
 
 def prompt_text(pane: str) -> str | None:
     """What is typed in the session's prompt box; None when no box is on screen."""
-    lines = [ln for ln in pane.splitlines() if ln.startswith("❯")]
-    return lines[-1][1:].replace("\xa0", " ").strip() if lines else None
+    lines = pane.splitlines()
+    starts = [i for i, ln in enumerate(lines) if ln.startswith("❯")]
+    if not starts:
+        return None
+    box = [lines[starts[-1]][1:]]
+    for ln in lines[starts[-1] + 1 :]:  # a draft can run over several lines
+        if ln.startswith("─"):
+            return "\n".join(box).replace("\xa0", " ").strip()
+        box.append(ln)
+    return None  # no lower border: a menu or a half-drawn screen, not the prompt
 
 
 def send_remote_control(session: dict) -> str:

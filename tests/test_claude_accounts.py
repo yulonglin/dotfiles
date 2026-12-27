@@ -570,6 +570,19 @@ def test_poll_survives_a_stored_record_without_credentials(monkeypatch, tmp_path
     assert len(ca.collect_local()["readings"]) == 1
 
 
+def test_a_custom_label_survives_a_round_trip(monkeypatch, tmp_path, capsys):
+    fake = FakeMac(live(MATS), {"organizationUuid": MATS, "organizationName": "MATS Team"})
+    install_fake(monkeypatch, tmp_path, fake)
+    ca.save_login(personal_login() | {"label": "home", "oauthAccount": {"organizationUuid": PERSONAL}})
+    assert ca.use_local("home") == 0
+    assert ca.use_local("home") == 0  # repeating it is not an error
+    assert "already on home" in capsys.readouterr().out
+    fake.account = None  # a missing profile must not lose the name either
+    assert ca.use_local("mats") == 0
+    assert ca.use_local("home") == 0
+    assert fake.account == {"organizationUuid": PERSONAL}
+
+
 def test_unreadable_live_login_blocks_the_switch(monkeypatch, tmp_path):
     install_fake(monkeypatch, tmp_path, FakeMac(None, None))
     ca.save_login(personal_login())
@@ -594,8 +607,10 @@ def test_expired_live_login_does_not_replace_a_stored_one(monkeypatch, tmp_path)
 
 
 def test_prompt_text():
-    assert ca.prompt_text("❯ old message\n----\n❯\xa0\n----\n  status") == ""
-    assert ca.prompt_text("❯\xa0ma\n----") == "ma"
+    assert ca.prompt_text("❯ old message\n────\n❯\xa0\n────\n  status") == ""
+    assert ca.prompt_text("❯\xa0ma\n────") == "ma"
+    assert ca.prompt_text("❯\xa0\n  second line\n────") == "second line"
+    assert ca.prompt_text("❯ 1. Yes\n  2. No") is None
     assert ca.prompt_text("loading") is None
 
 
@@ -618,20 +633,20 @@ def fake_tmux(monkeypatch, panes):
 
 def test_reconnect_never_types_over_unsent_text(monkeypatch):
     # 2026-12-27: a real session held "ma"; typing would have sent "ma/remote-control".
-    keys = fake_tmux(monkeypatch, ["❯\xa0ma"])
+    keys = fake_tmux(monkeypatch, ["❯\xa0ma\n────"])
     assert "unsent text" in ca.send_remote_control({"id": "x"})
     assert keys == []
 
 
 def test_reconnect_removes_its_text_when_someone_else_is_typing(monkeypatch):
-    keys = fake_tmux(monkeypatch, ["❯\xa0", "❯ hello/remote-control"])
+    keys = fake_tmux(monkeypatch, ["❯\xa0\n────", "❯ hello/remote-control\n────"])
     assert "someone is typing" in ca.send_remote_control({"id": "x"})
     assert ["Enter"] not in keys
     assert "BSpace" in keys[-1]
 
 
 def test_reconnect_reports_a_claude_code_too_old_for_the_command(monkeypatch):
-    fake_tmux(monkeypatch, ["❯\xa0", "❯ /remote-control", "Unknown command: /remote-control"])
+    fake_tmux(monkeypatch, ["❯\xa0\n────", "❯ /remote-control\n────", "Unknown command: /remote-control"])
     monkeypatch.setattr(ca, "background_sessions", lambda: [{"id": "x"}])
     assert ca.send_remote_control({"id": "x"}) == "needs a restart: claude respawn x"
 
