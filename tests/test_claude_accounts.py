@@ -583,7 +583,8 @@ def test_a_custom_label_survives_a_round_trip(monkeypatch, tmp_path, capsys):
     assert fake.account == {"organizationUuid": PERSONAL}
 
 
-def test_add_keeps_the_old_login_when_it_cannot_be_put_back(monkeypatch, tmp_path):
+@pytest.mark.parametrize("raises", [False, True])
+def test_add_keeps_the_old_login_when_it_cannot_be_put_back(monkeypatch, tmp_path, raises):
     fake = FakeMac(live(MATS), {"organizationUuid": MATS, "organizationName": "MATS Team"})
     install_fake(monkeypatch, tmp_path, fake)
     monkeypatch.setattr(ca, "IS_MAC", False)
@@ -595,7 +596,13 @@ def test_add_keeps_the_old_login_when_it_cannot_be_put_back(monkeypatch, tmp_pat
 
     monkeypatch.setattr(ca.subprocess, "run", login)
     monkeypatch.setattr(ca, "read_live_blob", lambda: fake.blob)
-    monkeypatch.setattr(ca, "write_live_blob", lambda blob: False)
+
+    def fail(blob):
+        if raises:
+            raise OSError("disk full")
+        return False
+
+    monkeypatch.setattr(ca, "write_live_blob", fail)
     monkeypatch.setattr(ca, "read_one", lambda *a: {"windows": []})
     ca.cmd_add(ca.argparse.Namespace(email=None, label=None))
     saved = {r["org_uuid"]: r for r in ca.stored_logins()}

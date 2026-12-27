@@ -1232,10 +1232,13 @@ def cmd_add(args) -> int:
             # the old one back. Only on an org change: a running session's routine
             # refresh also changes the blob, and restoring then would undo its rotation.
             captured = live_after
-            if live_before and not write_live_blob(live_before):
+            restored = False
+            with contextlib.suppress(OSError):
+                restored = bool(live_before) and write_live_blob(live_before)
+            if live_before and not restored:
                 old = live_before.get("claudeAiOauth") or {}
-                org = org_of(live_before)
                 account = matching_account(old, account_before)
+                org = org_of(live_before) or (account or {}).get("organizationUuid")
                 if org:  # keep it on disk, so `use` can bring it back
                     known = known_names().get(org) or {}
                     name = (account or {}).get("organizationName")
