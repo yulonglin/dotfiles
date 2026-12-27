@@ -1,0 +1,3102 @@
+<title>Context Prune Review</title>
+<style>
+:root {
+  --bg:#faf9f7; --panel:#fff; --ink:#1a1a1a; --soft:#5d5a55; --rule:#e4dfd7;
+  --accent:#bd5d3a; --accent-bg:#f7e9e2; --good:#2f6b4f; --good-bg:#e4f0e9;
+  --bad:#a33f2a; --bad-bg:#f9e4de; --code:#f4f2ee; --mark:#fbe6a2;
+  --head:#1f4e79; --strong:#6b3fa0;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg:#17181a; --panel:#1f2124; --ink:#eceae6; --soft:#a9a59e; --rule:#34373c;
+  --accent:#e08a63; --accent-bg:#35251f; --good:#7fc39c; --good-bg:#1d2b24;
+  --bad:#e08a75; --bad-bg:#33211d; --code:#191b1e; --mark:#5c4a15;
+  --head:#8ab4f8; --strong:#c4a5f0;
+} }
+:root[data-theme="dark"] {
+  --bg:#17181a; --panel:#1f2124; --ink:#eceae6; --soft:#a9a59e; --rule:#34373c;
+  --accent:#e08a63; --accent-bg:#35251f; --good:#7fc39c; --good-bg:#1d2b24;
+  --bad:#e08a75; --bad-bg:#33211d; --code:#191b1e; --mark:#5c4a15;
+  --head:#8ab4f8; --strong:#c4a5f0;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);margin:0;padding:2.5rem 1rem 6rem;
+ font-family:ui-sans-serif,-apple-system,"Segoe UI",sans-serif;line-height:1.65}
+.shell{max-width:48rem;margin:0 auto}
+.shell.has-toc{display:grid;grid-template-columns:15rem minmax(0,1fr);gap:2.4rem;max-width:72rem}
+.toc{position:sticky;top:1.5rem;align-self:start;max-height:calc(100vh - 3rem);overflow:auto;
+ font-size:.84rem;border-right:1px solid var(--rule);padding-right:.9rem}
+.toc h4{font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--soft);
+ margin:0 0 .45rem;font-weight:700}
+.toc a{display:block;color:var(--soft);text-decoration:none;padding:.22rem .45rem;
+ border-radius:5px;border-left:2px solid transparent}
+.toc a.lvl3{padding-left:1.2rem;font-size:.8rem}
+.toc a:hover{background:var(--code);color:var(--ink)}
+.toc a.on{color:var(--ink);background:var(--code);border-left-color:var(--accent);font-weight:600}
+.doc{min-width:0}
+h1{font-size:1.75rem;line-height:1.25;margin:0 0 .8rem;letter-spacing:-.015em}
+h2{font-size:1.2rem;margin:2.4rem 0 .7rem;padding-bottom:.32rem;border-bottom:1px solid var(--rule)}
+h3{font-size:1.02rem;margin:1.7rem 0 .45rem}
+h1,h2,h3,h4{color:var(--head)}
+strong,b{color:var(--strong)}
+blockquote.callout{border-left-width:5px;border-radius:0 8px 8px 0;padding:.55rem 1rem}
+blockquote.callout-new{border-left-color:var(--good);background:var(--good-bg)}
+blockquote.callout-corrected{border-left-color:var(--accent);background:var(--mark)}
+.callout-label{display:inline-block;font-size:.7rem;font-weight:700;letter-spacing:.06em;
+ text-transform:uppercase;padding:.08rem .5rem;border-radius:4px;margin-right:.5rem;vertical-align:.12em}
+.callout-label::before{content:attr(data-label)}
+.callout-new .callout-label::before{content:"\2728\00a0" attr(data-label)}
+.callout-new .callout-label{background:var(--good);color:var(--bg)}
+.callout-corrected .callout-label{background:var(--accent);color:var(--bg)}
+blockquote.callout-note{border-left-color:var(--head);background:var(--code)}
+blockquote.callout-tip{border-left-color:var(--good);background:var(--good-bg)}
+blockquote.callout-important{border-left-color:var(--strong);background:var(--code)}
+blockquote.callout-warning{border-left-color:var(--accent);background:var(--mark)}
+blockquote.callout-caution{border-left-color:var(--bad);background:var(--bad-bg)}
+.callout-note .callout-label{background:var(--head);color:var(--bg)}
+.callout-tip .callout-label{background:var(--good);color:var(--bg)}
+.callout-important .callout-label{background:var(--strong);color:var(--bg)}
+.callout-warning .callout-label{background:var(--accent);color:var(--bg)}
+.callout-caution .callout-label{background:var(--bad);color:var(--bg)}
+.new-pill{display:inline-block;font-size:.66rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;
+ padding:.04rem .42rem;border-radius:4px;margin-right:.35rem;vertical-align:.12em;background:var(--good);color:var(--bg)}
+.new-pill::before{content:"\2728\00a0" attr(data-label)}
+a strong,a b,h1 strong,h2 strong,h3 strong,h4 strong{color:inherit}
+p,li{margin:0 0 .85rem}
+ul,ol{padding-left:1.35rem}
+blockquote{margin:1rem 0;padding:.1rem 1rem;border-left:3px solid var(--accent);
+ background:var(--accent-bg);border-radius:0 6px 6px 0}
+pre{background:var(--code);border:1px solid var(--rule);border-radius:7px;padding:.75rem .9rem;
+ overflow-x:auto;font-size:.83rem;line-height:1.5}
+code{font-family:ui-monospace,"SF Mono",Menlo,monospace}
+p code,li code,td code,h2 code,h3 code{background:var(--code);padding:.06rem .32rem;border-radius:4px;font-size:.9em}
+table{border-collapse:collapse;width:100%;font-size:.9rem;margin:1rem 0;display:block;overflow-x:auto}
+th,td{border-bottom:1px solid var(--rule);padding:.45rem .6rem;text-align:left}
+th{font-size:.78rem;text-transform:uppercase;letter-spacing:.04em;color:var(--soft)}
+hr{border:0;border-top:1px solid var(--rule);margin:2rem 0}
+.doc svg{max-width:100%;height:auto}
+pre.mermaid{background:var(--panel);border:1px solid var(--rule);border-radius:9px;
+ padding:1rem;margin:1.6rem 0;text-align:center}
+p.svg-note{color:var(--bad);background:var(--bad-bg);border-radius:6px;
+ padding:.4rem .7rem;font-size:.85rem}
+a{color:var(--accent)}
+details{border:1px solid var(--rule);border-radius:7px;background:var(--panel);
+ margin:1rem 0;padding:.55rem .9rem}
+details>summary{cursor:pointer;font-weight:600;margin:-.55rem -.9rem;padding:.55rem .9rem;
+ border-radius:7px;list-style-position:inside}
+details>summary:hover{color:var(--accent)}
+details[open]>summary{border-bottom:1px solid var(--rule);border-radius:7px 7px 0 0;
+ margin-bottom:.8rem;background:var(--code)}
+@media (max-width:56rem){
+  .shell.has-toc{display:block}
+  .toc{position:static;max-height:none;border-right:0;border-bottom:1px solid var(--rule);
+   padding:0 0 .8rem;margin-bottom:1.4rem}
+  .toc a{display:inline-block;margin:.15rem .3rem .15rem 0;border-left:0}
+  .toc a.lvl3{padding-left:.45rem}
+}
+</style>
+<div class="shell has-toc">
+<nav class="toc" aria-label="Contents"><h4>Contents</h4><a href="#the-trim-saves-8-15-because-most-text-exists-only-once" class="lvl2">The trim saves 8–15%, because most text exists only once</a><a href="#contradictions-to-settle" class="lvl2">Contradictions to settle</a><a href="#skills-that-fail-the-purpose-test" class="lvl2">Skills that fail the purpose test</a><a href="#skills-to-archive-11-all-reversible" class="lvl2">Skills to archive: 11, all reversible</a><a href="#highest-value-safe-cuts" class="lvl2">Highest-value safe cuts</a><a href="#light-trim-of-the-always-loaded-instruction-tier" class="lvl2">Light trim of the always-loaded instruction tier</a><a href="#totals" class="lvl3">Totals</a><a href="#claude-claude-md-4-515-4-382" class="lvl3">claude/CLAUDE.md (4,515 → 4,382)</a><a href="#claude-rules-communication-md-9-837-8-922" class="lvl3">claude/rules/communication.md (9,837 → 8,922)</a><a href="#claude-rules-delegation-md-4-336-3-366" class="lvl3">claude/rules/delegation.md (4,336 → 3,366)</a><a href="#claude-rules-experiments-md-1-242-974" class="lvl3">claude/rules/experiments.md (1,242 → 974)</a><a href="#claude-rules-sensitive-content-md-2-482-2-134" class="lvl3">claude/rules/sensitive-content.md (2,482 → 2,134)</a><a href="#claude-rules-background-jobs-md-2-756-2-615" class="lvl3">claude/rules/background-jobs.md (2,756 → 2,615)</a><a href="#claude-rules-vault-deliverables-md-2-362-2-181" class="lvl3">claude/rules/vault-deliverables.md (2,362 → 2,181)</a><a href="#claude-rules-coding-conventions-md-4-123-4-024" class="lvl3">claude/rules/coding-conventions.md (4,123 → 4,024)</a><a href="#claude-rules-research-core-md-1-582-unchanged-safety-md-3-646-unchanged-verify-before-instructing-md-852-unchanged" class="lvl3">claude/rules/research-core.md (1,582, unchanged), safety.md (3,646, unchanged), verify-before-instructing.md (852, unchanged)</a><a href="#claude-md-repo-11-089-8-483-test-ceiling-is-11-100" class="lvl3">CLAUDE.md, repo (11,089 → 8,483; test ceiling is 11,100)</a><a href="#claude-rules-dotfiles-settings-md-3-124-872" class="lvl3">.claude/rules/dotfiles-settings.md (3,124 → 872)</a><a href="#claude-rules-cli-output-md-1-377-unchanged" class="lvl3">.claude/rules/cli-output.md (1,377, unchanged)</a><a href="#what-needs-yulong" class="lvl3">What needs Yulong</a><a href="#checklist-prune-proposal" class="lvl2">Checklist prune proposal</a><a href="#presentation-md-22-433-20-532-b" class="lvl3">presentation.md (22,433 → 20,532 B)</a><a href="#writing-md-14-340-14-067-b" class="lvl3">writing.md (14,340 → 14,067 B)</a><a href="#results-analysis-md-18-393-16-741-b" class="lvl3">results-analysis.md (18,393 → 16,741 B)</a><a href="#research-md-8-414-8-366-b" class="lvl3">research.md (8,414 → 8,366 B)</a><a href="#experiments-md-7-405-6-537-b" class="lvl3">experiments.md (7,405 → 6,537 B)</a><a href="#results-analysis-sandbagging-md-12-203-11-498-b" class="lvl3">results-analysis/sandbagging.md (12,203 → 11,498 B)</a><a href="#readme-md-4-335-4-102-b" class="lvl3">README.md (4,335 → 4,102 B)</a><a href="#results-analysis-jlens-md-5-933-b-no-cuts" class="lvl3">results-analysis/jlens.md (5,933 B, no cuts)</a><a href="#results-analysis-monitoring-md-2-012-b-no-cuts" class="lvl3">results-analysis/monitoring.md (2,012 B, no cuts)</a><a href="#local-services-md-1-341-b-no-cuts" class="lvl3">local-services.md (1,341 B, no cuts)</a><a href="#contradictions" class="lvl3">Contradictions</a><a href="#tier-c-larger-cuts-that-need-yulong" class="lvl3">Tier C: larger cuts that need Yulong</a><a href="#totals-1" class="lvl3">Totals</a><a href="#verdicts-for-all-74-local-skills" class="lvl2">Verdicts for all 74 local skills</a><a href="#merge-groups" class="lvl3">Merge groups</a><a href="#other-findings" class="lvl3">Other findings</a></nav>
+<div class="doc">
+<h1 id="context-prune-review">Context Prune Review</h1>
+<div class="page-tools"><a class="unseen-sum" hidden></a><button type="button" class="page-comment" hidden data-label="Comment on this page" aria-label="Comment on this page"></button></div>
+<p>Proposed light trim of the always-loaded rules, the CLAUDE.md files, the checklists and the 74 local skills, 7 Dec 2026. Nothing is applied yet. Three auditors (Claude Opus 5.5 subagents) read every file; each proposal cites file and line, and each also faces a purpose test: would the best exemplars (strong NeurIPS papers, Greenblatt-style LessWrong posts, well-run codebases) actually do this?</p>
+<p><strong>How to answer.</strong> Comment on any item with <code>no</code> to keep it as it is, or <code>replace with: …</code> to reword. Items without a comment are applied, in one PR you can revert. The sections tagged <strong>Your call</strong> have no default: answer each one.</p>
+<blockquote class="callout callout-warning">
+<p><span class="callout-label" data-label="Warning"></span>
+Three open PRs touch the same files. <strong>#447</strong> (presentation standards: audience split, descriptive names, its own prune audit) edits <code>communication.md</code>, <code>presentation.md</code>, <code>writing.md</code> and <code>claude/CLAUDE.md</code>. <strong>#428</strong> moves <code>research-core</code> and <code>experiments</code> rules into skills. <strong>#429</strong> is a context-ablation harness. Decide #447 first: merging it before or after this prune changes which cuts still apply.</p>
+</blockquote>
+<div class="sec" data-sec="the-trim-saves-8-15-because-most-text-exists-only-once" data-hash="9f1ad648e100"><button type="button" class="sec-toggle" aria-expanded="true" aria-controls="the-trim-saves-8-15-because-most-text-exists-only-once--body" aria-labelledby="the-trim-saves-8-15-because-most-text-exists-only-once"></button>
+<h2 id="the-trim-saves-8-15-because-most-text-exists-only-once">The trim saves 8–15%, because most text exists only once</h2>
+<div class="sec-tools"><span class="chip seen-badge" hidden></span><button type="button" class="seen-btn" aria-pressed="false" aria-describedby="the-trim-saves-8-15-because-most-text-exists-only-once" data-label="Mark seen"></button></div><div class="sec-body" id="the-trim-saves-8-15-because-most-text-exists-only-once--body">
+<pre class="mermaid">
+flowchart TD
+  A["Always-loaded rules + CLAUDE.md&lt;br/&gt;53.3 KB → 45.4 KB (−14.8%)"] ~~~ B["Checklists, read on demand&lt;br/&gt;96.8 KB → 91.1 KB (−5.9%)"]
+  B ~~~ C["74 local skills&lt;br/&gt;keep 44 · trim 10 · merge 2 · archive 11 · rethink 7"]
+</pre>
+<p>How to read it: one box per layer, with bytes before and after the safe cuts. The repo tier (this repo's CLAUDE.md and <code>.claude/rules</code>) drops 31%; the global tier drops 8%, because most of its text appears nowhere else. A deeper cut would remove requirements, which is outside the light trim you chose.</p>
+<p>The heading rule that started this review is already fixed (PR #449 and #450); the auditors' note that <code>presentation.md:32</code> still says &quot;every heading is a claim&quot; predates #450.</p>
+</div></div>
+<div class="sec" data-sec="contradictions-to-settle" data-hash="5a8fc2480367"><button type="button" class="sec-toggle" aria-expanded="true" aria-controls="contradictions-to-settle--body" aria-labelledby="contradictions-to-settle"></button>
+<h2 id="contradictions-to-settle">Contradictions to settle<span class="chip chip-call" data-label="Your call"></span></h2>
+<div class="sec-tools"><span class="chip seen-badge" hidden></span><button type="button" class="seen-btn" aria-pressed="false" aria-describedby="contradictions-to-settle" data-label="Mark seen"></button></div><div class="sec-body" id="contradictions-to-settle--body">
+<p>Each pair below gives the model two instructions that cannot both hold. Answer each with a comment.</p>
+<ul>
+<li><strong>Plots or tables in papers.</strong> <code>presentation.md:13</code> heading says tables carry papers; its body at :17 says papers prioritise plots. Lean: tables for small exact comparisons, plots for trends and many conditions; fix the heading.</li>
+<li><strong>How many numbers make a figure.</strong> <code>presentation.md:25</code> and <code>results-analysis.md:21</code> allow one measured quantity per paragraph; <code>communication.md:11</code> draws the line at three. Strong papers put two numbers in a sentence routinely. Lean: three or more, and &quot;a figure or a table&quot;.</li>
+<li><strong>Behaviour-free null.</strong> <code>results-analysis.md:17</code> calls it a check on the model organism; <code>sandbagging.md:25,31</code> calls it a bar the detector must clear. Lean: judge detection against chance; the null asks a separate question about the dataset.</li>
+<li><strong>&quot;arm&quot;.</strong> Banned in <code>communication.md</code> and <code>presentation.md:61</code>, defined at <code>presentation.md:48</code>, still used in 11 places. Lean: replace all with &quot;condition&quot;.</li>
+<li><strong>Transcript excerpt length.</strong> <code>communication.md</code> caps excerpts at six lines; <code>presentation.md:83</code> asks each to show input, reasoning, action and every monitor verdict. Lean: six lines for the quoted claim, the full turn one click away.</li>
+<li><strong>Imperative headings.</strong> <code>presentation.md:37</code> bans them without scope, yet about nine checklist and rule headings are imperative (&quot;Prefer the reversible option&quot;). Lean: the ban covers findings documents only.</li>
+<li><strong>Delegation default.</strong> <code>delegation.md:3,23</code> says &quot;when in doubt, spawn&quot;; the Agent tool's own guidance says &quot;when in doubt, don't spawn&quot;. Lean: keep yours for long sessions, scoped to bulk reads.</li>
+<li><strong>PR versus direct push.</strong> <code>coding-conventions.md:23</code> says always deliver through a PR; repo <code>CLAUDE.md:7</code> allows direct pushes to main. Lean: personal repos may push direct; PRs for anything a second reader should see.</li>
+<li><strong>Pilot size.</strong> <code>claude/CLAUDE.md:38</code> says <code>limit=3-5</code>; <code>experiments.md</code> says n=1–2, then n≥4. Lean: point CLAUDE.md at the two-stage gate.</li>
+<li><strong>Learnings policy.</strong> <code>claude/CLAUDE.md:45</code> says under 20 entries, two weeks; repo <code>CLAUDE.md:75</code> says a byte ceiling and about a week. Lean: byte ceiling everywhere.</li>
+</ul>
+</div></div>
+<div class="sec" data-sec="skills-that-fail-the-purpose-test" data-hash="d5f409d1ccc2"><button type="button" class="sec-toggle" aria-expanded="true" aria-controls="skills-that-fail-the-purpose-test--body" aria-labelledby="skills-that-fail-the-purpose-test"></button>
+<h2 id="skills-that-fail-the-purpose-test">Skills that fail the purpose test<span class="chip chip-call" data-label="Your call"></span></h2>
+<div class="sec-tools"><span class="chip seen-badge" hidden></span><button type="button" class="seen-btn" aria-pressed="false" aria-describedby="skills-that-fail-the-purpose-test" data-label="Mark seen"></button></div><div class="sec-body" id="skills-that-fail-the-purpose-test--body">
+<ul>
+<li><strong><code>commit</code> versus <code>commit-push-sync</code></strong> give opposite message rules (what changed versus why). Lean: merge <code>commit</code> in as a commit-only mode that keeps &quot;why&quot;.</li>
+<li><strong><code>spec-interview</code>, <code>spec-interview-research</code>, <code>research-loop</code></strong> ask 2–4 questions per round; your rule is one or two rounds of 10–20. Lean: merge the two spec interviews into one skill with two question banks, using the <code>interview-me</code> method.</li>
+<li><strong><code>llm-judge</code></strong> never validates the judge against human labels, which <code>results-analysis.md</code> requires. Lean: add the step and a pointer.</li>
+<li><strong><code>tufte-data-viz</code></strong> demands serif fonts, no gridlines and an off-white ground, against the <code>house-plots</code> style. Lean: fold its chart-quality checks into <code>house-plots</code> and drop the conflicting style rules.</li>
+<li><strong><code>verification-planning</code></strong> only says &quot;enter plan mode&quot;. Lean: archive; the CLAUDE.md line covers it.</li>
+<li><strong><code>learn-quiz</code></strong> is switched off, yet CLAUDE.md, <code>catch-me-up</code> and <code>debrief</code> tell the model to offer it. Lean: switch it back on.</li>
+<li><strong><code>use-spark</code></strong> (69 KB) was removed on 26 Aug and came back in this morning's sync commit 8ebb27c0, probably written by the Spark app through the <code>~/.claude</code> symlink. Lean: archive and find what restores it.</li>
+</ul>
+</div></div>
+<div class="sec" data-sec="skills-to-archive-11-all-reversible" data-hash="f40865c223fd"><button type="button" class="sec-toggle" aria-expanded="true" aria-controls="skills-to-archive-11-all-reversible--body" aria-labelledby="skills-to-archive-11-all-reversible"></button>
+<h2 id="skills-to-archive-11-all-reversible">Skills to archive: 11, all reversible</h2>
+<div class="sec-tools"><span class="chip seen-badge" hidden></span><button type="button" class="seen-btn" aria-pressed="false" aria-describedby="skills-to-archive-11-all-reversible" data-label="Mark seen"></button></div><div class="sec-body" id="skills-to-archive-11-all-reversible--body">
+<p>Moved to <code>archive/skills/</code>, not deleted: <code>agent-browser</code> (not installed), <code>chrome-devtools</code> (no MCP configured), <code>use-spark</code>, and eight already switched off or never used — <code>auto-mode-probe</code>, <code>deslop</code>, <code>docs-search</code>, <code>mv-repo</code>, <code>my-insights</code>, <code>setup-channel</code>, <code>skill-invocation-modes</code>, <code>update-auto-mode</code>. Two more merge: <code>openrouter-fusion</code> into <code>council</code>, <code>review-pr-queue</code> into <code>babysit-pr</code>.</p>
+<p>Unverified: the auditor saw about 19 skills listed with no description in its session and suspects they cannot trigger on their own (~70% on the mechanism). I will check this before acting on it.</p>
+</div></div>
+<div class="sec" data-sec="highest-value-safe-cuts" data-hash="de9e283d435f"><button type="button" class="sec-toggle" aria-expanded="true" aria-controls="highest-value-safe-cuts--body" aria-labelledby="highest-value-safe-cuts"></button>
+<h2 id="highest-value-safe-cuts">Highest-value safe cuts</h2>
+<div class="sec-tools"><span class="chip seen-badge" hidden></span><button type="button" class="seen-btn" aria-pressed="false" aria-describedby="highest-value-safe-cuts" data-label="Mark seen"></button></div><div class="sec-body" id="highest-value-safe-cuts--body">
+<ul>
+<li><code>.claude/rules/dotfiles-settings.md:18-24</code>: drop the advisor hook design notes, which repeat the hook's docstring (1.7 KB).</li>
+<li><code>claude/rules/communication.md:9</code>: shorten the heading rule to one sentence and a pointer to <code>presentation.md</code>, the duplication that caused tonight's failure.</li>
+<li>Repo <code>CLAUDE.md</code>: drop copies of text already in always-loaded rules (settings staging, secrets trust model, Artifacts rule), and cut the Learnings preamble the budget test already enforces (about 1.2 KB).</li>
+<li><code>results-analysis.md:124-126</code>: drop two paragraphs copied from <code>research-core.md</code>.</li>
+<li><code>experiments.md:41-43</code>: drop three routing bullets that repeat its own runner table and <code>delegation.md</code>.</li>
+</ul>
+<p>The full per-item tables follow, one section per layer.</p>
+</div></div>
+<div class="sec" data-sec="light-trim-of-the-always-loaded-instruction-tier" data-hash="0ec6ddf1e4dc"><button type="button" class="sec-toggle" aria-expanded="true" aria-controls="light-trim-of-the-always-loaded-instruction-tier--body" aria-labelledby="light-trim-of-the-always-loaded-instruction-tier"></button>
+<h2 id="light-trim-of-the-always-loaded-instruction-tier">Light trim of the always-loaded instruction tier</h2>
+<div class="sec-tools"><span class="chip seen-badge" hidden></span><button type="button" class="seen-btn" aria-pressed="false" aria-describedby="light-trim-of-the-always-loaded-instruction-tier" data-label="Mark seen"></button></div><div class="sec-body" id="light-trim-of-the-always-loaded-instruction-tier--body">
+<p>Read-only proposal against worktree <code>heading-style</code> (HEAD b7d5b5d4). No repo file was edited. Byte savings are exact: each cut's old and new text were measured with <code>len(bytes)</code> by <code>/tmp/claude-501/prune/cuts.py</code> and <code>/tmp/claude-501/prune/extra.py</code>, and each old string was found exactly once in its file. Two cuts were measured another way: the heading paragraph by its line number (<code>communication.md:9</code>, 628 B), and the two &quot;(observed …)&quot; drops in <code>fix.py</code>. File sizes come from <code>wc -c</code>. Each cut that relies on a hook was checked as wired in <code>claude/settings.json</code> (and <code>features.conf</code> where gated).</p>
+<p><strong>Scope.</strong> &quot;Always-loaded&quot; here means <code>claude/CLAUDE.md</code>, <code>claude/rules/*.md</code>, repo <code>CLAUDE.md</code>, and the repo <code>.claude/rules/*.md</code> files that have no <code>paths:</code> frontmatter. <code>.claude/rules/model-router-gateway.md</code> (9,090 B) has <code>paths:</code> frontmatter, so it loads on demand. It is excluded from the totals and used only as a place to move text to.</p>
+<p><strong>Columns.</strong> <em>Verdict</em> is keep, trim, drop, move-to, or rethink. <em>Purpose test</em> asks what the rule is for and whether strong exemplars do it: strong ML papers such as Alignment Faking (Greenblatt et al. 2024, &quot;AF&quot; below), Greenblatt and Zvi posts, and codebases such as Rust std and SQLite. A rule that fails the purpose test gets <strong>rethink</strong> even when it duplicates nothing. Rethink rows save 0 B, because the fix is a wording decision for Yulong. <strong>The exemplar claims come from memory and were not checked against the sources.</strong></p>
+<p><strong>Constraints from <code>tests/test_memory_tier_budget.py</code>.</strong> The two <code>claude/CLAUDE.md</code> lines containing &quot;IMPORTANT NOTE&quot; and &quot;Use existing code&quot; must stay byte-identical (test lines 97-106). <code>communication.md</code> must still name <code>`evidence-packs`</code> (line 133), and <code>safety.md</code> must still point at the jobs skill. No proposal below touches any of these. A search of the other tests that reference rule files (<code>test_pre_commit_always_on_guard.sh</code>, <code>test_context_review.py</code>, <code>test_approval_classifier_context.py</code>, <code>test_profile_defaults.sh</code>, <code>test_claude_config_sync.sh</code>) found no assertion on any string these cuts remove.</p>
+<h3 id="totals">Totals</h3>
+<table>
+<thead>
+<tr>
+<th>Tier</th>
+<th>Before (B)</th>
+<th>After (B)</th>
+<th>Saved</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Global: <code>claude/CLAUDE.md</code> + <code>claude/rules/*.md</code></td>
+<td>37,733</td>
+<td>34,678</td>
+<td>3,055 (8.1%)</td>
+</tr>
+<tr>
+<td>Repo: <code>CLAUDE.md</code> + <code>.claude/rules/</code> (always-loaded)</td>
+<td>15,590</td>
+<td>10,732</td>
+<td>4,858 (31.2%)</td>
+</tr>
+<tr>
+<td><strong>All always-loaded</strong></td>
+<td><strong>53,323</strong></td>
+<td><strong>45,410</strong></td>
+<td><strong>7,913 (14.8%)</strong></td>
+</tr>
+</tbody>
+</table>
+<p>The total is just under the 15% floor, after the self-check reduced or reclassified three cuts (B2, G2, S2). If <code>model-router-gateway.md</code> (path-scoped) is counted, the before figure is 62,413 B.</p>
+<p>The global tier is mostly unique text, so it gets a light trim. Most of the duplication sits in the repo tier.</p>
+<h3 id="claude-claude-md-4-515-4-382">claude/CLAUDE.md (4,515 → 4,382)</h3>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Verdict</th>
+<th>Purpose test</th>
+<th>Evidence</th>
+<th>Saved</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>&quot;A same-family subagent usually echoes rather than catches…&quot;</td>
+<td>drop</td>
+<td>pass (purpose kept in owner)</td>
+<td>:7; owner copy is <code>rules/delegation.md:13</code> &quot;Never spawn an agent to verify your own work… different model family (<code>council</code>)&quot;</td>
+<td>133</td>
+</tr>
+<tr>
+<td>&quot;a small real slice end-to-end (<code>limit=3-5</code>)&quot;</td>
+<td><strong>rethink</strong>: pick one pilot size; one option is &quot;…not just unit tests (pilot gates: <code>experiments.md</code>)&quot;</td>
+<td><strong>fail as written</strong>: <code>limit=3-5</code> contradicts the two-stage gate, and no other file has <code>limit=3-5</code></td>
+<td>:38 vs <code>rules/experiments.md:3</code> (<code>n=1–2</code>, then <code>n≥4</code>) and <code>checklists/experiments.md:9-15</code></td>
+<td>0</td>
+</tr>
+<tr>
+<td>&quot;Each project's CLAUDE.md ends with <code>## Learnings</code>… under 20, pruned past two weeks&quot;</td>
+<td><strong>rethink</strong></td>
+<td><strong>fail</strong>: two conflicting standards</td>
+<td>:45 vs repo <code>CLAUDE.md:75</code> (&quot;byte ceiling… not an entry count&quot;, &quot;outlives about a week&quot;). Pick one and point the other at it.</td>
+<td>0</td>
+</tr>
+<tr>
+<td>&quot;IMPORTANT NOTE…&quot; and &quot;Use existing code…&quot;</td>
+<td>keep</td>
+<td>pass</td>
+<td>protected by <code>tests/test_memory_tier_budget.py:97</code></td>
+<td>0</td>
+</tr>
+<tr>
+<td>BLUF sandwich, state confidence, red-line section</td>
+<td>keep</td>
+<td>pass (Greenblatt posts open with a TL;DR and give calibrated %)</td>
+<td>:21-33, unique</td>
+<td>0</td>
+</tr>
+<tr>
+<td>&quot;Use ASD-STE100 Simplified Technical English where it fits&quot;</td>
+<td>keep</td>
+<td>weak pass: no exemplar writes STE, but &quot;where it fits&quot; hedges it</td>
+<td>:33</td>
+<td>0</td>
+</tr>
+</tbody>
+</table>
+<h3 id="claude-rules-communication-md-9-837-8-922">claude/rules/communication.md (9,837 → 8,922)</h3>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Verdict</th>
+<th>Purpose test</th>
+<th>Evidence</th>
+<th>Saved</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>&quot;A heading is a plain label, or a claim…&quot; (full paragraph)</td>
+<td>trim → one-sentence rule plus pointer to <code>presentation.md</code> § Headings</td>
+<td>pass (AF uses plain &quot;Setup&quot;/&quot;Methods&quot; labels and claims only in results)</td>
+<td>:9 restates <code>checklists/presentation.md:30-38</code>; this is the class that caused tonight's failure. <strong>The owner copy also needs a fix</strong>: <code>presentation.md:32</code> still opens &quot;Every heading is either a claim… or a question&quot;, which contradicts its own :36 and fails the same purpose test.</td>
+<td>415</td>
+</tr>
+<tr>
+<td>&quot;copied from the source, Wilson for… bootstrap over the unit of analysis…&quot;</td>
+<td>move-to <code>checklists/results-analysis.md:11</code>; keep the requirement (95% interval, caption names type and n, never invent)</td>
+<td>pass</td>
+<td>:11; <code>results-analysis.md:11</code> already owns unit of analysis and cluster bootstrap, and :21 mentions Wilson</td>
+<td>144</td>
+</tr>
+<tr>
+<td>&quot;A passage carrying three or more numbers with intervals is a figure…&quot;</td>
+<td><strong>rethink</strong> → &quot;is a figure or a table&quot;</td>
+<td><strong>fail</strong>: strong ML papers (AF; <em>Attention Is All You Need</em>, Table 2) put multi-number comparisons in tables, and Greenblatt states several numbers inline</td>
+<td>:11 vs <code>presentation.md:15</code> (&quot;Values a reader looks up exactly stay in a table&quot;)</td>
+<td>0</td>
+</tr>
+<tr>
+<td>&quot;Tooling and style: <code>house-plots</code> for papers, <code>dataviz</code> for artifact pages.&quot;</td>
+<td>drop</td>
+<td>pass</td>
+<td>:11; the <code>house-plots</code> skill description already routes Artifact charts to <code>dataviz</code></td>
+<td>75</td>
+</tr>
+<tr>
+<td>&quot;Communicate a result with a diagram, a plot and a transcript… status updates…&quot;</td>
+<td><strong>rethink</strong> scope: keep for results pages and papers, drop &quot;status updates&quot;</td>
+<td>partial fail: AF Fig. 1 does open with a setup diagram, but Zvi and Greenblatt updates never carry a Mermaid flowchart</td>
+<td>:13; transcript part matches <code>presentation.md:83</code>, diagram part matches <code>presentation.md:27-28</code></td>
+<td>0</td>
+</tr>
+<tr>
+<td>&quot;Links between notes stay wikilinks.&quot;</td>
+<td>drop</td>
+<td>pass</td>
+<td>:13 duplicates <code>rules/vault-deliverables.md:11</code></td>
+<td>36</td>
+</tr>
+<tr>
+<td>&quot;Links and paths never touch trailing punctuation (see the path rule below).&quot;</td>
+<td>drop</td>
+<td>pass</td>
+<td>:15 duplicates :41 in the same file</td>
+<td>76</td>
+</tr>
+<tr>
+<td>&quot;A turn that ends silent is blocked once by <code>nudge_silent_turn.sh</code>&quot;</td>
+<td>drop</td>
+<td>pass (a hook enforces it)</td>
+<td>:40; enforced by <code>claude/hooks/nudge_silent_turn.sh</code>, wired at <code>claude/settings.json:713</code> and on at <code>claude/hooks/features.conf:46</code>. The rule sentence before it stays.</td>
+<td>80</td>
+</tr>
+<tr>
+<td>&quot;the shell answers <code>command not found: --force-with-lease</code>… (2026-09-12)&quot;</td>
+<td>trim the anecdote</td>
+<td>pass</td>
+<td>:44; the rule (&quot;written multiline&quot;) already encodes the lesson</td>
+<td>89</td>
+</tr>
+<tr>
+<td>&quot;One paragraph is ONE line in <code>.md</code> files&quot;</td>
+<td>keep</td>
+<td>pass for its purpose (Bear and phone readers soft-wrap). Rust std and SQLite hard-wrap source docs, but they are not read on a phone.</td>
+<td>:5</td>
+<td>0</td>
+</tr>
+<tr>
+<td>&quot;Never write 'arm'; say condition.&quot;</td>
+<td>keep</td>
+<td>pass as house vocabulary only: RCT and bandit papers use &quot;arm&quot; as a standard term</td>
+<td>:21</td>
+<td>0</td>
+</tr>
+<tr>
+<td>Markers, model attribution, stale items, bundled questions, habits list</td>
+<td>keep</td>
+<td>pass (unique; SQLite and Rust RFCs mark superseded items explicitly)</td>
+<td>:17-44; no other copy found by <code>rg</code> across <code>claude/</code></td>
+<td>0</td>
+</tr>
+<tr>
+<td>Missing blank line before &quot;## Behavioural instructions…&quot;</td>
+<td>fix (format only)</td>
+<td>n/a</td>
+<td>:44-45</td>
+<td>0</td>
+</tr>
+</tbody>
+</table>
+<h3 id="claude-rules-delegation-md-4-336-3-366">claude/rules/delegation.md (4,336 → 3,366)</h3>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Verdict</th>
+<th>Purpose test</th>
+<th>Evidence</th>
+<th>Saved</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>&quot;When in doubt, spawn.&quot; / &quot;The keep-inline list is the whole exception&quot;</td>
+<td><strong>rethink</strong></td>
+<td><strong>fail</strong>: it inverts the harness's own Agent-tool guidance (&quot;When in doubt, don't spawn&quot;; handoffs drop detail; a same-family agent echoes). The purpose (keep the main context clean) is real; the blanket default is not.</td>
+<td>:3, :23 vs the Agent tool description in the system prompt</td>
+<td>0</td>
+</tr>
+<tr>
+<td>&quot;(a delegated lookup is exactly the hallucination vector <code>verify-before-instructing.md</code> closes)&quot;</td>
+<td>drop</td>
+<td>pass</td>
+<td>:9 duplicates <code>rules/verify-before-instructing.md:14</code></td>
+<td>95</td>
+</tr>
+<tr>
+<td>&quot;inline only with a narrowed query and a page size of at most 10 — … refuse anything larger&quot;</td>
+<td>trim → &quot;(hooks cap any inline page)&quot;</td>
+<td>pass (a hook enforces it)</td>
+<td>:7; <code>claude/hooks/block_bulky_mcp_search.sh:17,42-45</code> enforces the limit, and its deny message gives the fix. It is wired at <code>claude/settings.json:486</code>, with <code>guard_bear_mcp_args.sh</code> at :496.</td>
+<td>121</td>
+</tr>
+<tr>
+<td>&quot;A non-Anthropic <code>model:</code>… silently answers from the default Claude model…&quot;</td>
+<td>move-to <code>skills/council/SKILL.md:168-170</code> (already holds it, including the warning that a model ID the router does not serve silently falls back to Claude at :170); repoint <code>skills/openrouter-fusion/SKILL.md:8</code>, which calls delegation.md &quot;the authority&quot;</td>
+<td>pass</td>
+<td>:13; also <code>.claude/rules/model-router-gateway.md:21</code> (&quot;Never hand-edit… generated agent files&quot;)</td>
+<td>367</td>
+</tr>
+<tr>
+<td>&quot;Without it a subagent… (measured 2026-11-18 on Claude Code 2.1.327)&quot;</td>
+<td>drop the provenance sentence</td>
+<td>pass</td>
+<td>:17; the instruction &quot;set <code>effort</code> on every Agent call&quot; stays</td>
+<td>206</td>
+</tr>
+<tr>
+<td>&quot;This governs only who does delegated work: a test that probes… <code>claude -p</code>&quot;</td>
+<td>move-to <code>.claude/rules/model-router-gateway.md</code> (path-scoped to <code>tests/test_model_router*</code>)</td>
+<td>pass</td>
+<td>:19; repo-specific carve-out</td>
+<td>181</td>
+</tr>
+<tr>
+<td>Dispatch brief (TASK/CONTEXT/…), no detached work in subagents, worktree paths</td>
+<td>keep</td>
+<td>pass</td>
+<td>:11, :19, :21; owner copy (<code>skills/jobs/SKILL.md:10</code> and <code>skills/research-loop/SKILL.md:168</code> point here)</td>
+<td>0</td>
+</tr>
+</tbody>
+</table>
+<h3 id="claude-rules-experiments-md-1-242-974">claude/rules/experiments.md (1,242 → 974)</h3>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Verdict</th>
+<th>Purpose test</th>
+<th>Evidence</th>
+<th>Saved</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>&quot;Pilot in two stages… which is where those failures first appear…&quot;</td>
+<td>trim to the gate alone</td>
+<td>pass</td>
+<td>:3 near-verbatim copy of <code>checklists/experiments.md:9-15</code></td>
+<td>126</td>
+</tr>
+<tr>
+<td>&quot;; never detached inside a subagent (<code>delegation.md</code>)&quot;</td>
+<td>drop</td>
+<td>pass</td>
+<td>:7 duplicates <code>rules/delegation.md:19</code></td>
+<td>52</td>
+</tr>
+<tr>
+<td>&quot;The runner-by-shape table is in the checklist; commands and caps…&quot;</td>
+<td>drop</td>
+<td>pass</td>
+<td>:7 duplicates the pointer at :9 and <code>checklists/experiments.md:59</code></td>
+<td>90</td>
+</tr>
+<tr>
+<td>Spend gate, <code>/workspace</code> outputs</td>
+<td>keep</td>
+<td>pass</td>
+<td>:5 (copy at <code>checklists/experiments.md:31</code>, but this is a gate on spending money, so it stays always-loaded); <code>/workspace</code> is unique</td>
+<td>0</td>
+</tr>
+</tbody>
+</table>
+<h3 id="claude-rules-sensitive-content-md-2-482-2-134">claude/rules/sensitive-content.md (2,482 → 2,134)</h3>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Verdict</th>
+<th>Purpose test</th>
+<th>Evidence</th>
+<th>Saved</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>&quot;The configured <code>fallbackModel</code> does <strong>not</strong> absorb the switch… routed by refusal category…&quot;</td>
+<td>trim to one clause; move the mechanism to <code>docs/terminal-and-dev-tools.md</code></td>
+<td>pass</td>
+<td>:9; this explains CLI internals, while the behaviour (&quot;keep writing normally… statusline names the model&quot;) stays. <code>rg model_refusal_fallback</code> finds no other copy, so move it rather than delete it.</td>
+<td>276</td>
+</tr>
+<tr>
+<td>&quot;(observed 2026-09-06)&quot; ×2</td>
+<td>drop the dated provenance</td>
+<td>pass</td>
+<td>:7, :9</td>
+<td>72</td>
+</tr>
+<tr>
+<td>Payload stays in files; analysis in reply</td>
+<td>keep</td>
+<td>pass</td>
+<td>:3-5, unique</td>
+<td>0</td>
+</tr>
+</tbody>
+</table>
+<h3 id="claude-rules-background-jobs-md-2-756-2-615">claude/rules/background-jobs.md (2,756 → 2,615)</h3>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Verdict</th>
+<th>Purpose test</th>
+<th>Evidence</th>
+<th>Saved</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>&quot;The tool is deferred, so load it first with <code>ToolSearch</code>…&quot;</td>
+<td>drop</td>
+<td>pass</td>
+<td>:5; the harness lists deferred tools and says how to load them</td>
+<td>84</td>
+</tr>
+<tr>
+<td>&quot;The escape hatch is not asking in prose — it is not asking…&quot;</td>
+<td>trim the wording to &quot;A scoped, low-risk, reversible decision needs no question: take the default, state the assumption, and keep working.&quot; Keep :16 (&quot;security-sensitive… on conflict, ask&quot;) unchanged, since no other file has it.</td>
+<td>pass</td>
+<td>:14 near-duplicate of <code>claude/CLAUDE.md:16</code> (&quot;commit and run… take the reversible option&quot;)</td>
+<td>57</td>
+</tr>
+<tr>
+<td>Closing marker, <code>needs input:</code>, worktree git-guard list</td>
+<td>keep</td>
+<td>pass</td>
+<td>:3, :7-12, :18-23; <code>skills/session-sweep/SKILL.md:37</code> reads the marker; <code>rg</code> finds the git-guard list nowhere else</td>
+<td>0</td>
+</tr>
+</tbody>
+</table>
+<h3 id="claude-rules-vault-deliverables-md-2-362-2-181">claude/rules/vault-deliverables.md (2,362 → 2,181)</h3>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Verdict</th>
+<th>Purpose test</th>
+<th>Evidence</th>
+<th>Saved</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>&quot;Place it where the layout hook allows: research under <code>research/&lt;topic&gt;/</code>…&quot;</td>
+<td>drop</td>
+<td>pass (a hook enforces it)</td>
+<td>:7; <code>claude/hooks/inject_vault_layout.sh:32-33</code> injects the layout, and <code>block_vault_structure.sh:85</code> enforces it. They are wired at <code>claude/settings.json:619</code> and :353. Keep the index-note sentence.</td>
+<td>181</td>
+</tr>
+<tr>
+<td>Bear-first, one home, unique filenames, wikilinks</td>
+<td>keep</td>
+<td>pass</td>
+<td>:3-11</td>
+<td>0</td>
+</tr>
+</tbody>
+</table>
+<h3 id="claude-rules-coding-conventions-md-4-123-4-024">claude/rules/coding-conventions.md (4,123 → 4,024)</h3>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Verdict</th>
+<th>Purpose test</th>
+<th>Evidence</th>
+<th>Saved</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>&quot;Available: <code>rg</code> <code>fd</code> <code>fzf</code> <code>bat</code>… usage detail in <code>fast-cli</code>&quot;</td>
+<td>trim → pointer to <code>fast-cli</code> plus <code>any2md</code></td>
+<td>pass</td>
+<td>:33; the <code>skills/fast-cli/SKILL.md:3</code> description lists the same tools</td>
+<td>99</td>
+</tr>
+<tr>
+<td>&quot;Deliver as commit → push → PR → review → merge&quot;</td>
+<td><strong>rethink</strong> scope</td>
+<td><strong>fail as a blanket rule</strong>: SQLite commits straight to trunk, and this repo's <code>CLAUDE.md:7</code> allows direct pushes to main, while <code>communication.md:37</code> says to make no unprompted PR suggestions on personal repos. These three conflict.</td>
+<td>:23</td>
+<td>0</td>
+</tr>
+<tr>
+<td>Language table, zsh idioms, promote-after-three</td>
+<td>keep</td>
+<td>pass (rule of three; ripgrep and cargo pick tools this way)</td>
+<td>:11-35, unique</td>
+<td>0</td>
+</tr>
+</tbody>
+</table>
+<h3 id="claude-rules-research-core-md-1-582-unchanged-safety-md-3-646-unchanged-verify-before-instructing-md-852-unchanged">claude/rules/research-core.md (1,582, unchanged), safety.md (3,646, unchanged), verify-before-instructing.md (852, unchanged)</h3>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Verdict</th>
+<th>Purpose test</th>
+<th>Evidence</th>
+<th>Saved</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>research-core red lines (reviewer test, circularity, separation, report all, pre-specified)</td>
+<td>keep</td>
+<td>pass (AF releases full transcripts; registered-report practice)</td>
+<td>These duplicate <code>results-analysis.md:62,112,122-126</code> and <code>experiments.md:76</code>, but <strong>by design</strong>: <code>checklists/README.md:16</code> names this file the always-loaded owner of the red lines</td>
+<td>0</td>
+</tr>
+<tr>
+<td>safety.md, all sections</td>
+<td>keep</td>
+<td>pass</td>
+<td>unique; the secrets paragraph :21 is the owner, and the repo <code>CLAUDE.md:11</code> copy is trimmed instead</td>
+<td>0</td>
+</tr>
+<tr>
+<td>verify-before-instructing.md</td>
+<td>keep</td>
+<td>pass</td>
+<td>owner of the &quot;verify in main context&quot; rule</td>
+<td>0</td>
+</tr>
+</tbody>
+</table>
+<h3 id="claude-md-repo-11-089-8-483-test-ceiling-is-11-100">CLAUDE.md, repo (11,089 → 8,483; test ceiling is 11,100)</h3>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Verdict</th>
+<th>Purpose test</th>
+<th>Evidence</th>
+<th>Saved</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>&quot;<code>claude/settings.json</code> is the global source of truth… verify… keys&quot;</td>
+<td>drop</td>
+<td>pass</td>
+<td>:10 duplicates <code>.claude/rules/dotfiles-settings.md:3-12</code>, which is always loaded in the same sessions</td>
+<td>259</td>
+</tr>
+<tr>
+<td>&quot;<code>init</code>, <code>set</code>, <code>edit</code>, <code>ls</code>, <code>get</code>… backed by <strong>Bitwarden…</strong>&quot;</td>
+<td>trim the subcommand list</td>
+<td>pass</td>
+<td>:11; <code>secrets</code> prints its own status, and the trust model is owned by <code>safety.md:21</code></td>
+<td>90</td>
+</tr>
+<tr>
+<td>&quot;Keys are NOT exported into every shell (supply-chain defense…)&quot;</td>
+<td>drop</td>
+<td>pass</td>
+<td>:11 duplicates <code>rules/safety.md:21</code></td>
+<td>144</td>
+</tr>
+<tr>
+<td>&quot;Specs, plans and reports are Artifacts… native comments… <code>replace with:</code>&quot;</td>
+<td>trim to the repo-only part (publish from committed HTML, <code>ARTIFACTS.md</code>)</td>
+<td>pass</td>
+<td>:13 duplicates <code>claude/CLAUDE.md:45</code></td>
+<td>201</td>
+</tr>
+<tr>
+<td>&quot;<code>catalog</code> maps which skill routes where.&quot;</td>
+<td>drop</td>
+<td>pass</td>
+<td>:14 duplicates <code>claude/CLAUDE.md:45</code></td>
+<td>41</td>
+</tr>
+<tr>
+<td>&quot;Verification is a design problem… EnterPlanMode. Checklist: …&quot;</td>
+<td>trim to one line</td>
+<td>pass</td>
+<td>:16 near-verbatim copy of the <code>verification-planning</code> skill description, which loads every session</td>
+<td>169</td>
+</tr>
+<tr>
+<td>&quot;Plot with the house style… <code>import style as house</code>… native SVG…&quot;</td>
+<td>trim → pointer to <code>house-plots</code></td>
+<td>pass</td>
+<td>:12 duplicates the <code>house-plots</code> skill description and <code>skills/house-plots/SKILL.md:14,18,26-28</code> (native SVG, <code>tokens.json</code>, <code>import style as house</code>)</td>
+<td>224</td>
+</tr>
+<tr>
+<td>Row &quot;Convey standards&quot;</td>
+<td>drop</td>
+<td>pass</td>
+<td>:22 duplicates :14 and <code>claude/CLAUDE.md:43</code></td>
+<td>67</td>
+</tr>
+<tr>
+<td>App-picker row: &quot;<code>--audit</code> diffs… <code>--excluded</code> lists…&quot;</td>
+<td>trim; flags are documented in the script header</td>
+<td>pass</td>
+<td>:26 vs <code>custom_bins/app-picker:12-27</code></td>
+<td>200</td>
+</tr>
+<tr>
+<td>Picker row: &quot;that makes fd 0 a pipe and forces crossterm…&quot;</td>
+<td>trim the explanation, keep &quot;Never pipe items on stdin&quot;</td>
+<td>pass</td>
+<td>:27 vs <code>docs/tui-tools.md:99</code></td>
+<td>74</td>
+</tr>
+<tr>
+<td><code>project-hub</code> row subcommand list</td>
+<td>trim to the name plus skill</td>
+<td>pass</td>
+<td>:31; <code>skills/server-storage-tiering/SKILL.md:45</code> owns <code>project-hub</code> and the layout</td>
+<td>124</td>
+</tr>
+<tr>
+<td>Row &quot;Run an experiment with resource caps&quot; (<code>jexp</code>)</td>
+<td>drop</td>
+<td>pass</td>
+<td>:33 duplicates <code>rules/experiments.md:7</code> and <code>skills/jobs/SKILL.md:10</code></td>
+<td>115</td>
+</tr>
+<tr>
+<td>Row &quot;Check or repair hard-wrapped Markdown&quot;</td>
+<td>drop</td>
+<td>pass</td>
+<td>:34 duplicates <code>rules/communication.md:5</code></td>
+<td>127</td>
+</tr>
+<tr>
+<td>&quot;Global behavioral rules → <code>~/.claude/rules/*.md</code>…&quot;</td>
+<td>drop</td>
+<td>pass</td>
+<td>:48 duplicates <code>claude/CLAUDE.md:45</code></td>
+<td>91</td>
+</tr>
+<tr>
+<td>&quot;A superset 'personal branch' was rejected…&quot;</td>
+<td>drop (decision history)</td>
+<td>pass</td>
+<td>:67; the rule before it encodes the lesson, and git log keeps the history</td>
+<td>105</td>
+</tr>
+<tr>
+<td>&quot;The cost this guards against: …135 files lost…&quot;</td>
+<td>trim to one parenthetical</td>
+<td>pass</td>
+<td>:71; keep the incident as a short reason</td>
+<td>156</td>
+</tr>
+<tr>
+<td>Learnings preamble (4 sentences)</td>
+<td>trim to 2 sentences</td>
+<td>pass</td>
+<td>:75; <code>tests/test_memory_tier_budget.py:38,89-94</code> enforces the ceiling and its failure message restates the policy. See the conflict with <code>claude/CLAUDE.md:45</code> above.</td>
+<td>419</td>
+</tr>
+<tr>
+<td>&quot;Direct pushes to main are allowed&quot;</td>
+<td>keep</td>
+<td>pass (SQLite: trunk-based)</td>
+<td>:7; it conflicts with <code>coding-conventions.md:23</code> (see that row)</td>
+<td>0</td>
+</tr>
+<tr>
+<td>Worktrees table, model-router rows, Where To Look</td>
+<td>keep</td>
+<td>pass</td>
+<td>:29-30, :42-63 are entry points used only in this repo</td>
+<td>0</td>
+</tr>
+</tbody>
+</table>
+<h3 id="claude-rules-dotfiles-settings-md-3-124-872">.claude/rules/dotfiles-settings.md (3,124 → 872)</h3>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Verdict</th>
+<th>Purpose test</th>
+<th>Evidence</th>
+<th>Saved</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>&quot;## The advisor reminder reads the transcript and never blocks&quot; (3 paragraphs)</td>
+<td>drop; leave a one-line pointer</td>
+<td><strong>fail as always-loaded</strong>: these are hook design notes, and SQLite and Rust std keep design rationale beside the code</td>
+<td>:18-24 restate the docstring of <code>claude/hooks/nudge_advisor_skipped.py:1-39</code>: <code>server_tool_use</code> at :6, the before-work leg at :14, <code>additionalContext</code> at :26, the pre-2026-11-21 <code>systemMessage</code> at :34, the <code>features.conf</code> off switch at :39</td>
+<td>1,747</td>
+</tr>
+<tr>
+<td>&quot;## The gateway and hook-comment notes load on demand&quot;</td>
+<td>trim to one line</td>
+<td>pass</td>
+<td>:14-16; <code>model-router-gateway.md</code> loads itself through <code>paths:</code> frontmatter</td>
+<td>339</td>
+</tr>
+<tr>
+<td>&quot;## Scope&quot; two bullets</td>
+<td>trim to one line</td>
+<td>pass</td>
+<td>:26-29</td>
+<td>166</td>
+</tr>
+<tr>
+<td>Staging rule and verify one-liner</td>
+<td>keep</td>
+<td>pass</td>
+<td>:3-12, owner copy</td>
+<td>0</td>
+</tr>
+</tbody>
+</table>
+<h3 id="claude-rules-cli-output-md-1-377-unchanged">.claude/rules/cli-output.md (1,377, unchanged)</h3>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Verdict</th>
+<th>Purpose test</th>
+<th>Evidence</th>
+<th>Saved</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Colour only on a TTY with <code>NO_COLOR</code> unset; colour adds to words</td>
+<td>keep</td>
+<td>pass (ripgrep and cargo detect a TTY; no-color.org is the standard)</td>
+<td>unique</td>
+<td>0</td>
+</tr>
+</tbody>
+</table>
+<h3 id="what-needs-yulong">What needs Yulong</h3>
+<p>The cuts above are mechanical. Seven rethink items need a wording decision:</p>
+<ul>
+<li>
+<p><code>claude/CLAUDE.md:38</code>: choose one pilot size, either <code>limit=3-5</code> or the two-stage <code>n=1–2</code> then <code>n≥4</code>.</p>
+</li>
+<li>
+<p><code>presentation.md:32</code> (owner copy) still says every heading is a claim or a question. That is the formulation rejected tonight, and it contradicts its own :36-38. The trimmed rule now points at this section, so fix it first.</p>
+</li>
+<li>
+<p><code>communication.md:11</code>: change &quot;is a figure&quot; to &quot;is a figure or a table&quot;.</p>
+</li>
+<li>
+<p><code>communication.md:13</code>: drop &quot;status updates&quot; from the diagram-plot-transcript scope.</p>
+</li>
+<li>
+<p><code>delegation.md:3,23</code>: &quot;When in doubt, spawn&quot; inverts the harness Agent-tool guidance.</p>
+</li>
+<li>
+<p><code>coding-conventions.md:23</code>: the PR flow conflicts with repo <code>CLAUDE.md:7</code> and <code>communication.md:37</code>.</p>
+</li>
+<li>
+<p>Learnings policy: <code>claude/CLAUDE.md:45</code> and repo <code>CLAUDE.md:75</code> give two conflicting standards.</p>
+</li>
+</ul>
+<p><strong>Total: 53,323 B before, 45,410 B after, 7,913 B saved (14.8%).</strong> The before figure excludes the path-scoped <code>model-router-gateway.md</code>.</p>
+</div></div>
+<div class="sec" data-sec="checklist-prune-proposal" data-hash="e6da1fa7ed6a"><button type="button" class="sec-toggle" aria-expanded="true" aria-controls="checklist-prune-proposal--body" aria-labelledby="checklist-prune-proposal"></button>
+<h2 id="checklist-prune-proposal">Checklist prune proposal</h2>
+<div class="sec-tools"><span class="chip seen-badge" hidden></span><button type="button" class="seen-btn" aria-pressed="false" aria-describedby="checklist-prune-proposal" data-label="Mark seen"></button></div><div class="sec-body" id="checklist-prune-proposal--body">
+<p>Light trim of <code>claude/checklists/</code> in worktree <code>heading-style</code> at HEAD <code>0f66de3e</code>. This is a read-only proposal: no repo file was edited.</p>
+<p><strong>Result: 96,809 → 91,129 bytes, saving 5,680 B (5.9%).</strong> The 15–20% target is not reachable under the brief's two constraints: remove no requirement that exists nowhere else, and keep the voice. Verbatim duplicates and anecdote shrink yield about 6%. The Tier C list at the end gives the larger cuts, each of which needs Yulong's call.</p>
+<p>How this was measured: every proposed old→new replacement was applied to a copy, with an assertion that each old string matches exactly once, and the copy was then measured with <code>wc -c</code> (bytes, not characters). The script is <code>/private/tmp/claude/prune/apply.py</code>, the edited copy is <code>/private/tmp/claude/prune/copy/</code>, and the per-item bytes are <code>/private/tmp/claude/prune/items.json</code>. Line numbers are those in the current HEAD files.</p>
+<p>Note: <code>presentation.md</code> and <code>communication.md</code> changed during this pass (commit <code>0f66de3e</code>, &quot;headings: ground the rule in real exemplars&quot;). The brief's snapshot totalled 96,476 B, and presentation.md grew by 333 B. The proposals below are rebased onto the new text.</p>
+<p>Column key:</p>
+<ul>
+<li><strong>Tier</strong>: A is a duplicate (the other copy is cited); B is an anecdote or example shrink with no requirement lost; Fix resolves a contradiction or a dangling pointer.</li>
+<li><strong>Purpose test</strong> asks whether the rule that survives makes sense under a purposive reading, and whether a strong exemplar would do it. A fail gets the verdict <em>rethink</em>.</li>
+</ul>
+<h3 id="presentation-md-22-433-20-532-b">presentation.md (22,433 → 20,532 B)</h3>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Line</th>
+<th>Item</th>
+<th>Verdict</th>
+<th>Tier / evidence</th>
+<th>Purpose test</th>
+<th>Bytes saved</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>P1</td>
+<td>3</td>
+<td>&quot;Sentence and paragraph mechanics live in <code>writing.md</code>; what a results page must show…&quot;</td>
+<td>trim</td>
+<td>A: restates Related at presentation.md:137</td>
+<td>pass: pointers belong in Related</td>
+<td>168</td>
+</tr>
+<tr>
+<td>P2</td>
+<td>19</td>
+<td>&quot;The rule governs how results are presented. It does not govern the per-example tables…&quot;</td>
+<td>trim to a one-line pointer</td>
+<td>A: results-analysis.md:76 states the same plots-vs-evidence-tables split, and owns it</td>
+<td>pass</td>
+<td>213</td>
+</tr>
+<tr>
+<td>P3</td>
+<td>24</td>
+<td>&quot;One plot per claim. A summary claim may open the page…&quot;</td>
+<td>drop</td>
+<td>A: presentation.md:124 (one claim per figure, with the hero-figure exception)</td>
+<td>pass: Tufte's small multiples serve one claim with many panels</td>
+<td>87</td>
+</tr>
+<tr>
+<td>P4</td>
+<td>28</td>
+<td>&quot;Artifacts through md2artifact, Bear notes, and .md files opened in Lettera…&quot;</td>
+<td>trim the renderer list</td>
+<td>B: backstory; the rule itself (Mermaid, not ASCII) stays</td>
+<td>pass</td>
+<td>91</td>
+</tr>
+<tr>
+<td>P5</td>
+<td>37</td>
+<td>&quot;Two plain clauses are fine: No Single Method Dominates…&quot;</td>
+<td>drop</td>
+<td>A: the same example and rule at writing.md:81</td>
+<td>pass</td>
+<td>85</td>
+</tr>
+<tr>
+<td>P7</td>
+<td>36</td>
+<td>&quot;Limitations: the evidence is narrow…&quot; and &quot;Controls: each asks…&quot;</td>
+<td>trim to the one &quot;Setup:&quot; example</td>
+<td>B: three examples of one failure; the parallel-series exception stays</td>
+<td>pass: the alignment-faking paper (2412.14093) uses plain labels, and &quot;Key element 1:&quot;-style labels only for a parallel series</td>
+<td>180</td>
+</tr>
+<tr>
+<td>P8</td>
+<td>38</td>
+<td>&quot;Datasets and settings. Each result names its setting…&quot; example</td>
+<td>trim to a pointer</td>
+<td>A: writing.md:79 (performative rigour) carries the same example. New text from today, so it is Yulong's call</td>
+<td>pass</td>
+<td>94</td>
+</tr>
+<tr>
+<td>P9</td>
+<td>48</td>
+<td>&quot;arm — what is an arm here, and what are the arms?&quot;</td>
+<td>drop</td>
+<td>Fix: contradicts presentation.md:61 (&quot;arm&quot; → condition) and communication.md (&quot;Never write arm&quot;)</td>
+<td>pass for the ban: &quot;arm&quot; is bandit and RCT vocabulary, not ML-venue vocabulary</td>
+<td>58</td>
+</tr>
+<tr>
+<td>P10</td>
+<td>55</td>
+<td>&quot;pass@10 is the share of prompts… drew a ??&quot;</td>
+<td>trim the anecdote, keep the worked-example recipe</td>
+<td>B</td>
+<td>pass</td>
+<td>105</td>
+</tr>
+<tr>
+<td>P11</td>
+<td>83</td>
+<td>&quot;(Yulong, 2026-11-30: ?? transcripts??)&quot;</td>
+<td>trim to the date</td>
+<td>B</td>
+<td>pass</td>
+<td>20</td>
+</tr>
+<tr>
+<td>P12</td>
+<td>85</td>
+<td>&quot;(Yulong, 2026-11-30: I don't understand the conclusions and premises…)&quot;</td>
+<td>trim to the date</td>
+<td>B</td>
+<td>pass</td>
+<td>69</td>
+</tr>
+<tr>
+<td>P13</td>
+<td>114</td>
+<td>&quot;Anticipate common questions. … scaling plot … simple baselines could invalidate…&quot;</td>
+<td>drop</td>
+<td>A: presentation.md:112 (backup slides: scaling curves, baselines and controls, prompts) and :106 (justify the prompt and metric)</td>
+<td>pass</td>
+<td>259</td>
+</tr>
+<tr>
+<td>P14</td>
+<td>124</td>
+<td>&quot;on the judge paper's figures pairing an APPS result with a Ctrl-Alt-Deceit…&quot;</td>
+<td>trim to the date</td>
+<td>B</td>
+<td>pass</td>
+<td>87</td>
+</tr>
+<tr>
+<td>P15</td>
+<td>125</td>
+<td>&quot;in general, we should show our claims generalise across datasets&quot;</td>
+<td>trim to the date</td>
+<td>B: the bullet already states it</td>
+<td>pass</td>
+<td>68</td>
+</tr>
+<tr>
+<td>P16</td>
+<td>132</td>
+<td>Tooltip list: &quot;the position rule, top-k and the ranking, the layout… the span…&quot;</td>
+<td>shorten the &quot;for example&quot; list</td>
+<td>B: illustrative list; the requirement (generated from config) stays</td>
+<td>pass</td>
+<td>124</td>
+</tr>
+<tr>
+<td>P17</td>
+<td>21</td>
+<td>Two-bar chart paragraph: &quot;Both are stated rather than averaged, because they optimise…&quot;</td>
+<td>condense, keeping both sources</td>
+<td>B: README.md:38 asks that both sides be kept, which this does</td>
+<td>pass: a declared and reconciled tension</td>
+<td>193</td>
+</tr>
+<tr>
+<td>—</td>
+<td>13, 17</td>
+<td>&quot;Plots carry pages, tables carry papers&quot; vs &quot;Papers and reports still prioritise plots&quot;</td>
+<td><strong>rethink</strong></td>
+<td>see Contradictions C5</td>
+<td><strong>fail</strong>: Tufte holds that tables beat graphics for small data sets, and NeurIPS main results are usually tables</td>
+<td>0</td>
+</tr>
+<tr>
+<td>—</td>
+<td>25</td>
+<td>&quot;A results paragraph carries at most one measured quantity&quot;</td>
+<td><strong>rethink</strong></td>
+<td>see Contradictions C3</td>
+<td><strong>fail</strong>: exemplar abstracts pair two numbers in a sentence (the alignment-faking abstract gives a free-tier compliance rate against almost never for paid users, ~80% sure of the exact figures)</td>
+<td>0</td>
+</tr>
+<tr>
+<td>—</td>
+<td>37</td>
+<td>&quot;No heading is imperative&quot;</td>
+<td><strong>rethink scope</strong></td>
+<td>see Contradictions C6</td>
+<td><strong>fail</strong> as worded: imperative headings are standard in procedural docs, including these checklists</td>
+<td>0</td>
+</tr>
+<tr>
+<td>—</td>
+<td>44</td>
+<td>&quot;Terminology section at the top, FAQ at the bottom&quot;</td>
+<td><strong>rethink scope</strong></td>
+<td>unique</td>
+<td><strong>fail</strong> for papers (NeurIPS papers define terms in Background or Preliminaries, not a terminology block); pass for artifact pages. Scope it to artifact pages</td>
+<td>0</td>
+</tr>
+<tr>
+<td>—</td>
+<td>40</td>
+<td>&quot;State each research question in one sentence, and list them all at the top&quot;</td>
+<td>keep, but misfiled under Headings</td>
+<td>close to research.md:47 and :49, which cover specs and LOG.md, not pages</td>
+<td>pass</td>
+<td>0</td>
+</tr>
+<tr>
+<td>—</td>
+<td>128</td>
+<td>&quot;every diagram… sits under its own heading that states its point&quot;</td>
+<td>rethink wording</td>
+<td>see Contradictions C7</td>
+<td>partial: one heading per diagram passes; &quot;states its point&quot; conflicts with plain setup labels</td>
+<td>0</td>
+</tr>
+</tbody>
+</table>
+<h3 id="writing-md-14-340-14-067-b">writing.md (14,340 → 14,067 B)</h3>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Line</th>
+<th>Item</th>
+<th>Verdict</th>
+<th>Tier / evidence</th>
+<th>Purpose test</th>
+<th>Bytes saved</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>W1</td>
+<td>50</td>
+<td>&quot;expand each acronym before using it&quot;</td>
+<td>drop the clause</td>
+<td>A: presentation.md:44 (&quot;Define every term, acronym and metric on first use&quot;), the terminology owner per writing.md:102</td>
+<td>pass</td>
+<td>37</td>
+</tr>
+<tr>
+<td>W2</td>
+<td>72</td>
+<td>&quot;a conclusion that repeats the introduction&quot;</td>
+<td>drop the clause</td>
+<td>A: writing.md:58 (&quot;the conclusion says something the introduction did not&quot;)</td>
+<td>pass</td>
+<td>44</td>
+</tr>
+<tr>
+<td>W3</td>
+<td>24</td>
+<td>Second McEnerney link in the same section</td>
+<td>unlink the repeat</td>
+<td>B: the same URL is at writing.md:22</td>
+<td>pass</td>
+<td>87</td>
+</tr>
+<tr>
+<td>W4</td>
+<td>48</td>
+<td>Second Nanda link in the same section</td>
+<td>unlink the repeat</td>
+<td>B: the same URL is at writing.md:46</td>
+<td>pass</td>
+<td>105</td>
+</tr>
+<tr>
+<td>—</td>
+<td>19–25</td>
+<td>&quot;Open with an instability that costs the reader&quot; (carries Yulong's FIXME)</td>
+<td>Tier C, Yulong's call</td>
+<td>unique</td>
+<td>pass: exemplar intros open on a stated risk or gap (the AI Control paper opens on models that might subvert safety measures, ~70% sure of the framing)</td>
+<td>(957 if dropped)</td>
+</tr>
+<tr>
+<td>—</td>
+<td>64</td>
+<td>McEnerney vs Pinker on explaining</td>
+<td>keep</td>
+<td>reconciled in text</td>
+<td>pass</td>
+<td>0</td>
+</tr>
+<tr>
+<td>—</td>
+<td>79, 81</td>
+<td>Performative rigour; aphoristic headings</td>
+<td>keep (the owner copies)</td>
+<td>presentation.md:36–38 now point here</td>
+<td>pass</td>
+<td>0</td>
+</tr>
+</tbody>
+</table>
+<h3 id="results-analysis-md-18-393-16-741-b">results-analysis.md (18,393 → 16,741 B)</h3>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Line</th>
+<th>Item</th>
+<th>Verdict</th>
+<th>Tier / evidence</th>
+<th>Purpose test</th>
+<th>Bytes saved</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>R1</td>
+<td>3</td>
+<td>&quot;monitoring.md today, jlens.md and sandbagging.md beside it&quot;</td>
+<td>trim</td>
+<td>A: README.md:14 lists the subskills</td>
+<td>pass</td>
+<td>66</td>
+</tr>
+<tr>
+<td>R2</td>
+<td>11</td>
+<td>Seed-floor parenthetical, and &quot;sandbagging.md works a concrete case… narrower than the truth&quot;</td>
+<td>condense; promote &quot;say which way omissions bias&quot; as the generic rule</td>
+<td>A: sandbagging.md:58 carries the worked case</td>
+<td>pass: the NeurIPS checklist asks for error bars and the factors of variability they capture</td>
+<td>257</td>
+</tr>
+<tr>
+<td>R3</td>
+<td>21</td>
+<td>&quot;In prose, one measured quantity per paragraph… further numbers are a figure…&quot;</td>
+<td>trim to the attribution requirement plus a pointer</td>
+<td>A: presentation.md:25 owns the per-paragraph rule</td>
+<td>see C3</td>
+<td>71</td>
+</tr>
+<tr>
+<td>R4</td>
+<td>37</td>
+<td>&quot;Contamination: say what was checked — canary strings, n-gram or embedding overlap…&quot;</td>
+<td>trim to a pointer</td>
+<td>A: experiments.md:21–23 (the same checks, plus the manifest)</td>
+<td>pass</td>
+<td>141</td>
+</tr>
+<tr>
+<td>R5</td>
+<td>62</td>
+<td>&quot;This holds for any results page, review artifact or transcript viewer&quot;</td>
+<td>drop the clause</td>
+<td>A: the same line already says &quot;In a review or results artifact this is per sample&quot;</td>
+<td>pass</td>
+<td>75</td>
+</tr>
+<tr>
+<td>R6</td>
+<td>62</td>
+<td>&quot;keep that scored call unchanged… or a separately versioned rationale prompt&quot;</td>
+<td>trim to a pointer to :45</td>
+<td>Fix: contradicts results-analysis.md:45 (C4); :45 is newer (2026-10-15 vs 2026-10-07)</td>
+<td>pass</td>
+<td>147</td>
+</tr>
+<tr>
+<td>R7</td>
+<td>108</td>
+<td>&quot;For each: a title that states the claim, a figure supporting it, and explanatory text.&quot;</td>
+<td>trim</td>
+<td>A: results-analysis.md:114 (per-finding claim → figure → caption → …) is a superset</td>
+<td>pass: Nanda's one-to-three claims</td>
+<td>50</td>
+</tr>
+<tr>
+<td>R8</td>
+<td>112</td>
+<td>&quot;A discovered finding is a hypothesis… until fresh episodes have tested it.&quot;</td>
+<td>drop the sentence</td>
+<td>A: research-core.md (&quot;Say which findings you went looking for&quot;) and experiments.md:66</td>
+<td>pass</td>
+<td>104</td>
+</tr>
+<tr>
+<td>R9</td>
+<td>120</td>
+<td>&quot;Which arm, which prompt, which trajectory file produced the sample…&quot;</td>
+<td>trim to a pointer; also fixes &quot;arm&quot;</td>
+<td>A: research-core.md (separation of concerns, no circular reasoning). README.md:16 says research-core owns the red lines</td>
+<td>pass</td>
+<td>143</td>
+</tr>
+<tr>
+<td>R10</td>
+<td>124, 126</td>
+<td>&quot;Scoring is computed from raw outputs, blind…&quot; and &quot;The reviewer test…&quot;</td>
+<td>drop both paragraphs</td>
+<td>A: research-core.md, nearly verbatim (separation of concerns; reviewer test). The Related line at :130 already points there</td>
+<td>pass</td>
+<td>469</td>
+</tr>
+<tr>
+<td>R11</td>
+<td>100–102</td>
+<td>&quot;select text (or press c…)… replace with: &lt;new wording&gt;&quot;</td>
+<td>trim to a pointer</td>
+<td>A: claude/skills/artifact-writing/SKILL.md:60 and :62</td>
+<td>pass</td>
+<td>129</td>
+</tr>
+<tr>
+<td>—</td>
+<td>7</td>
+<td>&quot;A number without both [null and ceiling] is uninterpretable&quot;</td>
+<td><strong>rethink scope</strong></td>
+<td>unique</td>
+<td><strong>fail</strong> as worded: costs, n and latency have no ceiling, and exemplars give chance for classification metrics, not a ceiling for every number. Scope it to metrics</td>
+<td>0</td>
+</tr>
+<tr>
+<td>—</td>
+<td>17</td>
+<td>Behaviour-free baseline is &quot;not the bar the detector must clear&quot;</td>
+<td>keep; reconcile the sandbagging copy</td>
+<td>see C1</td>
+<td>pass</td>
+<td>0</td>
+</tr>
+</tbody>
+</table>
+<h3 id="research-md-8-414-8-366-b">research.md (8,414 → 8,366 B)</h3>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Line</th>
+<th>Item</th>
+<th>Verdict</th>
+<th>Tier / evidence</th>
+<th>Purpose test</th>
+<th>Bytes saved</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>S1</td>
+<td>17</td>
+<td>&quot;One variable per experiment is the default&quot;</td>
+<td>drop the clause</td>
+<td>A: research.md:51 (&quot;One factor at a time is the default…&quot;), which also covers interactions</td>
+<td>pass: He's ablation tables</td>
+<td>48</td>
+</tr>
+<tr>
+<td>—</td>
+<td>15</td>
+<td>Narrow-finetune confound rule</td>
+<td>keep (owner)</td>
+<td>sandbagging.md:21–23 is trimmed to point here</td>
+<td>pass</td>
+<td>0</td>
+</tr>
+<tr>
+<td>—</td>
+<td>33–43</td>
+<td>Brainstorming list and the &quot;I believe…&quot; paragraph</td>
+<td>keep</td>
+<td>Yulong's voice</td>
+<td>pass</td>
+<td>0</td>
+</tr>
+<tr>
+<td>—</td>
+<td>15</td>
+<td>&quot;beside the headline arm&quot;</td>
+<td>Fix: &quot;arm&quot; → condition</td>
+<td>C2</td>
+<td>—</td>
+<td>0</td>
+</tr>
+</tbody>
+</table>
+<h3 id="experiments-md-7-405-6-537-b">experiments.md (7,405 → 6,537 B)</h3>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Line</th>
+<th>Item</th>
+<th>Verdict</th>
+<th>Tier / evidence</th>
+<th>Purpose test</th>
+<th>Bytes saved</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>E1</td>
+<td>11</td>
+<td>&quot;A single pilot cannot clear both… above every size a one-sample pilot reaches.&quot;</td>
+<td>condense</td>
+<td>A: rules/experiments.md:3 says the same; the stage lines :13 and :15 stay</td>
+<td>pass</td>
+<td>132</td>
+</tr>
+<tr>
+<td>E2</td>
+<td>17</td>
+<td>&quot;the prediction goes there rather than in chat, because a result that could not…&quot;</td>
+<td>trim to the pointer</td>
+<td>A: research.md:7, the same sentence</td>
+<td>pass</td>
+<td>131</td>
+</tr>
+<tr>
+<td>E3</td>
+<td>41–43</td>
+<td>Memory-heavy → queue; API fan-out backgrounded; never detached in a subagent</td>
+<td>drop the three bullets</td>
+<td>A: experiments.md:55 and :59 (runner table), rules/experiments.md:7, rules/delegation.md:19</td>
+<td>pass</td>
+<td>365</td>
+</tr>
+<tr>
+<td>E4</td>
+<td>45</td>
+<td>&quot;Parallelise embarrassingly parallel loops by default…&quot;</td>
+<td>drop</td>
+<td>A: rules/coding-conventions.md:21, verbatim</td>
+<td>pass</td>
+<td>151</td>
+</tr>
+<tr>
+<td>E5</td>
+<td>47</td>
+<td>&quot;Disk: 3× projected output, checked before starting.&quot;</td>
+<td>drop</td>
+<td>A: experiments.md:27 (&quot;disk for 3× projected output&quot;)</td>
+<td>pass</td>
+<td>53</td>
+</tr>
+<tr>
+<td>E6</td>
+<td>62</td>
+<td>&quot;also needs --cost-cap, --rate and --max-idle, or it is refused&quot;</td>
+<td>trim</td>
+<td>A: docs/runrec.md:20–21 documents these flags</td>
+<td>pass</td>
+<td>36</td>
+</tr>
+<tr>
+<td>—</td>
+<td>31</td>
+<td>Spend gate</td>
+<td>keep (owner)</td>
+<td>rules/experiments.md:5 is the always-loaded summary</td>
+<td>pass</td>
+<td>0</td>
+</tr>
+<tr>
+<td>—</td>
+<td>76</td>
+<td>&quot;Every surprise… carries either a linked follow-up or a stated reason&quot;</td>
+<td>keep</td>
+<td>stricter than research-core.md</td>
+<td>pass</td>
+<td>0</td>
+</tr>
+<tr>
+<td>—</td>
+<td>7</td>
+<td>&quot;each is an arm… an arm that can lose&quot;</td>
+<td>Fix: &quot;arm&quot; → condition</td>
+<td>C2</td>
+<td>—</td>
+<td>0</td>
+</tr>
+<tr>
+<td>—</td>
+<td>25</td>
+<td>&quot;## Repeat with me: fail fast! Fail in five minutes…&quot;</td>
+<td>rename the heading</td>
+<td>C6</td>
+<td>fail: a label with a claim bolted on</td>
+<td>0</td>
+</tr>
+</tbody>
+</table>
+<h3 id="results-analysis-sandbagging-md-12-203-11-498-b">results-analysis/sandbagging.md (12,203 → 11,498 B)</h3>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Line</th>
+<th>Item</th>
+<th>Verdict</th>
+<th>Tier / evidence</th>
+<th>Purpose test</th>
+<th>Bytes saved</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>B1</td>
+<td>21–23</td>
+<td>&quot;Owain Evans' train-on-A, test-for-implied-but-never-stated-B…&quot;; &quot;The confound rule… lives in research.md&quot;</td>
+<td>condense to the instance plus a pointer</td>
+<td>A: research.md:15 (the template and the confound rule)</td>
+<td>pass</td>
+<td>350</td>
+</tr>
+<tr>
+<td>B2</td>
+<td>62</td>
+<td>&quot;makes any resulting correlation unfalsifiable, because it is forced by construction&quot;</td>
+<td>trim to the local instance plus a pointer</td>
+<td>A: research-core.md and results-analysis.md:120</td>
+<td>pass</td>
+<td>188</td>
+</tr>
+<tr>
+<td>B3</td>
+<td>96</td>
+<td>&quot;Model-organism work of this kind is evaluation methodology, not deployment…&quot;</td>
+<td>drop</td>
+<td>A: ~/.claude/CLAUDE.md, AI Safety Research Context</td>
+<td>pass</td>
+<td>169</td>
+</tr>
+<tr>
+<td>B4</td>
+<td>86</td>
+<td>&quot;the same-component-twice null from ../results-analysis.md&quot;</td>
+<td>Fix: repoint to the <code>results-artifact</code> skill</td>
+<td>dangling: the rule is at claude/skills/results-artifact/SKILL.md:26, and git log shows it was never in results-analysis.md</td>
+<td>—</td>
+<td>−4</td>
+</tr>
+<tr>
+<td>B5</td>
+<td>31</td>
+<td>&quot;On one sabotage substrate&quot;</td>
+<td>Fix: substrate → dataset</td>
+<td>presentation.md:61 bans &quot;substrate&quot;</td>
+<td>pass</td>
+<td>2</td>
+</tr>
+<tr>
+<td>—</td>
+<td>25, 31</td>
+<td>&quot;the third is the one that bites&quot;; &quot;has not been shown to read behaviour at all&quot;</td>
+<td><strong>rethink</strong></td>
+<td>C1, C6</td>
+<td>fail: an aphoristic heading, and it contradicts results-analysis.md:17</td>
+<td>0</td>
+</tr>
+<tr>
+<td>—</td>
+<td>33, 72, 82</td>
+<td>&quot;sandbagging arm&quot;, &quot;this arm&quot;, &quot;adaptive arm&quot;</td>
+<td>Fix: → condition</td>
+<td>C2</td>
+<td>—</td>
+<td>0</td>
+</tr>
+</tbody>
+</table>
+<h3 id="readme-md-4-335-4-102-b">README.md (4,335 → 4,102 B)</h3>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Line</th>
+<th>Item</th>
+<th>Verdict</th>
+<th>Tier / evidence</th>
+<th>Purpose test</th>
+<th>Bytes saved</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>M1</td>
+<td>3</td>
+<td>&quot;They fold his own meta-prompts directly — there is no separate source layer any more&quot;</td>
+<td>trim</td>
+<td>B: migration backstory</td>
+<td>pass</td>
+<td>94</td>
+</tr>
+<tr>
+<td>M2</td>
+<td>28</td>
+<td>&quot;Five of them… three about artifacts, and nine about running experiments&quot;</td>
+<td>trim to the cost</td>
+<td>B: backstory; the cost (&quot;edits land in one copy&quot;) stays</td>
+<td>pass</td>
+<td>139</td>
+</tr>
+</tbody>
+</table>
+<h3 id="results-analysis-jlens-md-5-933-b-no-cuts">results-analysis/jlens.md (5,933 B, no cuts)</h3>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Line</th>
+<th>Item</th>
+<th>Verdict</th>
+<th>Tier / evidence</th>
+<th>Purpose test</th>
+<th>Bytes saved</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>—</td>
+<td>5</td>
+<td>&quot;The live thread moved on to ImpossibleBench arms after that date.&quot;</td>
+<td>Tier C: is the file still current? Fix &quot;arm&quot;</td>
+<td>C2</td>
+<td>—</td>
+<td>0</td>
+</tr>
+<tr>
+<td>—</td>
+<td>37, 45</td>
+<td>&quot;the arm that collapsed&quot;, &quot;the HF-transformers arm&quot;</td>
+<td>Fix: → condition</td>
+<td>C2</td>
+<td>—</td>
+<td>0</td>
+</tr>
+<tr>
+<td>—</td>
+<td>7, 35, 39, 47</td>
+<td>Imperative headings (&quot;Name which…&quot;, &quot;Ask whether…&quot;, &quot;Reconcile…&quot;)</td>
+<td>keep, pending C6</td>
+<td>—</td>
+<td>pass for a procedural checklist</td>
+<td>0</td>
+</tr>
+</tbody>
+</table>
+<h3 id="results-analysis-monitoring-md-2-012-b-no-cuts">results-analysis/monitoring.md (2,012 B, no cuts)</h3>
+<p>All its pointers resolve, and nothing is duplicated beyond deliberate references to the <code>../results-analysis.md</code> codebook rule.</p>
+<h3 id="local-services-md-1-341-b-no-cuts">local-services.md (1,341 B, no cuts)</h3>
+<p>Six unique, checkable items.</p>
+<h3 id="contradictions">Contradictions</h3>
+<ol>
+<li>
+<p><strong>C1: the behaviour-free null.</strong> results-analysis.md:17 says a behaviour-free baseline is &quot;a diagnostic of the model organism, not the bar the detector must clear&quot;, and that &quot;the detector failed to beat the style null&quot; is the wrong attribution. sandbagging.md:25 (heading &quot;…the third is the one that bites&quot;) and :31 (&quot;A detector that does not beat this null has not been shown to read behaviour at all&quot;) make it the decisive bar. Lean: both hold once separated. Detection is judged against chance. Attribution to behaviour needs a dataset where the behaviour-free baseline sits low, and failing it is a finding about the organism. Reword sandbagging.md:31 to say that, and rename the heading at :25 to something plain, such as &quot;Three nulls, from chance to behaviour-free&quot;.</p>
+</li>
+<li>
+<p><strong>C2: &quot;arm&quot;.</strong> It is banned by rules/communication.md (&quot;Never write arm&quot;) and presentation.md:61, but presentation.md:48 treats it as a word to define. It is used at experiments.md:7 (twice), results-analysis.md:13 and :120, research.md:15, sandbagging.md:33, :72 and :82, and jlens.md:5, :37 and :45. Fix: drop P9 and replace each use with &quot;condition&quot;; R9 already covers :120.</p>
+</li>
+<li>
+<p><strong>C3: numbers per paragraph.</strong> presentation.md:25 and results-analysis.md:21 allow at most one measured quantity per paragraph. rules/communication.md:11 sets the line at three or more numbers with intervals. Exemplar papers routinely pair two numbers in one sentence. Lean: adopt the three-or-more threshold in presentation.md:25. Purpose test fails, so the verdict is rethink.</p>
+</li>
+<li>
+<p><strong>C4: the rationale fallback order.</strong> results-analysis.md:45 gives scored-call summary, then a follow-up turn in the scored conversation, then a fresh call as the last resort. results-analysis.md:62 offers a &quot;separately versioned rationale prompt&quot; as an equal option. R6 resolves it in favour of :45, the newer rule.</p>
+</li>
+<li>
+<p><strong>C5: plots vs tables in papers.</strong> The heading at presentation.md:13 (&quot;Plots carry pages, tables carry papers&quot;) contradicts its own body at :17 (&quot;Papers and reports still prioritise plots&quot;). The purpose test favours the heading: Tufte (<em>Visual Display</em>) prefers tables for small data sets, and NeurIPS main results are typically tables. Yulong's call which one wins; lean toward the heading's split, with plots for trends and distributions in papers.</p>
+</li>
+<li>
+<p><strong>C6: the heading rule vs the checklists' own headings.</strong> rules/communication.md:9 now says the heading rule &quot;holds in … rule files&quot;, and presentation.md:37 says &quot;No heading is imperative&quot; with no scope. Three checklist headings bolt a claim onto a label:</p>
+<ul>
+<li>presentation.md:98 &quot;Slides: the first slide sets what the meeting is about&quot;</li>
+<li>results-analysis.md:98 &quot;Annotation: commenting is the point of publishing&quot;</li>
+<li>experiments.md:25 &quot;Repeat with me: fail fast! …&quot;</li>
+</ul>
+<p>sandbagging.md:25 is aphoristic. Many headings are imperative: experiments.md:5 and :9, writing.md:60, sandbagging.md:70, and jlens.md:7, :35, :39 and :47. Lean: rename the four, and scope &quot;no imperative&quot; to findings documents. Imperative headings in a procedural checklist pass the purpose test.</p>
+</li>
+<li>
+<p><strong>C7: diagram headings.</strong> presentation.md:128 says every diagram sits under a heading &quot;that states its point&quot;. presentation.md:34 says setup sections keep plain names. Lean: &quot;its own heading (a plain name in setup, a claim in results)&quot;.</p>
+</li>
+<li>
+<p><strong>C8: a dangling pointer.</strong> sandbagging.md:86 cites a same-component-twice null in <code>../results-analysis.md</code> that does not exist there. It is at claude/skills/results-artifact/SKILL.md:26, and B4 fixes the pointer.</p>
+</li>
+<li>
+<p><strong>C9: a banned coinage in use.</strong> presentation.md:61 bans &quot;substrate&quot;, but sandbagging.md:31 uses it. B5 fixes it.</p>
+</li>
+<li>
+<p><strong>C10 (tension): transcript length.</strong> rules/communication.md asks for excerpts of &quot;six lines or fewer&quot;. presentation.md:83 wants each excerpt to carry the input, reasoning, action, each monitor's verdict and a rationale, which rarely fits in six lines. Lean: six lines for an excerpt quoted in prose, and the full card in a collapsible block.</p>
+</li>
+<li>
+<p><strong>C11 (minor): pointers that point at each other.</strong> results-analysis.md:13 sends &quot;what its significance means&quot; to presentation.md, and presentation.md:59 sends &quot;what the test and interval must say&quot; back to results-analysis.md.</p>
+</li>
+</ol>
+<p>These tensions are reconciled in the text and should be left as they are: presentation.md:21 (Tufte's two-bar chart), presentation.md:69 vs writing.md:75 (bullets vs prose), and writing.md:64 (McEnerney vs Pinker).</p>
+<h3 id="tier-c-larger-cuts-that-need-yulong">Tier C: larger cuts that need Yulong</h3>
+<ul>
+<li>writing.md:19–25, the &quot;Open with an instability&quot; section with its FIXME: 957 B if dropped. It passes the purpose test, so the lean is to keep it.</li>
+<li>The slides section, presentation.md:98–119 (3,139 B): condensing the rationale sentences could save more, but README.md:36 asks every rule to state its cost, and those sentences are the costs. Not measured.</li>
+<li>jlens.md (5,933 B) is pinned to the 2026-07-31 sweep, and line 5 says the thread moved on. Keep it if the nla-vs-cot line is live.</li>
+</ul>
+<h3 id="totals-1">Totals</h3>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Bytes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Before (HEAD 0f66de3e)</td>
+<td>96,809</td>
+</tr>
+<tr>
+<td>After Tier A + B + fixes (measured on the copy)</td>
+<td>91,129</td>
+</tr>
+<tr>
+<td>Saved</td>
+<td>5,680 (5.9%)</td>
+</tr>
+<tr>
+<td>After also dropping writing.md:19–25 (Tier C)</td>
+<td>90,172 (6.9% saved)</td>
+</tr>
+</tbody>
+</table>
+</div></div>
+<div class="sec" data-sec="verdicts-for-all-74-local-skills" data-hash="d543ac0ccba9"><button type="button" class="sec-toggle" aria-expanded="true" aria-controls="verdicts-for-all-74-local-skills--body" aria-labelledby="verdicts-for-all-74-local-skills"></button>
+<h2 id="verdicts-for-all-74-local-skills">Verdicts for all 74 local skills</h2>
+<div class="sec-tools"><span class="chip seen-badge" hidden></span><button type="button" class="seen-btn" aria-pressed="false" aria-describedby="verdicts-for-all-74-local-skills" data-label="Mark seen"></button></div><div class="sec-body" id="verdicts-for-all-74-local-skills--body">
+<p>Scope: 73 skills in <code>/Users/yulong/code/dotfiles/.claude/worktrees/heading-style/claude/skills/</code> and 1 repo-scoped skill (<code>verification-planning</code>) in <code>.claude/skills/</code>. Read only; nothing was moved or edited.</p>
+<p>How the columns were measured:</p>
+<ul>
+<li><strong>load</strong>: <code>on</code> means the description loads every session; <code>user</code> means <code>disable-model-invocation: true</code> (no description cost); <code>off</code> means <code>skillOverrides: off</code> in <code>claude/settings.json</code> (no cost, cannot be invoked).</li>
+<li><strong>bytes</strong>: SKILL.md size. <strong>desc</strong>: frontmatter description bytes (the per-session cost when <code>load</code> is <code>on</code>).</li>
+<li><strong>60d</strong>: Skill tool_use calls plus typed slash commands, over the 1,529 transcripts under <code>/Users/yulong/.claude/projects/</code> modified in the last 60 days. A skill read through <code>Read</code> of its SKILL.md is not counted. A zero count is weak evidence for skills added after 2026-10-30. A <code>*</code> marks the 19 skills whose description did not appear in this session's listing; a skill like that cannot fire by itself, so its count is confounded.</li>
+<li><strong>purpose</strong>: does the procedure match how strong practitioners do the job? plain <code>pass</code> or <code>fail</code> means the procedure body was read; <code>pass (outline)</code> means only the description, headings or opening were read. The owner's bundle rule (1-2 rounds of 10-20 questions) is the benchmark for interview pacing.</li>
+<li><strong>trim-description rule</strong>: a loaded description over ~500 B on a skill with fewer than 10 uses in 60 days. Heavily used skills with long descriptions (council, gmail-connector) are kept, because their description fires correctly.</li>
+</ul>
+<p>Verdict counts: keep 44, trim-description 9, trim-body 1, merge-into 2, archive 11, rethink 7 (total 74). Four rethink rows (commit, both spec interviews, tufte-data-viz) propose a merge as their fix, so the merge groups below list 5 merges, not 2.</p>
+<table>
+<thead>
+<tr>
+<th>skill</th>
+<th>load</th>
+<th>bytes</th>
+<th>desc</th>
+<th>60d</th>
+<th>purpose</th>
+<th>verdict</th>
+<th>reason</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>agent-browser</td>
+<td>on</td>
+<td>6183</td>
+<td>139</td>
+<td>0</td>
+<td>pass (outline)</td>
+<td>archive</td>
+<td><code>agent-browser</code> not found on this Mac and no <code>~/.agent-browser</code>; claude-in-chrome and built-in browser cover it</td>
+</tr>
+<tr>
+<td>apple-reminders</td>
+<td>on</td>
+<td>3424</td>
+<td>324</td>
+<td>0</td>
+<td>pass (outline)</td>
+<td>keep</td>
+<td>added 2026-11-21; <code>rem</code> present; distinct job</td>
+</tr>
+<tr>
+<td>artifact-writing</td>
+<td>on</td>
+<td>29830</td>
+<td>426</td>
+<td>13</td>
+<td>pass (outline)</td>
+<td>keep</td>
+<td>heavily used; owns md2artifact and comment mechanics</td>
+</tr>
+<tr>
+<td>artifacts-sync</td>
+<td>on</td>
+<td>16871</td>
+<td>390</td>
+<td>1</td>
+<td>pass (outline)</td>
+<td>keep</td>
+<td>ARTIFACTS.md is a named convention in CLAUDE.md; body is long but only loads on use</td>
+</tr>
+<tr>
+<td>auto-mode-probe</td>
+<td>off</td>
+<td>4838</td>
+<td>106</td>
+<td>0</td>
+<td>pass</td>
+<td>archive</td>
+<td>already off; one-off diagnostic for a past classifier question</td>
+</tr>
+<tr>
+<td>babysit-pr</td>
+<td>on</td>
+<td>5361</td>
+<td>564</td>
+<td>0</td>
+<td>pass</td>
+<td>trim-description</td>
+<td>loop matches practice (one root cause at a time, read all 3 comment sources); new 2026-11-03; description routes to review-pr-queue, which is off</td>
+</tr>
+<tr>
+<td>bear</td>
+<td>on</td>
+<td>27612</td>
+<td>269</td>
+<td>124</td>
+<td>pass (outline)</td>
+<td>keep</td>
+<td>most-used skill</td>
+</tr>
+<tr>
+<td>blast-radius</td>
+<td>on</td>
+<td>3986</td>
+<td>426</td>
+<td>0</td>
+<td>pass (outline)</td>
+<td>keep</td>
+<td>&quot;prove by running code&quot; is the right method; new 2026-11-03</td>
+</tr>
+<tr>
+<td>catalog</td>
+<td>user</td>
+<td>16720</td>
+<td>286</td>
+<td>0</td>
+<td>pass</td>
+<td>keep</td>
+<td>zero context cost; drift: missing compute-spend, learn-quiz, use-spark, write-prose; still lists <code>ship</code></td>
+</tr>
+<tr>
+<td>catch-me-up</td>
+<td>on</td>
+<td>4007</td>
+<td>655</td>
+<td>1</td>
+<td>pass</td>
+<td>trim-description</td>
+<td>distinct from debrief (chat vs page); 655 B description is 3rd longest; offers learn-quiz, which is off</td>
+</tr>
+<tr>
+<td>check-bib-references</td>
+<td>on</td>
+<td>7201</td>
+<td>294</td>
+<td>1</td>
+<td>pass (outline)</td>
+<td>keep</td>
+<td>catches fabricated citations against live metadata</td>
+</tr>
+<tr>
+<td>check-prose-claims</td>
+<td>on</td>
+<td>13225</td>
+<td>139</td>
+<td>1</td>
+<td>pass</td>
+<td>keep</td>
+<td>source-grounded fact check for decks and PDFs; distinct from review-draft's fact-checker</td>
+</tr>
+<tr>
+<td>chrome-devtools</td>
+<td>on</td>
+<td>3143</td>
+<td>146</td>
+<td>0</td>
+<td>pass (outline)</td>
+<td>archive</td>
+<td>no chrome-devtools MCP configured in settings or <code>~/.claude.json</code>; no tools in session</td>
+</tr>
+<tr>
+<td>claude-in-chrome</td>
+<td>on</td>
+<td>2893</td>
+<td>146</td>
+<td>1</td>
+<td>pass</td>
+<td>trim-body</td>
+<td>body restates the MCP tool list the server already supplies; &quot;screenshots use chrome-devtools&quot; is stale</td>
+</tr>
+<tr>
+<td>clear-writing</td>
+<td>on</td>
+<td>2038</td>
+<td>220</td>
+<td>5</td>
+<td>pass</td>
+<td>keep</td>
+<td>thin router to <code>checklists/writing.md</code>, as designed; checked distinct from write-prose</td>
+</tr>
+<tr>
+<td>commit</td>
+<td>on</td>
+<td>1857</td>
+<td>211</td>
+<td>0</td>
+<td>fail: &quot;what&quot; bullets, not &quot;why&quot;</td>
+<td>rethink</td>
+<td>message format (2-3 bullets of what changed) contradicts commit-push-sync's &quot;why, not what&quot;; fold a commit-only mode into commit-push-sync</td>
+</tr>
+<tr>
+<td>commit-push-sync</td>
+<td>on</td>
+<td>7384</td>
+<td>288</td>
+<td>6</td>
+<td>pass</td>
+<td>keep</td>
+<td>fetch-before-judge, rebase-only-when-cheap, never amend past a hook</td>
+</tr>
+<tr>
+<td>compute-spend</td>
+<td>on</td>
+<td>4954</td>
+<td>536</td>
+<td>0</td>
+<td>pass (outline)</td>
+<td>trim-description</td>
+<td>added today in sync commit; 536 B description</td>
+</tr>
+<tr>
+<td>context-review</td>
+<td>on</td>
+<td>4771</td>
+<td>427</td>
+<td>0</td>
+<td>pass</td>
+<td>keep</td>
+<td>monthly act-on-report loop; new 2026-11-03</td>
+</tr>
+<tr>
+<td>correct</td>
+<td>user</td>
+<td>3490</td>
+<td>421</td>
+<td>0</td>
+<td>pass</td>
+<td>keep</td>
+<td>fix hierarchy (architecture, types, check, rule) is best practice; zero cost</td>
+</tr>
+<tr>
+<td>council</td>
+<td>on</td>
+<td>34415</td>
+<td>537</td>
+<td>19</td>
+<td>pass (outline)</td>
+<td>keep</td>
+<td>heavily used; largest local body after use-spark, but loads only on use</td>
+</tr>
+<tr>
+<td>debrief</td>
+<td>on</td>
+<td>6336</td>
+<td>615</td>
+<td>0*</td>
+<td>pass</td>
+<td>trim-description</td>
+<td>distinct from catch-me-up; <code>hive</code> present; 615 B description; offers learn-quiz, which is off</td>
+</tr>
+<tr>
+<td>deslop</td>
+<td>off</td>
+<td>1709</td>
+<td>556</td>
+<td>0</td>
+<td>pass</td>
+<td>archive</td>
+<td>already off; built-in <code>/simplify</code> covers the job</td>
+</tr>
+<tr>
+<td>diagnosing-bugs</td>
+<td>on</td>
+<td>8735</td>
+<td>305</td>
+<td>3</td>
+<td>pass</td>
+<td>keep</td>
+<td>red-capable loop first, ranked hypotheses: matches strong debugging practice</td>
+</tr>
+<tr>
+<td>docs-search</td>
+<td>off</td>
+<td>3748</td>
+<td>403</td>
+<td>0</td>
+<td>pass</td>
+<td>archive</td>
+<td>already off; <code>rg</code> and the Explore agent do this</td>
+</tr>
+<tr>
+<td>done</td>
+<td>on</td>
+<td>1947</td>
+<td>289</td>
+<td>1</td>
+<td>pass</td>
+<td>keep</td>
+<td>small, scripted</td>
+</tr>
+<tr>
+<td>evidence-packs</td>
+<td>on</td>
+<td>1855</td>
+<td>440</td>
+<td>0*</td>
+<td>pass</td>
+<td>keep</td>
+<td>a standard, not mechanics; pairs with gmail-connector</td>
+</tr>
+<tr>
+<td>externalise-handover</td>
+<td>on</td>
+<td>1804</td>
+<td>407</td>
+<td>5</td>
+<td>pass</td>
+<td>keep</td>
+<td>used; distinct reader from debrief</td>
+</tr>
+<tr>
+<td>fast-cli</td>
+<td>on</td>
+<td>4352</td>
+<td>426</td>
+<td>0*</td>
+<td>pass (outline)</td>
+<td>trim-description</td>
+<td>231-line body of generic tool docs; coding-conventions rule already names the tools; keep only flag differences that bite</td>
+</tr>
+<tr>
+<td>fetch-walled-web</td>
+<td>on</td>
+<td>6347</td>
+<td>698</td>
+<td>4</td>
+<td>pass</td>
+<td>trim-description</td>
+<td>used; 698 B description is 2nd longest</td>
+</tr>
+<tr>
+<td>focus-modes</td>
+<td>on</td>
+<td>25633</td>
+<td>359</td>
+<td>76</td>
+<td>pass (outline)</td>
+<td>keep</td>
+<td>2nd most used</td>
+</tr>
+<tr>
+<td>gmail-connector</td>
+<td>on</td>
+<td>14632</td>
+<td>592</td>
+<td>45</td>
+<td>pass (outline)</td>
+<td>keep</td>
+<td>heavily used; long description, but it fires correctly</td>
+</tr>
+<tr>
+<td>house-plots</td>
+<td>on</td>
+<td>6443</td>
+<td>186</td>
+<td>5</td>
+<td>pass</td>
+<td>keep</td>
+<td>owns house style; target for tufte-data-viz merge</td>
+</tr>
+<tr>
+<td>inspect-ai-evals</td>
+<td>on</td>
+<td>10562</td>
+<td>225</td>
+<td>0*</td>
+<td>pass (outline)</td>
+<td>keep</td>
+<td>silent eval failure modes; likely server-side use, not visible in Mac transcripts</td>
+</tr>
+<tr>
+<td>interview-me</td>
+<td>on</td>
+<td>2867</td>
+<td>186</td>
+<td>1</td>
+<td>pass</td>
+<td>keep</td>
+<td>bundle protocol matches the owner's rule; stress-tests an existing plan</td>
+</tr>
+<tr>
+<td>jobs</td>
+<td>on</td>
+<td>11084</td>
+<td>256</td>
+<td>2</td>
+<td>pass (outline)</td>
+<td>keep</td>
+<td>Linux queue (pueue missing on Mac is expected)</td>
+</tr>
+<tr>
+<td>land</td>
+<td>on</td>
+<td>3119</td>
+<td>129</td>
+<td>0*</td>
+<td>pass</td>
+<td>keep</td>
+<td>review, merge and push, which built-in <code>/ship</code> does not do; pinned by <code>land/test_land_skill.py</code></td>
+</tr>
+<tr>
+<td>learn-quiz</td>
+<td>off</td>
+<td>3042</td>
+<td>476</td>
+<td>0</td>
+<td>pass</td>
+<td>keep</td>
+<td>AMBIGUOUS: off, but global CLAUDE.md, catch-me-up and debrief all offer it; re-enable it or drop the three references</td>
+</tr>
+<tr>
+<td>llm-judge</td>
+<td>on</td>
+<td>2748</td>
+<td>228</td>
+<td>2</td>
+<td>fail: no human-label validation</td>
+<td>rethink</td>
+<td>a judge is an instrument; <code>results-analysis.md</code> requires gold-subset agreement, but the skill neither says so nor routes there</td>
+</tr>
+<tr>
+<td>mats-slurm</td>
+<td>on</td>
+<td>1628</td>
+<td>343</td>
+<td>0*</td>
+<td>pass</td>
+<td>keep</td>
+<td>cluster-only; MATS still active (compute-spend files MATS requests)</td>
+</tr>
+<tr>
+<td>merge-worktree</td>
+<td>on</td>
+<td>4959</td>
+<td>211</td>
+<td>2</td>
+<td>pass (outline)</td>
+<td>keep</td>
+<td>used; land builds on it</td>
+</tr>
+<tr>
+<td>modal</td>
+<td>on</td>
+<td>6489</td>
+<td>242</td>
+<td>5</td>
+<td>pass (outline)</td>
+<td>keep</td>
+<td>used; <code>modal</code> not on PATH on this Mac</td>
+</tr>
+<tr>
+<td>mv-repo</td>
+<td>off</td>
+<td>7687</td>
+<td>240</td>
+<td>0</td>
+<td>pass</td>
+<td>archive</td>
+<td>already off; rare</td>
+</tr>
+<tr>
+<td>my-insights</td>
+<td>user</td>
+<td>1535</td>
+<td>165</td>
+<td>0</td>
+<td>pass (outline)</td>
+<td>archive</td>
+<td>never run here (no <code>~/.claude/custom-insights</code>); context-review and built-in <code>/insights</code> overlap</td>
+</tr>
+<tr>
+<td>openrouter-fusion</td>
+<td>on</td>
+<td>4187</td>
+<td>501</td>
+<td>0*</td>
+<td>pass</td>
+<td>merge-into council</td>
+<td>council already picks the rung; keep the raw HTTP reference as a council reference file</td>
+</tr>
+<tr>
+<td>read-paper</td>
+<td>on</td>
+<td>2862</td>
+<td>542</td>
+<td>2</td>
+<td>pass</td>
+<td>trim-description</td>
+<td>claims, sensitivity, evidence, positioning, never fabricate; 542 B description</td>
+</tr>
+<tr>
+<td>reduce-ambiguity</td>
+<td>on</td>
+<td>4656</td>
+<td>169</td>
+<td>0</td>
+<td>pass</td>
+<td>keep</td>
+<td>two blind readers plus a behaviour-delta filter is sound; named in global CLAUDE.md</td>
+</tr>
+<tr>
+<td>research-loop</td>
+<td>on</td>
+<td>12701</td>
+<td>486</td>
+<td>0*</td>
+<td>fail: drips 2-3 Qs per round (owner's bundle rule)</td>
+<td>rethink</td>
+<td>entry point for autonomous-researcher is sound; only the interview pacing breaks the 1-2 rounds of 10-20 rule; a one-line fix, no merge</td>
+</tr>
+<tr>
+<td>research-presentation</td>
+<td>on</td>
+<td>3784</td>
+<td>288</td>
+<td>0</td>
+<td>pass</td>
+<td>keep</td>
+<td>thin router to <code>presentation.md</code></td>
+</tr>
+<tr>
+<td>results-artifact</td>
+<td>on</td>
+<td>5793</td>
+<td>468</td>
+<td>0*</td>
+<td>pass</td>
+<td>keep</td>
+<td>stats machinery the checklist delegates</td>
+</tr>
+<tr>
+<td>review-draft</td>
+<td>on</td>
+<td>5447</td>
+<td>481</td>
+<td>1</td>
+<td>pass</td>
+<td>keep</td>
+<td>critic-panel dispatch; checked distinct from reduce-ambiguity</td>
+</tr>
+<tr>
+<td>review-paper</td>
+<td>on</td>
+<td>3826</td>
+<td>323</td>
+<td>0*</td>
+<td>pass (outline)</td>
+<td>keep</td>
+<td>critique of a draft (Nanda criteria), distinct from read-paper</td>
+</tr>
+<tr>
+<td>review-pr-queue</td>
+<td>off</td>
+<td>12966</td>
+<td>488</td>
+<td>0</td>
+<td>pass</td>
+<td>merge-into babysit-pr</td>
+<td>off, but babysit-pr routes &quot;backlog&quot; to it; make queue mode a babysit-pr reference</td>
+</tr>
+<tr>
+<td>server-storage-tiering</td>
+<td>on</td>
+<td>16155</td>
+<td>145</td>
+<td>0*</td>
+<td>pass (outline)</td>
+<td>keep</td>
+<td>named by <code>project-hub</code> row in CLAUDE.md; server-side</td>
+</tr>
+<tr>
+<td>session-sweep</td>
+<td>on</td>
+<td>11153</td>
+<td>715</td>
+<td>3</td>
+<td>pass</td>
+<td>trim-description</td>
+<td>used; 715 B description is the longest</td>
+</tr>
+<tr>
+<td>setup-channel</td>
+<td>off</td>
+<td>6848</td>
+<td>253</td>
+<td>0</td>
+<td>pass (outline)</td>
+<td>archive</td>
+<td>already off</td>
+</tr>
+<tr>
+<td>sharpen</td>
+<td>user</td>
+<td>1897</td>
+<td>327</td>
+<td>0</td>
+<td>pass</td>
+<td>keep</td>
+<td>zero cost; new 2026-11-03</td>
+</tr>
+<tr>
+<td>skill-invocation-modes</td>
+<td>user</td>
+<td>3714</td>
+<td>128</td>
+<td>0</td>
+<td>pass</td>
+<td>archive</td>
+<td>superpowers:writing-skills covers authoring; referenced only by catalog</td>
+</tr>
+<tr>
+<td>slidev</td>
+<td>on</td>
+<td>4214</td>
+<td>495</td>
+<td>0*</td>
+<td>pass (outline)</td>
+<td>keep</td>
+<td>deck tooling, invoked through <code>bunx slidev</code></td>
+</tr>
+<tr>
+<td>spawn-session</td>
+<td>user</td>
+<td>13441</td>
+<td>143</td>
+<td>0</td>
+<td>pass</td>
+<td>keep</td>
+<td>zero cost; referenced by aliases and hooks README</td>
+</tr>
+<tr>
+<td>spec-artifact</td>
+<td>on</td>
+<td>5300</td>
+<td>284</td>
+<td>13</td>
+<td>pass</td>
+<td>keep</td>
+<td>used; owns spec shape and comment round-trip</td>
+</tr>
+<tr>
+<td>spec-interview</td>
+<td>on</td>
+<td>3220</td>
+<td>406</td>
+<td>0*</td>
+<td>fail: drips 2-4 Qs per round (owner's bundle rule)</td>
+<td>rethink</td>
+<td>owner's rule is 1-2 rounds of 10-20; merge with spec-interview-research and adopt interview-me's bundle protocol</td>
+</tr>
+<tr>
+<td>spec-interview-research</td>
+<td>on</td>
+<td>3456</td>
+<td>495</td>
+<td>0*</td>
+<td>fail: drips 2-4 Qs per round (owner's bundle rule)</td>
+<td>rethink</td>
+<td>near-copy of spec-interview with another question bank; merge-into spec-interview</td>
+</tr>
+<tr>
+<td>strategic-communication</td>
+<td>on</td>
+<td>6648</td>
+<td>378</td>
+<td>11</td>
+<td>pass (outline)</td>
+<td>keep</td>
+<td>used; routes to fitting framework</td>
+</tr>
+<tr>
+<td>sweep-ai-safety</td>
+<td>on</td>
+<td>8341</td>
+<td>143</td>
+<td>0*</td>
+<td>pass (outline)</td>
+<td>keep</td>
+<td>cheap description; script plus source registry</td>
+</tr>
+<tr>
+<td>things3</td>
+<td>on</td>
+<td>11332</td>
+<td>420</td>
+<td>9</td>
+<td>pass (outline)</td>
+<td>keep</td>
+<td>used</td>
+</tr>
+<tr>
+<td>tikz-diagrams</td>
+<td>on</td>
+<td>3767</td>
+<td>473</td>
+<td>0*</td>
+<td>pass (outline)</td>
+<td>keep</td>
+<td>paper-time tool (pdflatex not found on this Mac)</td>
+</tr>
+<tr>
+<td>tufte-data-viz</td>
+<td>on</td>
+<td>15379</td>
+<td>390</td>
+<td>0*</td>
+<td>fail: dogma vs house style</td>
+<td>rethink</td>
+<td>mandates no gridlines, serif, off-white, which contradict house-plots' pastel soft grid; fold data-ink checks into house-plots</td>
+</tr>
+<tr>
+<td>update-auto-mode</td>
+<td>off</td>
+<td>12338</td>
+<td>412</td>
+<td>0</td>
+<td>pass</td>
+<td>archive</td>
+<td>already off; move the two-gate table to a doc if wanted</td>
+</tr>
+<tr>
+<td>use-spark</td>
+<td>on</td>
+<td>68951</td>
+<td>280</td>
+<td>0*</td>
+<td>pass (outline)</td>
+<td>archive</td>
+<td>removed 2026-08-26, came back in sync commit 8ebb27c0 today; 69 KB; Gmail connector is the mail path</td>
+</tr>
+<tr>
+<td>why</td>
+<td>on</td>
+<td>4945</td>
+<td>649</td>
+<td>0*</td>
+<td>pass</td>
+<td>trim-description</td>
+<td>sound epistemics; new 2026-11-03; 649 B description</td>
+</tr>
+<tr>
+<td>wrap-up</td>
+<td>user</td>
+<td>10608</td>
+<td>192</td>
+<td>0</td>
+<td>pass</td>
+<td>keep</td>
+<td>typed by the tmux-resume nudge</td>
+</tr>
+<tr>
+<td>write-prose</td>
+<td>on</td>
+<td>1564</td>
+<td>226</td>
+<td>7</td>
+<td>pass</td>
+<td>keep</td>
+<td>used; commissions the writer model, distinct from clear-writing</td>
+</tr>
+<tr>
+<td>verification-planning</td>
+<td>on</td>
+<td>1621</td>
+<td>283</td>
+<td>0</td>
+<td>fail: ceremony, no method</td>
+<td>rethink</td>
+<td>&quot;EnterPlanMode for everything&quot; gives no verification method; CLAUDE.md already holds the line; blast-radius and diagnosing-bugs carry method</td>
+</tr>
+</tbody>
+</table>
+<h3 id="merge-groups">Merge groups</h3>
+<ul>
+<li><strong>spec-interview + spec-interview-research</strong>: one interview skill with two question banks, using interview-me's bundle protocol. interview-me stays separate because it stress-tests a written plan.</li>
+<li><strong>openrouter-fusion into council</strong>: council already chooses the channel. The OpenRouter HTTP notes become a council reference file.</li>
+<li><strong>review-pr-queue into babysit-pr</strong>: queue mode becomes a babysit-pr reference. This also fixes babysit-pr's pointer to a skill that is off.</li>
+<li><strong>commit into commit-push-sync</strong>: add a commit-only mode and keep the &quot;why, not what&quot; message rule.</li>
+<li><strong>tufte-data-viz into house-plots</strong>: keep the data-ink checks and drop the style rules that conflict with the house style. Artifact charts stay with the built-in <code>dataviz</code>.</li>
+</ul>
+<p>Checked and kept separate:</p>
+<ul>
+<li><strong>clear-writing, write-prose, review-draft and reduce-ambiguity</strong> do different jobs: the standard router, commissioning the writer model, the critic panel, and the misread check. Each routes to the others.</li>
+<li><strong>catch-me-up and debrief</strong>: one is a chat reply, the other is a reviewable page.</li>
+<li><strong>land, merge-worktree and commit-push-sync</strong>: land calls the other two.</li>
+<li><strong>read-paper and review-paper</strong>: one reads someone else's paper, the other critiques your own draft.</li>
+</ul>
+<h3 id="other-findings">Other findings</h3>
+<ul>
+<li><strong>Description budget, ~70% confident on the mechanism.</strong> The 59 skills with <code>load = on</code> carry 21.2 KB of descriptions; the listing dropped the description of about 19 of them in this session, so the model probably could not auto-invoke those. They were debrief, evidence-packs, fast-cli, inspect-ai-evals, land, mats-slurm, openrouter-fusion, research-loop, results-artifact, review-paper, server-storage-tiering, slidev, spec-interview, spec-interview-research, sweep-ai-safety, tikz-diagrams, tufte-data-viz, use-spark and why. Trimming descriptions should bring some of them back.</li>
+<li><strong>use-spark came back once</strong> after a deliberate removal. It is likely written to <code>~/.claude/skills</code> by the Spark app, and that path is this repo through the symlink. Archiving it alone may not hold.</li>
+</ul>
+</div></div>
+
+</div>
+</div>
+
+<script>
+const tocLinks = Array.from(document.querySelectorAll(".toc a"));
+const targets = tocLinks
+  .map((a) => ({ a, el: document.getElementById(a.getAttribute("href").slice(1)) }))
+  .filter((t) => t.el);
+if ("IntersectionObserver" in window && targets.length) {
+  const io = new IntersectionObserver((entries) => {
+    entries.forEach((e) => {
+      if (!e.isIntersecting) return;
+      const hit = targets.find((t) => t.el === e.target);
+      if (!hit) return;
+      tocLinks.forEach((a) => a.classList.remove("on"));
+      hit.a.classList.add("on");
+    });
+  }, { rootMargin: "-12% 0px -75% 0px" });
+  targets.forEach((t) => io.observe(t.el));
+}
+</script>
+<style>
+.page-tools{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;margin:0 0 1.4rem;font-size:.86rem}
+.page-tools:not(:has(> :not([hidden]))){display:none}
+.unseen-sum,.page-comment,.seen-btn,.chip{font:inherit}
+.unseen-sum::after,.page-comment::after,.seen-btn::after,.chip::after{content:attr(data-label)}
+.unseen-sum{color:var(--soft);text-decoration:none}
+.unseen-sum[href]{color:var(--accent);text-decoration:underline;text-underline-offset:2px}
+.page-comment,.seen-btn{background:var(--panel);color:var(--soft);border:1px solid var(--rule);
+ border-radius:999px;padding:.12rem .7rem;cursor:pointer;font-size:.78rem;line-height:1.5}
+.page-comment:hover,.seen-btn:hover{border-color:var(--accent);color:var(--accent)}
+.seen-btn[aria-pressed="true"]{color:var(--good);border-color:var(--good);background:var(--good-bg)}
+.chip{display:inline-block;font-size:.66rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;
+ padding:.06rem .5rem;border-radius:999px;vertical-align:middle;line-height:1.6;margin-left:.5rem}
+.chip-call{background:var(--accent-bg);color:var(--accent);border:1px solid var(--accent)}
+.seen-badge[data-state="new"]{background:var(--good-bg);color:var(--good);border:1px solid var(--good)}
+.seen-badge[data-state="changed"]{background:var(--mark);color:var(--ink);border:1px solid var(--rule)}
+.sec{display:grid;grid-template-columns:auto minmax(0,1fr) auto;column-gap:.4rem;align-items:center;
+ border-top:1px solid var(--rule);margin-top:2.4rem;padding-top:.3rem}
+.sec>h2{margin:.5rem 0;padding:0;border:0}
+.sec>.sec-body{grid-column:1/-1;min-width:0}
+.sec-tools{display:flex;gap:.3rem;align-items:center;justify-self:end}
+.sec-toggle{width:1.6rem;height:1.6rem;border:0;background:none;color:var(--soft);cursor:pointer;
+ border-radius:5px;padding:0;font-size:.85rem}
+.sec-toggle::before{content:"\25BE";display:inline-block;transition:transform .12s}
+.sec-toggle[aria-expanded="false"]::before{transform:rotate(-90deg)}
+.sec-toggle:hover{background:var(--code);color:var(--ink)}
+.sec-toggle:focus-visible,.seen-btn:focus-visible,.page-comment:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+/* An author display rule beats the user-agent [hidden] rule, so restate it. */
+.sec-body[hidden],.chip[hidden],.page-comment[hidden],.unseen-sum[hidden]{display:none}
+@media print{.sec-body[hidden]{display:block}.sec-toggle,.sec-tools,.page-tools{display:none}}
+details.lower-tray>summary{color:var(--soft);font-weight:600}
+.diff-wrap{margin:1rem 0}
+.diff-wrap details.diff-file{padding:0;overflow:hidden}
+.diff-wrap details.diff-file>summary{margin:0;font-weight:600}
+.diff-wrap details.diff-file[open]>summary{margin:0}
+.diff-wrap details.diff-file>summary code{background:none;padding:0;font-size:.85rem}
+.diff-stat{font-size:.78rem;font-weight:600;margin-left:.4rem}
+.diff-stat .dsa{color:var(--good)} .diff-stat .dsd{color:var(--bad)}
+pre.diff{padding:0;margin:0;font-size:.8rem;line-height:1.45}
+.diff-wrap>pre.diff{border-radius:7px}
+details.diff-file pre.diff{border:0;border-radius:0}
+pre.diff>code{display:inline-block;min-width:100%;padding:.35rem 0}
+.dl{display:block;padding-right:.9rem;white-space:pre}
+.dl .ln{display:inline-block;width:3.4em;padding-right:.55em;text-align:right;color:var(--soft);
+ user-select:none;-webkit-user-select:none;opacity:.75}
+.dl .ln::before{content:attr(data-n)}
+.dl .ds{display:inline-block;width:1.5em;text-align:center;font-weight:700}
+.dl-add{background:var(--good-bg)} .dl-add .ds{color:var(--good)}
+.dl-del{background:var(--bad-bg)} .dl-del .ds{color:var(--bad)}
+.dl-hunk{background:var(--panel);color:var(--accent);padding-left:.6rem;
+ border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+.dl-hunk .ln{display:none}
+.dl-meta{color:var(--soft);font-style:italic;padding-left:.6rem}
+.dl-meta .ln{display:none}
+</style>
+<script>
+(function () {
+  "use strict";
+  function lsGet(k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { window.localStorage.setItem(k, v); } catch (e) {} }
+  function lsDel(k) { try { window.localStorage.removeItem(k); } catch (e) {} }
+  function capability(name) {
+    // `use()` resolves a namespace or null; a page with no viewer has no
+    // window.claude at all. Every capability member is reached through it.
+    var c = window.claude;
+    if (!c || typeof c.use !== "function") return Promise.resolve(null);
+    try { return Promise.resolve(c.use(name)).catch(function () { return null; }); }
+    catch (e) { return Promise.resolve(null); }
+  }
+
+  function init() {
+    // The page key, read at run time off the page root (it is user input, so
+    // it is never interpolated into this script).
+    var root = document.querySelector("[data-md2a]");
+    var KEY = (root && root.dataset.key) || ("annot:" + document.title);
+    var FOLD = "md2a-fold:" + KEY + ":";
+    var SEEN = "md2a-seen:" + KEY;
+    var secs = Array.prototype.slice.call(document.querySelectorAll(".doc .sec[data-sec]"));
+    function part(sec, sel) { return sec.querySelector(":scope > " + sel); }
+
+    // -- Collapsible sections --
+    function setOpen(sec, open, remember) {
+      part(sec, ".sec-body").hidden = !open;
+      part(sec, ".sec-toggle").setAttribute("aria-expanded", open ? "true" : "false");
+      if (!remember) return;
+      if (open) lsDel(FOLD + sec.dataset.sec); else lsSet(FOLD + sec.dataset.sec, "closed");
+    }
+    function isOpen(sec) { return !part(sec, ".sec-body").hidden; }
+    secs.forEach(function (sec) {
+      // Set every section explicitly: a saved copy of the page may carry the
+      // state it was saved in, and a reader with no storage starts open.
+      setOpen(sec, lsGet(FOLD + sec.dataset.sec) !== "closed", false);
+      part(sec, ".sec-toggle").addEventListener("click", function () { setOpen(sec, !isOpen(sec), true); });
+    });
+
+    // A link into a closed section or a folded tray opens what hides it,
+    // before the browser scrolls, so the jump lands.
+    function reveal(el) {
+      for (var n = el; n && n !== document.body; n = n.parentElement) {
+        if (n.tagName === "DETAILS" && !n.open) n.open = true;
+        if (n.classList && n.classList.contains("sec") && !isOpen(n)) setOpen(n, true, true);
+      }
+    }
+    function targetOf(hash) {
+      if (!hash || hash.length < 2) return null;
+      try { return document.getElementById(decodeURIComponent(hash.slice(1))); } catch (e) { return null; }
+    }
+    document.addEventListener("click", function (ev) {
+      var a = ev.target.closest && ev.target.closest('a[href^="#"]');
+      var t = a && targetOf(a.getAttribute("href"));
+      if (t) reveal(t);
+    }, true);
+    function revealHash() { var t = targetOf(location.hash); if (t) { reveal(t); t.scrollIntoView(); } }
+    window.addEventListener("hashchange", revealHash);
+    revealHash();
+
+
+    // -- Seen marks: {sectionId: hash} per reader --
+    // "" is the unseen tombstone: a merge write can set a key but not delete
+    // one, so marking a section unseen writes "" and every read treats "" as
+    // no mark.
+    function clean(v) {
+      var out = {};
+      if (!v || typeof v !== "object" || Array.isArray(v)) return out;
+      Object.keys(v).forEach(function (k) { if (typeof v[k] === "string") out[k] = v[k]; });
+      return out;
+    }
+    function readMarks(k) { try { return clean(JSON.parse(lsGet(k) || "null")); } catch (e) { return {}; } }
+    function over(base, top) {
+      var out = {}, k;
+      for (k in base) out[k] = base[k];
+      for (k in top) out[k] = top[k];
+      return out;
+    }
+    // mode: "connecting" until the db answers, then "db", or "local" when
+    // there is no db for this reader or the db refused a write.
+    var mode = "connecting", local = readMarks(SEEN);
+    // remote: the reader's db document as last delivered. pending: clicks not
+    // yet confirmed by the db. overrides: marks the db refused, kept per
+    // reader and laid over the db document on every later visit.
+    var remote = {}, pending = {}, overrides = {}, OVER = null, doc = null, unsub = null, writing = false;
+    var HOLDER = "md2a-" + Math.random().toString(36).slice(2);
+    function current() {
+      if (mode === "connecting") return over(local, pending);
+      if (mode === "local" && !OVER) return local;
+      return over(over(remote, overrides), pending);
+    }
+    var summary = document.querySelector(".doc .unseen-sum");
+    function stateOf(sec) {
+      var m = current()[sec.dataset.sec];
+      return !m ? "new" : m === sec.dataset.hash ? "seen" : "changed";
+    }
+    function paint() {
+      var todo = [], counts = { "new": 0, changed: 0 };
+      secs.forEach(function (sec) {
+        var st = stateOf(sec), badge = part(sec, ".sec-tools .seen-badge"), btn = part(sec, ".sec-tools .seen-btn");
+        sec.dataset.seen = st;
+        badge.dataset.state = st;
+        badge.dataset.label = st === "new" ? "New" : st === "changed" ? "Changed" : "";
+        badge.hidden = st === "seen";
+        btn.setAttribute("aria-pressed", st === "seen" ? "true" : "false");
+        btn.dataset.label = st === "seen" ? "Seen" : "Mark seen";
+        btn.setAttribute("aria-label", st === "seen" ? "Seen. Click to mark unseen" : "Mark seen");
+        if (st !== "seen") { todo.push(sec); counts[st]++; }
+      });
+      if (!summary || !secs.length) return;
+      summary.hidden = false;
+      if (!todo.length) {
+        summary.removeAttribute("href");
+        summary.dataset.label = "All sections seen";
+      } else {
+        var bits = [];
+        if (counts["new"]) bits.push(counts["new"] + " new");
+        if (counts.changed) bits.push(counts.changed + " changed");
+        summary.href = "#" + todo[0].dataset.sec;
+        summary.dataset.label = bits.join(", ") + " \u00b7 go to the first";
+      }
+      summary.setAttribute("aria-label", summary.dataset.label);
+    }
+    function setLocal(id, v) {
+      if (v) local[id] = v; else delete local[id];
+      lsSet(SEEN, JSON.stringify(local));
+    }
+
+    // The db document is read through one subscription that keeps every
+    // snapshot, and written only from a click, one write at a time, as a
+    // merge of just the keys that changed -- so two devices marking
+    // different sections never undo each other.
+    function useLocal() {
+      // A refused write: keep this reader's marks in this browser from now
+      // on, and stop listening, so no later snapshot takes them back.
+      mode = "local";
+      if (unsub) { try { unsub(); } catch (e) {} unsub = null; }
+      overrides = over(overrides, pending);
+      pending = {};
+      if (OVER) lsSet(OVER, JSON.stringify(overrides));
+      paint();
+    }
+    function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+    function writeDelta(delta) {
+      return doc.update({ marks: delta }).catch(function (e) {
+        if (!e || e.code !== "invalid_argument") throw e;
+        // No document yet (update needs one). Create it under a short lease,
+        // the store's set-if-absent pattern, so two devices creating it at
+        // once cannot replace each other's first mark.
+        return doc.acquire({ holder: HOLDER, ttlMs: 3000 }).then(function (r) {
+          if (!r || !r.acquired) return wait(1500).then(function () { return doc.update({ marks: delta }); });
+          return doc.get().then(function (snap) {
+            return snap.exists ? doc.update({ marks: delta }) : doc.set({ marks: delta });
+          });
+        });
+      });
+    }
+    function pump() {
+      if (mode !== "db" || writing || !Object.keys(pending).length) return;
+      var delta = over({}, pending);
+      writing = true;
+      Promise.resolve().then(function () { return writeDelta(delta); }).then(function () {
+        writing = false;
+        var changed = false;
+        Object.keys(delta).forEach(function (k) {
+          if (pending[k] === delta[k]) delete pending[k];
+          if (k in overrides) { delete overrides[k]; changed = true; }
+        });
+        if (changed && OVER) lsSet(OVER, JSON.stringify(overrides));
+        // A snapshot that arrived during the write was masked by the pending
+        // mark; once that mark is acknowledged, the snapshot is what shows.
+        paint();
+        pump();
+      }, function () { writing = false; useLocal(); });
+    }
+    Promise.all([capability("db"), capability("user")]).then(function (r) {
+      var db = r[0], user = r[1];
+      if (!db || !user || typeof db.doc !== "function" || typeof user.id !== "function") return null;
+      return user.id().then(function (uid) {
+        if (typeof uid !== "string" || !uid) return null;
+        try { doc = db.doc("seen/" + uid); } catch (e) { return null; }
+        OVER = "md2a-seen-over:" + KEY + ":" + uid;
+        overrides = readMarks(OVER);
+        return new Promise(function (resolve) {
+          unsub = doc.onSnapshot(function (snap) {
+            if (mode === "local") return;
+            remote = snap.exists ? clean((snap.data() || {}).marks) : {};
+            if (mode === "connecting") {
+              mode = "db";
+              resolve(true);
+              // Clicks made while connecting are written now, outside this
+              // callback; they are still the reader's own gestures.
+              setTimeout(pump, 0);
+            }
+            paint();
+          }, function () {
+            if (mode === "connecting") { doc = null; OVER = null; resolve(null); }
+            else if (mode === "db") useLocal();
+          });
+        });
+      });
+    }).catch(function () { return null; }).then(function (ok) {
+      if (ok || mode !== "connecting") return;
+      mode = "local";
+      OVER = null;
+      pending = {};
+      paint();
+    });
+
+    secs.forEach(function (sec) {
+      part(sec, ".sec-tools .seen-btn").addEventListener("click", function () {
+        var id = sec.dataset.sec, v = stateOf(sec) === "seen" ? "" : sec.dataset.hash;
+        if (mode === "local" && OVER) {
+          overrides[id] = v;
+          lsSet(OVER, JSON.stringify(overrides));
+        } else if (mode === "local") {
+          setLocal(id, v);
+        } else {
+          pending[id] = v;
+          // Until the db answers, the plain local copy is the record, so a
+          // reload before then keeps the click.
+          if (mode === "connecting") setLocal(id, v);
+          pump();
+        }
+        paint();
+      });
+    });
+    paint();
+
+    // -- Page-level comment --
+    var cbtn = document.querySelector(".doc .page-comment");
+    if (cbtn) capability("comments").then(function (comments) {
+      if (!comments || typeof comments.openComposer !== "function") return;
+      cbtn.hidden = false;
+      cbtn.addEventListener("click", function () {
+        var target = document.querySelector(".doc h1") || document.querySelector(".doc");
+        Promise.resolve().then(function () { return comments.openComposer({ element: target }); })
+          .catch(function (e) { if (e && e.code === "unavailable") cbtn.hidden = true; });
+      });
+    });
+
+    // -- Keyboard shortcut: "c" opens the viewer's native comment composer --
+    // On the selected text if there is a selection inside the page, else on the
+    // nearest section heading above the viewport's top third. Never while the
+    // reader is typing (inputs, textareas, contenteditable).
+    capability("comments").then(function (comments) {
+      if (!comments || typeof comments.openComposer !== "function") return;
+      document.addEventListener("keydown", function (ev) {
+        if (ev.key !== "c" || ev.metaKey || ev.ctrlKey || ev.altKey || ev.repeat) return;
+        var t = ev.target;
+        if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+        var doc = document.querySelector(".doc") || document.body;
+        var sel = window.getSelection && window.getSelection();
+        var target;
+        if (sel && sel.rangeCount && !sel.isCollapsed && doc.contains(sel.getRangeAt(0).commonAncestorContainer)) {
+          target = { range: sel.getRangeAt(0) };
+        } else {
+          var heads = doc.querySelectorAll("h1, h2, h3"), pick = heads[0], line = window.innerHeight / 3;
+          for (var i = 0; i < heads.length; i++) { if (heads[i].getBoundingClientRect().top <= line) pick = heads[i]; }
+          target = { element: pick || doc };
+        }
+        ev.preventDefault();
+        Promise.resolve().then(function () { return comments.openComposer(target); }).catch(function () {});
+      });
+    });
+  }
+  // After DOMContentLoaded, so the page snapshot PAGE_ASSETS takes as its
+  // script starts is the clean page rather than this reader's folded state.
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+})();
+</script>
+<style>
+/* The bullet is dropped only inside an UNORDERED list: a bare `li.antask` also
+   reaches an ordered checklist, where `list-style:none` would delete the step
+   numbers the author wrote the list as a numbered one to keep. */
+ul>li.antask{list-style:none}
+.anstate{display:inline-flex;align-items:baseline;gap:.45em}
+.anstatebox{flex:none;align-self:center;width:1em;height:1em;accent-color:var(--accent);cursor:pointer}
+.anstatebtn{flex:none;background:var(--code);color:var(--ink);border:1px solid var(--rule);
+ border-radius:999px;padding:.05em .6em;font:inherit;font-size:.8em;font-weight:650;
+ white-space:nowrap;cursor:pointer}
+.anstatebtn:hover{border-color:var(--accent);color:var(--accent)}
+.anstatebtn:focus-visible,.anstatebox:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.md2a-page{max-width:48rem;margin:3rem auto 5rem;padding:0 1rem;font-size:.86rem;color:var(--soft)}
+.md2a-bar{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
+.md2a-btn{background:transparent;color:var(--soft);border:1px solid var(--rule);border-radius:5px;
+ padding:.3rem .75rem;font:inherit;font-weight:600;cursor:pointer}
+.md2a-btn:hover{border-color:var(--accent);color:var(--accent)}
+.md2a-btn[disabled]{opacity:.45;cursor:default}
+.md2a-ok{background:var(--good-bg);color:var(--good);padding:.2rem .55rem;border-radius:5px}
+.md2a-warn{background:var(--bad);color:#fff;padding:.2rem .55rem;border-radius:5px}
+.md2a-lost{margin:0 0 .6rem}
+.md2a-lost[hidden]{display:none}
+@media print{.md2a-page{display:none}}
+</style>
+<div class="md2a-page" data-md2a="v1" data-key="review-context-prune-review">
+<p class="md2a-lost" id="md2aLost" role="status" hidden><span class="md2a-warn">This browser did not store some ticks</span> &mdash; they show on this page until you close it.</p>
+<div class="md2a-bar">
+  <span>This page</span>
+  <button class="md2a-btn" id="md2aDownload" type="button" hidden>Download HTML</button>
+  <button class="md2a-btn" id="md2aCopy" type="button">Copy HTML</button>
+  <span id="md2aToast"></span>
+</div>
+</div>
+<script>
+(function () {
+"use strict";
+// The page as parsed, taken before this script restores a tick or the review
+// script folds a section: those are one reader's state, not the page.
+var PAGE_HTML = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
+var $ = function (id) { return document.getElementById(id); };
+var root = document.querySelector("[data-md2a]");
+var KEY = (root && root.dataset.key) || ("annot:" + document.title);
+
+// `getItem` cannot say WHY it returned null: a missing key and a read the
+// browser refused look identical, and reading a refusal as "nothing stored"
+// would blank a tick nobody unticked. A read that cares compares to FAILED.
+var FAILED = {};
+function lsRead(k) { try { return localStorage.getItem(k); } catch (e) { return FAILED; } }
+function lsSet(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } }
+
+// ---- task-list state -------------------------------------------------------
+// One key per control, `an-state:<key>:<id>`. Two tabs ticking different items
+// write different keys, so there is nothing to reconcile; two tabs ticking the
+// same item resolve last-writer-wins. No write is derived from a read, so a
+// stale or failed read cannot clobber another control's value.
+var STATES = "an-states:" + KEY;           // the older shared document, read only
+var STATE_PREFIX = "an-state:" + KEY + ":";
+function stateKeyOf(id) { return STATE_PREFIX + id; }
+function stateIdOf(key) {
+  return (typeof key === "string" && key.indexOf(STATE_PREFIX) === 0)
+    ? key.slice(STATE_PREFIX.length) : null;
+}
+function readStateKey(id) { return lsRead(stateKeyOf(id)); }
+// An id with no per-item value falls back to the shared document an older
+// layer wrote. It is read where it lies, never written or deleted, so there is
+// no migration pass to finish and a rolled-back page still finds every tick.
+function readState(id) {
+  var v = readStateKey(id);
+  if (v !== null) return v;                 // a stored value, or FAILED
+  var raw = lsRead(STATES), d = null;
+  if (raw === FAILED) return FAILED;
+  try { d = JSON.parse(raw || "null"); } catch (e) {}
+  return (d && typeof d === "object" && !Array.isArray(d) && typeof d[id] === "string") ? d[id] : null;
+}
+var pendingStates = {};   // id -> value this tab wrote that the store did not take
+var stateDefaults = {};   // id -> the value the document itself shipped
+function hasPending() { return Object.keys(pendingStates).length > 0; }
+function showLost() { $("md2aLost").hidden = !hasPending(); }
+// THE WRITE RULE: write the one key this control owns, then read that key
+// back. `setItem` returning is not evidence -- a browser that silently drops
+// the write would otherwise hide the loss -- so the warning comes from what
+// the store holds afterwards.
+function writeState(id, value) {
+  lsSet(stateKeyOf(id), value);
+  if (readStateKey(id) === value) delete pendingStates[id];
+  else pendingStates[id] = value;
+  paintStateId(id);
+  showLost();
+}
+// Pending over stored over the document's own value.
+function paintState(u) {
+  var id = u.dataset.anStateId;
+  if (!stateDefaults.hasOwnProperty(id)) stateDefaults[id] = stateValue(u);
+  var v = pendingStates.hasOwnProperty(id) ? pendingStates[id] : readState(id);
+  // A failed read says nothing about the stored value: leave what is shown.
+  if (v === FAILED) return;
+  if (typeof v !== "string" || !applyState(u, v)) applyState(u, stateDefaults[id]);
+}
+function stateUnits() { return Array.prototype.slice.call(document.querySelectorAll("[data-an-state-id]")); }
+function paintStateId(id) {
+  stateUnits().forEach(function (u) { if (u.dataset.anStateId === id) paintState(u); });
+}
+function syncStateDom() { stateUnits().forEach(paintState); }
+function stateSetOf(unit) {
+  var raw = unit.getAttribute("data-an-states");
+  if (!raw) return null;
+  var a; try { a = JSON.parse(raw); } catch (e) { return null; }
+  return (Array.isArray(a) && a.length) ? a : null;
+}
+function stateLabel(unit) {
+  var l = unit.querySelector(".anstatelabel");
+  return ((l ? l.textContent : unit.textContent) || "").trim().replace(/\s+/g, " ");
+}
+function stateValue(unit) {
+  var box = unit.querySelector(".anstatebox");
+  if (box) return box.checked ? "x" : " ";
+  var b = unit.querySelector(".anstatebtn");
+  return b ? (b.dataset.anState || "") : "";
+}
+// A value outside the control's set is refused rather than shown: a rebuilt
+// page can meet a key written under a different state set.
+function applyState(unit, value) {
+  var box = unit.querySelector(".anstatebox");
+  if (box) {
+    if (value !== "x" && value !== " ") return false;
+    box.checked = value === "x";
+    return true;
+  }
+  var b = unit.querySelector(".anstatebtn"), set = stateSetOf(unit);
+  if (!b || !set || set.indexOf(value) < 0) return false;
+  b.dataset.anState = value;
+  b.textContent = value;
+  b.setAttribute("aria-label", stateLabel(unit) + ": " + value);
+  return true;
+}
+function wireStates() {
+// `annotate-html` on this page injects the old layer after this script, and
+// the layer wires the same controls; two owners would advance one button
+// twice per click. The layer then owns them.
+if (document.querySelector("[data-annotation-layer]")) return;
+stateUnits().forEach(function (unit) {
+  var id = unit.dataset.anStateId;
+  var box = unit.querySelector(".anstatebox"), btn = unit.querySelector(".anstatebtn");
+  // Read before anything stored is applied: the author's own `[x]`.
+  stateDefaults[id] = stateValue(unit);
+  if (box) {
+    box.setAttribute("aria-label", stateLabel(unit));
+    box.addEventListener("change", function () { writeState(id, box.checked ? "x" : " "); });
+    return;
+  }
+  if (!btn) return;
+  var set = stateSetOf(unit) || [];
+  if (set.length && set.indexOf(stateDefaults[id]) < 0) stateDefaults[id] = set[0];
+  // A <button> fires click on Enter and Space, so cycling needs no key handler.
+  btn.addEventListener("click", function () {
+    if (!set.length) return;
+    var next = set[(set.indexOf(btn.dataset.anState) + 1) % set.length];
+    if (!applyState(unit, next)) return;
+    writeState(id, next);
+  });
+});
+syncStateDom();
+window.addEventListener("storage", onStorage);
+window.addEventListener("beforeunload", onBeforeUnload);
+}
+// A second tab's write is authoritative for the one control it carried. A null
+// key is `localStorage.clear()` in the other tab, which takes every key.
+function onStorage(e) {
+  var id = stateIdOf(e.key);
+  if (e.key !== null && id === null) return;
+  (id === null ? Object.keys(pendingStates) : [id]).forEach(function (k) {
+    if (pendingStates.hasOwnProperty(k) && readStateKey(k) === pendingStates[k]) delete pendingStates[k];
+  });
+  if (id === null) syncStateDom(); else paintStateId(id);
+  showLost();
+}
+// A tick the store refused lives only in this tab, so closing it asks first.
+function onBeforeUnload(e) {
+  if (!hasPending()) return;
+  e.preventDefault();
+  e.returnValue = "";
+}
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", wireStates);
+else wireStates();
+
+// ---- this page as HTML -----------------------------------------------------
+function pageFilename() {
+  var slug = (document.title || "page").toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80);
+  return (slug || "page") + ".html";
+}
+function toast(html, ms) {
+  var t = $("md2aToast"); t.innerHTML = html;
+  setTimeout(function () { t.innerHTML = ""; }, ms || 2400);
+}
+// In the viewer, Download works only through the `downloads` capability (the
+// owner, on a page published with it); without it the button shows disabled
+// and points at Copy HTML, since an `<a download>` is inert in the viewer's
+// sandbox. With no `window.claude` the page is a local file, where it works.
+var downloads = null, dlBtn = $("md2aDownload");
+function downloadUnavailable() {
+  dlBtn.hidden = false; dlBtn.disabled = true;
+  dlBtn.textContent = "Download HTML (not available here)";
+  dlBtn.title = "This viewer does not let the page save files. Copy HTML works everywhere.";
+}
+function saveLocally() {
+  var url = URL.createObjectURL(new Blob([PAGE_HTML], { type: "text/html" }));
+  var a = document.createElement("a");
+  a.href = url; a.download = pageFilename();
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+}
+if (window.claude && typeof window.claude.use === "function") {
+  Promise.resolve().then(function () { return window.claude.use("downloads"); })
+    .then(function (d) { if (d) { downloads = d; dlBtn.hidden = false; } else downloadUnavailable(); },
+          downloadUnavailable);
+} else {
+  dlBtn.hidden = false;
+}
+dlBtn.addEventListener("click", function () {
+  if (!downloads) { if (!dlBtn.disabled) saveLocally(); return; }
+  Promise.resolve().then(function () { return downloads.save({ filename: pageFilename(), data: PAGE_HTML }); })
+    .then(function (r) { if (r && r.status === "saved") toast('<span class="md2a-ok">saved</span>'); },
+          function (e) {
+            var code = e && e.code;
+            if (code === "declined") return;
+            if (code === "rate_limited") { toast('<span class="md2a-warn">a save prompt is already open</span>', 3000); return; }
+            downloadUnavailable();
+            toast('<span class="md2a-warn">download unavailable here — use Copy HTML</span>', 4000);
+          });
+});
+$("md2aCopy").addEventListener("click", function () {
+  function fallback() {
+    var ta = document.createElement("textarea"), ok = false;
+    ta.value = PAGE_HTML;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed"; ta.style.top = "0"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select();
+    try { ok = document.execCommand("copy") === true; } catch (e) { ok = false; }
+    ta.remove();
+    return ok;
+  }
+  function report(ok) {
+    toast(ok ? '<span class="md2a-ok">page HTML copied</span>'
+             : '<span class="md2a-warn">clipboard blocked here</span>', ok ? 2400 : 4000);
+  }
+  var p;
+  try { p = navigator.clipboard.writeText(PAGE_HTML); } catch (e) { report(fallback()); return; }
+  Promise.resolve(p).then(function () { report(true); }, function () { report(fallback()); });
+});
+})();
+</script>
