@@ -6,7 +6,7 @@
 	<dict>
 		<key>Resources/Assets.car</key>
 		<data>
-		v/cUTW/MjjeZnBDY+nJf5zmdFJI=
+		m9+aiKE+cyfdcPMeP/og4+uF40Q=
 		</data>
 		<key>Resources/DockArtwork-26-1.plist</key>
 		<data>
@@ -28,13 +28,17 @@
 		<data>
 		7c2ULrbY9kX+MtGCVC+OOjyrotQ=
 		</data>
+		<key>Resources/FestiveLights.metallib</key>
+		<data>
+		WymH4kvTm0Iz1ukIYJbLMXQT1jA=
+		</data>
 		<key>Resources/LICENSES/Inkwash.txt</key>
 		<data>
 		Kv/pR/igE0NA6W6OO/fZqVwIBfw=
 		</data>
 		<key>Resources/Package_SkyPermissions.bundle/Contents/Info.plist</key>
 		<data>
-		1PIMJKAh57dxdUknIVwZR0GOw3Y=
+		dhTDSikBISHAXq9pfzYcI6CgVUU=
 		</data>
 		<key>Resources/Package_SkyPermissions.bundle/Contents/Resources/Assets.car</key>
 		<data>
@@ -50,7 +54,7 @@
 		</data>
 		<key>Resources/Skydive_Skydive.bundle/Contents/Info.plist</key>
 		<data>
-		w1fNJP+Rr3NLj1sOp24R4rcrixc=
+		Mq9ajL8JrRqrg2w/qyXRMsdRdjw=
 		</data>
 		<key>Resources/Skydive_Skydive.bundle/Contents/Resources/Assets.car</key>
 		<data>
@@ -84,9 +88,17 @@
 		<data>
 		Is5VjVeiSJa8kJNOgqTB0k1S+D4=
 		</data>
+		<key>Resources/Skydive_Skydive.bundle/Contents/Resources/Shaders/SnowGlobe.metal</key>
+		<data>
+		7zZPgI2XLB+dmbnJD9EwV+COTFc=
+		</data>
 		<key>Resources/Skydive_Skydive.bundle/Contents/Resources/SkydiveMark.svg</key>
 		<data>
 		4/Qw1TVyA7m/BI6ZTbL6GUCGRC0=
+		</data>
+		<key>Resources/Skydive_Skydive.bundle/Contents/Resources/SkydiveStopping.mov</key>
+		<data>
+		O05CHjmtMFYy1r3aJ96sn1WjHeg=
 		</data>
 		<key>Resources/Skydive_Skydive.bundle/Contents/Resources/SkydiveWelcome.mov</key>
 		<data>
@@ -106,7 +118,7 @@
 		</data>
 		<key>Resources/Skydive_Skydive.bundle/Contents/_CodeSignature/CodeResources</key>
 		<data>
-		l3H0IrRAb6pggw+qIcCgrz2GNE4=
+		0Ox+1GaOLv/dCPTJbDklNDn6Fb4=
 		</data>
 		<key>Resources/SubmittedInk.metallib</key>
 		<data>
@@ -135,7 +147,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			y57du2e1eFlZgoS0SD5BLT5NUmk+VhkHju9F2c6jkWk=
+			pF+f11bi90Omj5jouooMwDpgCUVKPQkYfEkIip0WJcw=
 			</data>
 		</dict>
 		<key>Resources/DockArtwork-26-1.plist</key>
@@ -173,6 +185,13 @@
 			K5cwlF5toRmQ2GG8xctTRiIcqmJ9xOswx79Ui9DnclU=
 			</data>
 		</dict>
+		<key>Resources/FestiveLights.metallib</key>
+		<dict>
+			<key>hash2</key>
+			<data>
+			n1WKgTF6OFR/VY5NmjPGhrL5lpaa9YAsrq4Kkj544/k=
+			</data>
+		</dict>
 		<key>Resources/LICENSES/Inkwash.txt</key>
 		<dict>
 			<key>hash2</key>
@@ -184,7 +203,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			1ztVSPpdIv3KJbcvUwqc2a3PZtiGIxVAilo9FqGLZn0=
+			MLzoa4UZ3rFUQerRqwtnYU9GIDDKUuhTxpxM31wMi+Y=
 			</data>
 		</dict>
 		<key>Resources/Package_SkyPermissions.bundle/Contents/Resources/Assets.car</key>
@@ -212,7 +231,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			jzPrTZd9IsJjOVab6wc3b6QA0CU9QWSoilCyQlYTK9I=
+			OJxg75jhH68I+pPSUheIUxj2GNcCeRrlroQw/4EA8IE=
 			</data>
 		</dict>
 		<key>Resources/Skydive_Skydive.bundle/Contents/Resources/Assets.car</key>
@@ -271,11 +290,25 @@
 			L8PXmMpelwbt/VmfEQXy3uFbQiVzYK66P4y1k2JMyRc=
 			</data>
 		</dict>
+		<key>Resources/Skydive_Skydive.bundle/Contents/Resources/Shaders/SnowGlobe.metal</key>
+		<dict>
+			<key>hash2</key>
+			<data>
+			E1J/3yNN9mh2pCq8pNHJ9O+HVftDr62UouASRF0wyaE=
+			</data>
+		</dict>
 		<key>Resources/Skydive_Skydive.bundle/Contents/Resources/SkydiveMark.svg</key>
 		<dict>
 			<key>hash2</key>
 			<data>
 			fIf7OmC1xUF8vgrd4ba+u915q+VV47uq+XwUDpVbvC8=
+			</data>
+		</dict>
+		<key>Resources/Skydive_Skydive.bundle/Contents/Resources/SkydiveStopping.mov</key>
+		<dict>
+			<key>hash2</key>
+			<data>
+			V6jGoke6U4rjAWh4KdVN+ArRsku9nyfRixGLdrBn5U4=
 			</data>
 		</dict>
 		<key>Resources/Skydive_Skydive.bundle/Contents/Resources/SkydiveWelcome.mov</key>
@@ -310,7 +343,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			MG9PlFRBNDiJolkjc1YqPMpwRP21Zi5ywTXZH4TMKSM=
+			cNjgdV8cqrWKtQjffKrtIa3UdAc6M+9KY+PwrhTo9ek=
 			</data>
 		</dict>
 		<key>Resources/SubmittedInk.metallib</key>
@@ -324,14 +357,14 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			xZLhp7lzCuJZqFOzXvGjcxKkJ0GTGEr2Rqc7SrcQD+Y=
+			Fm39p7TYPW3SbdqtviY13DW6pOspGRZEiKw0wtYvfRc=
 			</data>
 		</dict>
 		<key>SharedSupport/SkydiveHelper.app/Contents/MacOS/SkydiveHelper</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			KNjMxgzOXgN5KCuXX2Go3DaicygY+vyTLiiH04cy1lc=
+			oSGj8J5se00h2D19Wi+LIXDvNEfpBI9NqQmSpwSmRcw=
 			</data>
 		</dict>
 		<key>SharedSupport/SkydiveHelper.app/Contents/_CodeSignature/CodeResources</key>

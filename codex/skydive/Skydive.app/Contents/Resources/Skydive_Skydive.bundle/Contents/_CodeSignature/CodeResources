@@ -36,9 +36,17 @@
 		<data>
 		Is5VjVeiSJa8kJNOgqTB0k1S+D4=
 		</data>
+		<key>Resources/Shaders/SnowGlobe.metal</key>
+		<data>
+		7zZPgI2XLB+dmbnJD9EwV+COTFc=
+		</data>
 		<key>Resources/SkydiveMark.svg</key>
 		<data>
 		4/Qw1TVyA7m/BI6ZTbL6GUCGRC0=
+		</data>
+		<key>Resources/SkydiveStopping.mov</key>
+		<data>
+		O05CHjmtMFYy1r3aJ96sn1WjHeg=
 		</data>
 		<key>Resources/SkydiveWelcome.mov</key>
 		<data>
@@ -115,11 +123,25 @@
 			L8PXmMpelwbt/VmfEQXy3uFbQiVzYK66P4y1k2JMyRc=
 			</data>
 		</dict>
+		<key>Resources/Shaders/SnowGlobe.metal</key>
+		<dict>
+			<key>hash2</key>
+			<data>
+			E1J/3yNN9mh2pCq8pNHJ9O+HVftDr62UouASRF0wyaE=
+			</data>
+		</dict>
 		<key>Resources/SkydiveMark.svg</key>
 		<dict>
 			<key>hash2</key>
 			<data>
 			fIf7OmC1xUF8vgrd4ba+u915q+VV47uq+XwUDpVbvC8=
+			</data>
+		</dict>
+		<key>Resources/SkydiveStopping.mov</key>
+		<dict>
+			<key>hash2</key>
+			<data>
+			V6jGoke6U4rjAWh4KdVN+ArRsku9nyfRixGLdrBn5U4=
 			</data>
 		</dict>
 		<key>Resources/SkydiveWelcome.mov</key>

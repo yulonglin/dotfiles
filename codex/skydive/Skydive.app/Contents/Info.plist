@@ -17,19 +17,19 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>26.1217.1002610</string>
+	<string>26.1222.1002638</string>
 	<key>CFBundleVersion</key>
-	<string>1002610</string>
+	<string>1002638</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>26.0</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Skydive uses your mic so you can control your Mac with your voice.</string>
+	<string>Skydive uses your mic for voice control. If it can hear a private conversation, get everyone’s permission first.</string>
 	<key>NSScreenCaptureUsageDescription</key>
 	<string>Skydive looks at your screen to help you use your Mac.</string>
 	<key>SkydiveCommitSHA</key>
-	<string>312d59d8e376f4ff2f36e43050218aea83fce2a3</string>
+	<string>559411cb4ea59507c487f110ab3cbad1780654fb</string>
 	<key>SkydiveSupportsBackgroundLaunch</key>
 	<true/>
 	<key>SkydiveSupportsHostReturn</key>

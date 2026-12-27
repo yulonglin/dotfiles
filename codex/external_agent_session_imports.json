@@ -3385,24 +3385,6 @@
       "title": "dotfiles/Bear Notes Read/Edit Playbook"
     },
     {
-      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/2f447278-f52f-46e1-a3a3-fe241a5d46d9.jsonl",
-      "content_sha256": "8e0b494fe158baea3a29f25985a208d0b1b1906b9be59a759e33374a0a9b832f",
-      "imported_thread_id": "01a2910e-b14e-7de0-975a-8604ca10fe69",
-      "imported_at": 1798110013,
-      "source_modified_at": 1798107394063000000,
-      "connector_names": [],
-      "title": "session-sweep-daily"
-    },
-    {
-      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault/b8c36d23-b62d-4112-a250-30030d786185.jsonl",
-      "content_sha256": "4d20f4139db48f7be482c010d5f652cb020f12dfa91738bac22d24ae051c866d",
-      "imported_thread_id": "01a2910e-b169-7e62-baae-e89175f68cab",
-      "imported_at": 1798110013,
-      "source_modified_at": 1798107394062000000,
-      "connector_names": [],
-      "title": "monitorability/Bear Notes Read/Edit Playbook"
-    },
-    {
       "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/b2139bf8-a6f3-4642-89ef-6e0cf9d30f25.jsonl",
       "content_sha256": "128282b39c15aeb4678314c135474f021ee01be10d68191b3f332fb769b9296e",
       "imported_thread_id": "01a22dd3-29cc-7e41-886a-b38a1a8887fe",
@@ -3437,6 +3419,69 @@
       "source_modified_at": 1797948404367116998,
       "connector_names": [],
       "title": "session-sweep-triage"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-vault/b8c36d23-b62d-4112-a250-30030d786185.jsonl",
+      "content_sha256": "4d20f4139db48f7be482c010d5f652cb020f12dfa91738bac22d24ae051c866d",
+      "imported_thread_id": "01a2910e-b169-7e62-baae-e89175f68cab",
+      "imported_at": 1798334292,
+      "source_modified_at": 1798331157502000000,
+      "connector_names": [],
+      "title": "monitorability/Bear Notes Read/Edit Playbook"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/2f447278-f52f-46e1-a3a3-fe241a5d46d9.jsonl",
+      "content_sha256": "8e0b494fe158baea3a29f25985a208d0b1b1906b9be59a759e33374a0a9b832f",
+      "imported_thread_id": "01a2910e-b14e-7de0-975a-8604ca10fe69",
+      "imported_at": 1798334292,
+      "source_modified_at": 1798331157444000000,
+      "connector_names": [],
+      "title": "session-sweep-daily"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/468138bd-afae-4cab-baa1-e2614727d034.jsonl",
+      "content_sha256": "bc798c6ca8d9d354c87e7ed46a4f78cf019b74c3806dd24268c7f375b8313c78",
+      "imported_thread_id": "01a2b513-aba1-7a02-86f9-9561916a225d",
+      "imported_at": 1798334295,
+      "source_modified_at": 1798331157493000000,
+      "connector_names": [],
+      "title": "root-disk-tiering-hn"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/98dcaf62-c785-4b6d-b7cb-3a2eaf00dc62.jsonl",
+      "content_sha256": "4ade861abc71c3d69ed7e3e9f93fdf60795f87c449ec2c128c253931052fade5",
+      "imported_thread_id": "01a2b513-abc0-7ba0-9ca6-77eeb4a1a9c4",
+      "imported_at": 1798334295,
+      "source_modified_at": 1798205050692135543,
+      "connector_names": [],
+      "title": "session-sweep-daily"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/6ba043fc-fc7b-481a-a0a0-d0055a46744a.jsonl",
+      "content_sha256": "3195c16c96d25571c3523748530037dde5da92d8d8a6980fd71d1955782a9aa4",
+      "imported_thread_id": "01a2b513-abba-7483-b7c4-557d2af5a41d",
+      "imported_at": 1798334295,
+      "source_modified_at": 1798331157505000000,
+      "connector_names": [],
+      "title": "admin/Compute spend check"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/b2f9d812-e7c2-4662-b98d-472e3c9d752d.jsonl",
+      "content_sha256": "7c63ad9b22630afc51eec340ee792dd5bd43c465ad8ff822ff73888e4ed78dcd",
+      "imported_thread_id": "01a2b513-ac3f-7bc3-acdd-29923740a07c",
+      "imported_at": 1798334295,
+      "source_modified_at": 1798144366758195287,
+      "connector_names": [],
+      "title": "modal-migration-check"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-Documents-admin/32bc0c09-afe4-4771-ae92-ba10d880bd7e.jsonl",
+      "content_sha256": "227342de451e858eb3f14bc4c149e14a3c110784525d6ae3d94b7411916abdde",
+      "imported_thread_id": "01a2b513-ac67-7f13-86a2-33101a9aa955",
+      "imported_at": 1798334295,
+      "source_modified_at": 1798113238436922694,
+      "connector_names": [],
+      "title": "bill-com-reply-draft"
     }
   ],
   "detected_connector_records": []
