@@ -493,3 +493,41 @@ def test_poll_never_renews_a_stored_login(monkeypatch, tmp_path):
     stored["refreshTokenExpiresAt"] = 1
     ca.save_login(rec)
     assert "has expired" in ca.collect_local()["errors"][0]
+
+
+def test_use_parks_the_live_login_over_an_expired_stored_copy(monkeypatch, tmp_path):
+    fake = FakeMac(live(MATS), {"organizationUuid": MATS})
+    install_fake(monkeypatch, tmp_path, fake)
+    dead = live(MATS)["claudeAiOauth"] | {"refreshToken": "dead", "refreshTokenExpiresAt": 1}
+    ca.save_login({"org_uuid": MATS, "label": "mats", "claudeAiOauth": dead})
+    ca.save_login(
+        {"org_uuid": PERSONAL, "label": "personal", "claudeAiOauth": live(PERSONAL)["claudeAiOauth"]}
+    )
+    assert ca.use_local("personal") == 0
+    kept = json.loads(ca.login_path(MATS).read_text())
+    assert kept["claudeAiOauth"]["refreshToken"] == "r"
+
+
+def test_failed_parking_switches_back(monkeypatch, tmp_path):
+    fake = FakeMac(live(MATS), {"organizationUuid": MATS})
+    install_fake(monkeypatch, tmp_path, fake)
+    ca.save_login(
+        {"org_uuid": PERSONAL, "label": "personal", "claudeAiOauth": live(PERSONAL)["claudeAiOauth"]}
+    )
+
+    def full(rec):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(ca, "save_login", full)
+    with pytest.raises(SystemExit):
+        ca.use_local("personal")
+    assert fake.blob == live(MATS)
+    assert fake.account == {"organizationUuid": MATS}
+    assert ca.login_path(PERSONAL).exists()
+
+
+def test_poll_survives_a_stored_record_without_credentials(monkeypatch, tmp_path):
+    install_fake(monkeypatch, tmp_path, FakeMac(live(MATS), None))
+    monkeypatch.setattr(ca, "fetch_usage", lambda token: {"limits": []})
+    ca.save_login({"org_uuid": PERSONAL, "label": "personal"})
+    assert len(ca.collect_local()["readings"]) == 1

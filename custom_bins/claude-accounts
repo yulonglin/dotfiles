@@ -302,7 +302,7 @@ def save_login(rec: dict) -> None:
 
 def login_expired(rec: dict) -> bool:
     """Past the refresh token's own expiry, only a browser login helps."""
-    exp = rec["claudeAiOauth"].get("refreshTokenExpiresAt")
+    exp = (rec.get("claudeAiOauth") or {}).get("refreshTokenExpiresAt")
     return bool(exp) and exp / 1000 < time.time()
 
 
@@ -436,7 +436,7 @@ def collect_local() -> dict:
             out["errors"].append(
                 f"stored login {rec.get('label')} on {machine} has expired -- run `claude-accounts add` again"
             )
-        elif (rec["claudeAiOauth"].get("expiresAt") or 0) / 1000 > time.time():
+        elif ((rec.get("claudeAiOauth") or {}).get("expiresAt") or 0) / 1000 > time.time():
             out["readings"].append(
                 read_one(
                     "stored", rec["claudeAiOauth"], rec.get("oauthAccount"), machine
@@ -910,27 +910,37 @@ def switch_local(query: str) -> int:
             f"{machine}: could not update {claude_json_path()} ({e}); {'switched back' if restored else 'COULD NOT switch back -- run `claude auth login`'}"
         )
 
-    # Both writes verified. Claude Code owns the incoming token from here on, so the
-    # stored copy goes; a second holder would be a second refresher.
-    login_path(target["org_uuid"]).unlink()
-
     # Park the outgoing login so this machine can switch back without a browser.
     # Sessions still running hold it in memory and may renew it, which would leave
-    # this copy dead, so restart them. An existing stored login for that org wins.
-    if live_org and not login_path(live_org).exists():
-        save_login(
-            {
-                "org_uuid": live_org,
-                "org_name": live_name,
-                "label": org_label(live_name, live_org),
-                "email": (live_account or {}).get("emailAddress"),
-                "added_at": iso(now_utc()),
-                "origin": "parked by use",
-                "parked": True,
-                "claudeAiOauth": live,
-                "oauthAccount": live_account,
-            }
-        )
+    # this copy dead, so restart them. A stored login for that org wins
+    # unless it has expired.
+    kept = next((r for r in stored_logins() if r["org_uuid"] == live_org), None)
+    if live_org and (kept is None or login_expired(kept)):
+        try:
+            save_login(
+                {
+                    "org_uuid": live_org,
+                    "org_name": live_name,
+                    "label": org_label(live_name, live_org),
+                    "email": (live_account or {}).get("emailAddress"),
+                    "added_at": iso(now_utc()),
+                    "origin": "parked by use",
+                    "parked": True,
+                    "claudeAiOauth": live,
+                    "oauthAccount": live_account,
+                }
+            )
+        except OSError as e:
+            restored = write_live_blob(blob)
+            with contextlib.suppress(OSError, ValueError):
+                write_oauth_account(account_before)
+            die(
+                f"{machine}: could not save the outgoing login ({e}); {'switched back' if restored else 'COULD NOT switch back -- run `claude auth login`'}"
+            )
+
+    # Both writes verified and the outgoing login is saved. Claude Code owns the
+    # incoming token from here on, so the stored copy goes: only one may renew it.
+    login_path(target["org_uuid"]).unlink()
     print(
         f"{machine}: now on {paint(target['label'], '1')} ({target.get('org_name')}). Restart running Claude Code sessions here."
     )
