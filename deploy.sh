@@ -930,6 +930,23 @@ if [[ "$DEPLOY_CLAUDE" == "true" ]]; then
         # Plugin marketplaces are declared natively in claude/settings.json
         # (extraKnownMarketplaces), which is symlinked into place above — no sync step needed.
 
+        # bold-color mod (coloured **bold** in replies): settings.json loads it from
+        # this folder through CLAUDE_CODE_PLUGIN_DIRS, and Claude Code says nothing
+        # when the folder is missing. An empty file there is a leftover placeholder
+        # that would block the clone; a real checkout is never touched.
+        bold_mod="$HOME/code/claude-bold-color"
+        if [[ -f "$bold_mod" && ! -s "$bold_mod" ]]; then
+            rm -f "$bold_mod"
+        fi
+        if [[ ! -e "$bold_mod" ]]; then
+            mkdir -p "$HOME/code"
+            if git clone --quiet https://github.com/yulonglin/claude-bold-color.git "$bold_mod" 2>/dev/null; then
+                log_success "Cloned bold-color mod to $bold_mod"
+            else
+                log_warning "bold-color mod clone failed; bold text in replies stays uncoloured"
+            fi
+        fi
+
         # Clean plugin-created symlinks from skills/ (they cause duplicate entries)
         if [[ -f "$DOT_DIR/scripts/cleanup/clean_plugin_symlinks.sh" ]]; then
             "$DOT_DIR/scripts/cleanup/clean_plugin_symlinks.sh"
