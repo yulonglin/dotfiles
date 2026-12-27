@@ -336,7 +336,6 @@ def test_use_restores_and_keeps_the_stored_login_when_readback_fails(
         "oauthAccount": {"organizationUuid": PERSONAL},
     }
     ca.save_login(target)
-    monkeypatch.setattr(ca, "fresh_stored_token", lambda u: target)
     real_write = ca.write_live_blob
     first = {"done": False}
 
@@ -376,7 +375,6 @@ def test_use_decides_already_on_by_org_id_not_the_stale_profile(
         },
     }
     ca.save_login(target)
-    monkeypatch.setattr(ca, "fresh_stored_token", lambda u: target)
     assert ca.use_local("personal") == 0
     assert fake.blob["claudeAiOauth"]["organizationUuid"] == PERSONAL
     assert "mcpOAuth" in fake.blob
@@ -410,25 +408,20 @@ def test_use_stops_remote_control_before_reading_the_login_and_restarts_it(
     monkeypatch.setattr(ca, "stop_remote_control", lambda m: events.append("stop") or True)
     monkeypatch.setattr(ca, "start_remote_control", lambda m: events.append("start") or True)
 
-    monkeypatch.setattr(ca, "fresh_stored_token", lambda u: target)
     assert ca.use_local("personal") == 0
     stop = events.index("stop")
     assert "read" in events[stop:], "the login switched must be read after the stop"
     assert events[-1] == "start"
 
-    # Failure path: the refresh dies, the agent still comes back.
+    # Failure path: the stored login has expired, the agent still comes back.
     events.clear()
     fake.blob = live(MATS)
+    target["claudeAiOauth"]["refreshTokenExpiresAt"] = 1
     ca.save_login(target)
-
-    def boom(u):
-        raise RuntimeError("refresh failed")
-
-    monkeypatch.setattr(ca, "fresh_stored_token", boom)
-    try:
+    with pytest.raises(SystemExit):
         ca.use_local("personal")
-    except SystemExit:
-        pass
+    assert fake.blob == live(MATS)
+    assert ca.login_path(PERSONAL).exists()
     assert events[-1] == "start"
 
 
@@ -451,3 +444,52 @@ def test_loaded_agent_without_plist_blocks_the_switch(monkeypatch, tmp_path):
     with pytest.raises(SystemExit):
         REAL_STOP_RC("m")
     assert calls == [], "must not boot out an agent it cannot restart"
+
+
+def test_use_installs_a_login_whose_access_token_has_expired(monkeypatch, tmp_path):
+    # 2026-12-27: `use` renewed first, the endpoint answered 403 and a good login
+    # was unusable. Claude Code renews it on its next run, so `use` makes no request.
+    fake = FakeMac(live(MATS), {"organizationUuid": MATS})
+    install_fake(monkeypatch, tmp_path, fake)
+
+    def no_network(*a, **k):
+        raise AssertionError("use must not make a request")
+
+    monkeypatch.setattr(ca.urllib.request, "urlopen", no_network)
+    oauth = live(PERSONAL)["claudeAiOauth"] | {"expiresAt": 1}
+    ca.save_login(
+        {"org_uuid": PERSONAL, "label": "personal", "org_name": "p", "claudeAiOauth": oauth}
+    )
+    assert ca.use_local("personal") == 0
+    assert fake.blob["claudeAiOauth"] == oauth
+
+
+def test_state_file_is_the_one_claude_code_uses(monkeypatch, tmp_path):
+    monkeypatch.setattr(ca.Path, "home", lambda: tmp_path)
+    (tmp_path / ".claude").mkdir()
+    old, legacy = tmp_path / ".claude.json", tmp_path / ".claude/.config.json"
+    old.write_text('{"oauthAccount": {"organizationUuid": "stale"}}')
+    assert ca.claude_json_path() == old
+    legacy.write_text('{"oauthAccount": {"organizationUuid": "x"}, "numStartups": 3}')
+    ca.write_oauth_account({"organizationUuid": MATS})
+    assert json.loads(legacy.read_text()) == {
+        "oauthAccount": {"organizationUuid": MATS},
+        "numStartups": 3,
+    }
+    assert "stale" in old.read_text()
+
+
+def test_poll_never_renews_a_stored_login(monkeypatch, tmp_path):
+    install_fake(monkeypatch, tmp_path, FakeMac(live(MATS), None))
+    reads = []
+    monkeypatch.setattr(
+        ca, "fetch_usage", lambda token: reads.append(token) or {"limits": []}
+    )
+    stored = live(PERSONAL)["claudeAiOauth"] | {"accessToken": "stored", "expiresAt": 1}
+    rec = {"org_uuid": PERSONAL, "label": "personal", "claudeAiOauth": stored}
+    ca.save_login(rec)
+    assert ca.collect_local()["errors"] == []
+    assert reads == ["a"]  # only the live login was read
+    stored["refreshTokenExpiresAt"] = 1
+    ca.save_login(rec)
+    assert "has expired" in ca.collect_local()["errors"][0]

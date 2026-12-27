@@ -12,8 +12,10 @@ Two sources of tokens:
           its refresh, and refreshing it here would rotate the refresh token
           under a running session and log it out.
   stored  extra logins captured with `claude-accounts add`, one per org per
-          machine, in ~/.local/state/claude-accounts/logins/ (0600). This tool
-          owns their refresh. `use` swaps one in as the live login.
+          machine, in ~/.local/state/claude-accounts/logins/ (0600). `use`
+          swaps one in as the live login, and Claude Code renews it on its
+          next run. This tool never renews a token: the token endpoint
+          refuses its requests (HTTP 403, Cloudflare 1010, 2026-12-27).
 
 Commands:
   claude-accounts [status]         poll this machine and the remote hosts,
@@ -40,7 +42,6 @@ from __future__ import annotations
 
 import argparse
 import contextlib
-import fcntl
 import hashlib
 import json
 import os
@@ -61,9 +62,6 @@ from datetime import (
 from pathlib import Path
 
 USAGE_URL = "https://api.anthropic.com/api/oauth/usage"
-# Both read from the Claude Code 2.1.340 binary (strings near the token URL), 2026-12-09.
-TOKEN_URL = "https://platform.claude.com/v1/oauth/token"
-CLIENT_ID = "9d1c250a-e61b-44d9-88ed-5944d1962f5e"
 KEYCHAIN_SERVICE = "Claude Code-credentials"
 IS_MAC = platform.system() == "Darwin"
 
@@ -76,8 +74,6 @@ LATEST = STATE / "latest.json"
 NOTIFIED = STATE / "notified.json"
 
 WINDOW = {"session": timedelta(hours=5), "weekly": timedelta(days=7)}
-# Refresh a stored access token when it has less than this left.
-REFRESH_MARGIN_S = 30 * 60
 # A live org whose reading is older than this is shown as stale.
 STALE_AFTER = timedelta(hours=6)
 
@@ -165,7 +161,9 @@ def org_label(name: str | None, uuid: str) -> str:
 
 
 def claude_json_path() -> Path:
-    return Path.home() / ".claude.json"
+    """The state file Claude Code uses: the older name wins when both exist."""
+    legacy = Path.home() / ".claude/.config.json"
+    return legacy if legacy.exists() else Path.home() / ".claude.json"
 
 
 def read_live_blob() -> dict | None:
@@ -302,57 +300,10 @@ def save_login(rec: dict) -> None:
     atomic_write(login_path(rec["org_uuid"]), json.dumps(rec, indent=2), mode=0o600)
 
 
-@contextlib.contextmanager
-def locked(org_uuid: str):
-    """Serialise refreshes of one stored login (launchd poll vs a manual run)."""
-    ensure_state()
-    with open(LOGINS / f".{org_uuid}.lock", "w") as fh:
-        fcntl.flock(fh, fcntl.LOCK_EX)
-        yield
-
-
-def refresh_tokens(oauth: dict) -> dict:
-    body = json.dumps(
-        {
-            "grant_type": "refresh_token",
-            "refresh_token": oauth["refreshToken"],
-            "client_id": CLIENT_ID,
-        }
-    ).encode()
-    req = urllib.request.Request(
-        TOKEN_URL,
-        data=body,
-        headers={"Content-Type": "application/json", "Accept": "application/json"},
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            tok = json.load(resp)
-    except urllib.error.HTTPError as e:
-        detail = e.read().decode(errors="replace")[:200]
-        raise RuntimeError(f"token refresh HTTP {e.code}: {detail}") from None
-    new = dict(oauth)
-    new["accessToken"] = tok["access_token"]
-    if tok.get("refresh_token"):
-        new["refreshToken"] = tok["refresh_token"]
-    if tok.get("expires_in"):
-        new["expiresAt"] = int((time.time() + int(tok["expires_in"])) * 1000)
-    if tok.get("refresh_token_expires_in"):
-        new["refreshTokenExpiresAt"] = int(
-            (time.time() + int(tok["refresh_token_expires_in"])) * 1000
-        )
-    return new
-
-
-def fresh_stored_token(org_uuid: str) -> dict:
-    """Load a stored login, refreshing it first when its access token is near expiry."""
-    with locked(org_uuid):
-        rec = json.loads(login_path(org_uuid).read_text())
-        oauth = rec["claudeAiOauth"]
-        if (oauth.get("expiresAt") or 0) / 1000 - time.time() < REFRESH_MARGIN_S:
-            rec["claudeAiOauth"] = refresh_tokens(oauth)
-            rec["refreshed_at"] = iso(now_utc())
-            save_login(rec)
-        return rec
+def login_expired(rec: dict) -> bool:
+    """Past the refresh token's own expiry, only a browser login helps."""
+    exp = rec["claudeAiOauth"].get("refreshTokenExpiresAt")
+    return bool(exp) and exp / 1000 < time.time()
 
 
 # --- usage ------------------------------------------------------------------
@@ -405,7 +356,7 @@ def windows_from(usage: dict) -> list[dict]:
 def matching_account(oauth: dict, account: dict | None) -> dict | None:
     """The cached profile, only if it describes the same org as the credential.
 
-    ~/.claude.json's oauthAccount can lag the credential by months: on hn on
+    The state file's oauthAccount can lag the credential by months: on hn on
     2026-12-09 it still named the personal org (fetched July) while the token
     and `claude auth status` were MATS. The credential's org id is the truth.
     """
@@ -478,26 +429,19 @@ def collect_local() -> dict:
     for rec in stored_logins():
         if rec["org_uuid"] == live_org:
             continue  # the live token already answers for this org
-        if rec.get("parked"):
-            # Parked by `use`: a session that has not restarted may still refresh it,
-            # so this poll never does. Read it while its access token lasts.
-            if (rec["claudeAiOauth"].get("expiresAt") or 0) / 1000 > time.time():
-                out["readings"].append(
-                    read_one(
-                        "stored", rec["claudeAiOauth"], rec.get("oauthAccount"), machine
-                    )
-                )
-            continue
-        try:
-            rec = fresh_stored_token(rec["org_uuid"])
-        except (RuntimeError, OSError, KeyError, ValueError) as e:
+        # Read while the access token lasts (about 8 h); after that merge() keeps
+        # the last-known reading. Only Claude Code renews tokens, once `use` makes
+        # this login live.
+        if login_expired(rec):
             out["errors"].append(
-                f"stored login {rec.get('label')} on {machine}: {e} -- run `claude-accounts add` again"
+                f"stored login {rec.get('label')} on {machine} has expired -- run `claude-accounts add` again"
             )
-            continue
-        out["readings"].append(
-            read_one("stored", rec["claudeAiOauth"], rec.get("oauthAccount"), machine)
-        )
+        elif (rec["claudeAiOauth"].get("expiresAt") or 0) / 1000 > time.time():
+            out["readings"].append(
+                read_one(
+                    "stored", rec["claudeAiOauth"], rec.get("oauthAccount"), machine
+                )
+            )
     return out
 
 
@@ -945,11 +889,9 @@ def switch_local(query: str) -> int:
     if live_org and target["org_uuid"] == live_org:
         print(f"{machine}: already on {target['label']}")
         return 0
-    try:
-        target = fresh_stored_token(target["org_uuid"])
-    except (RuntimeError, OSError, ValueError) as e:
+    if login_expired(target):
         die(
-            f"{machine}: stored login {target.get('label')} could not refresh ({e}); run `claude-accounts add` again"
+            f"{machine}: stored login {target.get('label')} has expired; run `claude-accounts add` again"
         )
 
     new_blob = dict(blob)
@@ -965,17 +907,16 @@ def switch_local(query: str) -> int:
     except (OSError, ValueError) as e:
         restored = write_live_blob(blob)
         die(
-            f"{machine}: could not update ~/.claude.json ({e}); {'switched back' if restored else 'COULD NOT switch back -- run `claude auth login`'}"
+            f"{machine}: could not update {claude_json_path()} ({e}); {'switched back' if restored else 'COULD NOT switch back -- run `claude auth login`'}"
         )
 
     # Both writes verified. Claude Code owns the incoming token from here on, so the
     # stored copy goes; a second holder would be a second refresher.
     login_path(target["org_uuid"]).unlink()
 
-    # Park the outgoing login so this machine can switch back without a browser. It
-    # is marked parked: sessions still running hold it in memory and may refresh
-    # it, so the poll never refreshes it, and only a later `use` does (after those
-    # sessions have restarted). An existing stored login for that org wins.
+    # Park the outgoing login so this machine can switch back without a browser.
+    # Sessions still running hold it in memory and may renew it, which would leave
+    # this copy dead, so restart them. An existing stored login for that org wins.
     if live_org and not login_path(live_org).exists():
         save_login(
             {
@@ -1154,21 +1095,21 @@ def cmd_add(args) -> int:
             )
         shutil.rmtree(tmp, ignore_errors=True)
 
-    # Prove the stored login works end to end: a refresh we own, then a usage read.
-    try:
-        with locked(org_uuid):
-            rec["claudeAiOauth"] = refresh_tokens(rec["claudeAiOauth"])
-            rec["refreshed_at"] = iso(now_utc())
-            save_login(rec)
-        reading = read_one(
-            "stored", rec["claudeAiOauth"], rec["oauthAccount"], machine_name()
+    # Prove the stored login works: read usage with its fresh access token.
+    reading = read_one(
+        "stored", rec["claudeAiOauth"], rec["oauthAccount"], machine_name()
+    )
+    if "error" in reading:
+        print(
+            paint(
+                f"stored {rec['label']}, but the usage check failed: {reading['error']}",
+                "33",
+            )
         )
-    except (RuntimeError, OSError) as e:
-        print(paint(f"stored {rec['label']}, but the refresh check failed: {e}", "33"))
         return 1
     wins = ", ".join(
         f"{w['name']} {w['pct']:.0f}%" for w in reading.get("windows", [])
-    ) or reading.get("error")
+    )
     live_org = ((read_live_blob() or {}).get("claudeAiOauth") or {}).get(
         "organizationUuid"
     )
