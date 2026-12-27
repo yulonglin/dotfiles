@@ -167,8 +167,7 @@ def test_each_top_level_h2_is_one_collapsible_section():
 
 def test_a_section_is_a_div_with_the_h2_as_the_bodys_heading_sibling():
     """Kept from the removed annotation layer, which labelled a comment by
-    `closest("section")`: the wrapper stays a div, so a page built today is
-    still correct where the layer is injected by `annotate-html`."""
+    `closest("section")`; the wrapper has stayed a div since."""
     out, _ = md2.render("## A\n\n### Sub\n\ntext\n")
     assert "<section" not in out
     assert re.search(r'<h2 id="a">A</h2>\s*<div class="sec-tools">.*?</div><div class="sec-body"', out)

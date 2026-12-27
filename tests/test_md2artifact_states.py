@@ -13,7 +13,7 @@ state lived only in the DOM. These assert what fixes that:
 The state code moved from the annotation layer into md2artifact's own page
 script on 2026-11-30, when the layer was removed; the Copy-all export that
 used to carry states out went with it. The browser fixture is imported from
-`test_annotation_layer_browser` rather than copied: its launch fallback
+`test_md2artifact_review_browser` rather than copied: its launch fallback
 (Playwright only finds the exact Chromium build it pins) is the part that is
 easy to get wrong twice.
 """
@@ -34,7 +34,7 @@ playwright_api = pytest.importorskip("playwright.sync_api")
 sync_playwright = playwright_api.sync_playwright
 expect = playwright_api.expect
 
-from test_annotation_layer_browser import _Server, browser  # noqa: E402,F401
+from test_md2artifact_review_browser import _Server, browser  # noqa: E402,F401
 
 ROOT = Path(__file__).resolve().parent.parent
 MD2REVIEW = ROOT / "custom_bins" / "md2artifact"
@@ -878,38 +878,3 @@ def test_a_failed_state_read_never_clears_a_loss_flag(ctx, site) -> None:
     )
 
     assert _guard_armed(page), "a read that failed was read as evidence the tick landed"
-
-
-def test_annotate_html_on_a_built_page_leaves_one_owner_per_control(browser, tmp_path) -> None:
-    """With the old layer injected, one click advances a cycling control once.
-
-    Both the page script and the layer used to wire the same button, so one
-    click on `approve` moved it two steps, shown and stored.
-    """
-    src = tmp_path / "s.md"
-    src.write_text(SAMPLE, encoding="utf-8")
-    out = tmp_path / "s.html"
-    r = subprocess.run(
-        [sys.executable, str(MD2REVIEW), str(src), "-o", str(out), "--key", "review-one-owner",
-         "--states", STATE_SET],
-        capture_output=True, text=True,
-    )
-    assert r.returncode == 0, r.stderr
-    r = subprocess.run(
-        [sys.executable, str(ROOT / "custom_bins" / "annotate-html"), str(out), "--key", "review-one-owner"],
-        capture_output=True, text=True,
-    )
-    assert r.returncode == 0, r.stderr
-    c = browser.new_context()
-    try:
-        p = c.new_page()
-        p.goto(out.as_uri())
-        btn = p.locator(".anstatebtn").first
-        expect(btn).to_have_text("approve")
-        btn.click()
-        expect(btn).to_have_text("approve-pending-edits")
-        assert p.evaluate(
-            "() => localStorage.getItem('an-state:review-one-owner:first-thing')"
-        ) == "approve-pending-edits"
-    finally:
-        c.close()

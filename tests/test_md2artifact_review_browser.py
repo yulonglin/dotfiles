@@ -6,8 +6,7 @@ fake `claude.use`), and the page-level comment button. The page must render
 and work with no `window.claude` at all, and with a `use()` that resolves
 null for everything — the platform's own top-level view.
 
-Needs Playwright and Chromium, like test_annotation_layer_browser.py; skipped only
-when there is genuinely no browser on the machine.
+Needs Playwright and Chromium; skipped only when there is genuinely no browser on the machine.
 """
 
 from __future__ import annotations
@@ -67,9 +66,6 @@ Gamma paragraph.
 +add this line
 ```
 """
-
-POP_OPEN = "() => getComputedStyle(document.getElementById('anPop')).display === 'block'"
-
 
 class _Server(socketserver.ThreadingTCPServer):
     daemon_threads = True

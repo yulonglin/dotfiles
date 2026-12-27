@@ -23,9 +23,9 @@ A spec is these three sections and often fits in a message. Don't escalate a two
 
 ## Plans are mostly generated, and reviewed the same way
 
-Implementation plans come from sessions running the superpowers `writing-plans` skill, which owns their shape (bite-sized tasks, per-task test cycle) and their home (`docs/superpowers/plans/`). Don't restate that shape here — route to it. A plan that needs Yulong's review before execution is published exactly like a spec: through the round-trip below, one plan one URL.
+Implementation plans come from sessions running the superpowers `writing-plans` skill, which owns their shape (bite-sized tasks, per-task test cycle) and their home (`docs/superpowers/plans/`). Don't restate that shape here — route to it. A plan that needs Yulong's review before execution is published exactly like a spec: through the loop below, one plan one URL.
 
-## Publish it: the page takes edits back, not only objections
+## Publish it and review through platform comments
 
 A spec exists to be argued with, and a file in a folder cannot be argued with — you cannot select a paragraph and say "no, not this". The published page takes the viewer's **native comments**, anchored on selected text, and a comment can carry a suggested edit as well as an objection. So every spec and reviewable plan runs this loop:
 

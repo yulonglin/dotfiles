@@ -1692,8 +1692,8 @@ CAPABILITIES = {
 # warning, and Download/Copy HTML. The root's `data-key` names every storage
 # key on the page (`an-state:`, `md2a-fold:`, `md2a-seen:`); those names are
 # kept from the removed annotation layer so ticks, folds and seen marks stored
-# by earlier builds are still found. `data-md2a` is what the publish hook
-# `block_unannotated_artifact.sh` accepts as an md2artifact page.
+# by earlier builds are still found. `data-md2a` marks the page as an
+# md2artifact build.
 PAGE_ASSETS = r"""<style>
 /* The bullet is dropped only inside an UNORDERED list: a bare `li.antask` also
    reaches an ordered checklist, where `list-style:none` would delete the step
@@ -1830,10 +1830,6 @@ function applyState(unit, value) {
   return true;
 }
 function wireStates() {
-// `annotate-html` on this page injects the old layer after this script, and
-// the layer wires the same controls; two owners would advance one button
-// twice per click. The layer then owns them.
-if (document.querySelector("[data-annotation-layer]")) return;
 stateUnits().forEach(function (unit) {
   var id = unit.dataset.anStateId;
   var box = unit.querySelector(".anstatebox"), btn = unit.querySelector(".anstatebtn");
