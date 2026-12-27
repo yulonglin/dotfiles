@@ -1065,7 +1065,8 @@ def prompt_text(pane: str) -> str | None:
     box = [lines[starts[-1]][1:]]
     for ln in lines[starts[-1] + 1 :]:  # a draft can run over several lines
         if ln.startswith("─" * 4):
-            return "\n".join(box).replace("\xa0", " ").strip()
+            # Keep newlines: a box holding only blank lines is a draft, not empty.
+            return "\n".join(box).replace("\xa0", " ").strip(" ")
         box.append(ln)
     return None  # no lower border: a menu or a half-drawn screen, not the prompt
 
@@ -1232,9 +1233,29 @@ def cmd_add(args) -> int:
             # refresh also changes the blob, and restoring then would undo its rotation.
             captured = live_after
             if live_before and not write_live_blob(live_before):
+                old = live_before.get("claudeAiOauth") or {}
+                org = org_of(live_before)
+                account = matching_account(old, account_before)
+                if org:  # keep it on disk, so `use` can bring it back
+                    known = known_names().get(org) or {}
+                    name = (account or {}).get("organizationName")
+                    with logins_locked():
+                        save_login(
+                            {
+                                "org_uuid": org,
+                                "org_name": name or known.get("org_name"),
+                                "label": known.get("label") or org_label(name, org),
+                                "email": (account or {}).get("emailAddress"),
+                                "added_at": iso(now_utc()),
+                                "origin": "parked by add",
+                                "claudeAiOauth": old,
+                                "oauthAccount": account or known.get("oauthAccount"),
+                            }
+                        )
                 print(
                     paint(
-                        "could not restore the previous live login; run `claude auth login`",
+                        "could not restore the previous live login; "
+                        + ("it is stored: switch back with `claude-accounts use`" if org else "run `claude auth login`"),
                         "31",
                     )
                 )

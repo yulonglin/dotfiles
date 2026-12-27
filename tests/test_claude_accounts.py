@@ -583,6 +583,26 @@ def test_a_custom_label_survives_a_round_trip(monkeypatch, tmp_path, capsys):
     assert fake.account == {"organizationUuid": PERSONAL}
 
 
+def test_add_keeps_the_old_login_when_it_cannot_be_put_back(monkeypatch, tmp_path):
+    fake = FakeMac(live(MATS), {"organizationUuid": MATS, "organizationName": "MATS Team"})
+    install_fake(monkeypatch, tmp_path, fake)
+    monkeypatch.setattr(ca, "IS_MAC", False)
+    monkeypatch.setattr(ca.shutil, "which", lambda _: "claude")
+
+    def login(*a, **k):  # Claude Code writes the new login over the live one
+        fake.blob = live(PERSONAL)
+        return subprocess.CompletedProcess(a, 0, "", "")
+
+    monkeypatch.setattr(ca.subprocess, "run", login)
+    monkeypatch.setattr(ca, "read_live_blob", lambda: fake.blob)
+    monkeypatch.setattr(ca, "write_live_blob", lambda blob: False)
+    monkeypatch.setattr(ca, "read_one", lambda *a: {"windows": []})
+    ca.cmd_add(ca.argparse.Namespace(email=None, label=None))
+    saved = {r["org_uuid"]: r for r in ca.stored_logins()}
+    assert saved[MATS]["claudeAiOauth"] == live(MATS)["claudeAiOauth"]
+    assert PERSONAL in saved
+
+
 def test_unreadable_live_login_blocks_the_switch(monkeypatch, tmp_path):
     install_fake(monkeypatch, tmp_path, FakeMac(None, None))
     ca.save_login(personal_login())
@@ -609,7 +629,8 @@ def test_expired_live_login_does_not_replace_a_stored_one(monkeypatch, tmp_path)
 def test_prompt_text():
     assert ca.prompt_text("❯ old message\n────\n❯\xa0\n────\n  status") == ""
     assert ca.prompt_text("❯\xa0ma\n────") == "ma"
-    assert ca.prompt_text("❯\xa0\n  second line\n────") == "second line"
+    assert ca.prompt_text("❯\xa0\n  second line\n────") == "\n  second line"
+    assert ca.prompt_text("❯\xa0\n  \n────") != ""  # blank lines are a draft
     assert ca.prompt_text("❯ 1. Yes\n  2. No") is None
     assert ca.prompt_text("loading") is None
 
