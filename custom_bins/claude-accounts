@@ -308,13 +308,17 @@ def known_names() -> dict:
         return {}
 
 
-def save_login(rec: dict) -> None:
-    ensure_state()
+def remember_name(rec: dict) -> None:
     names = known_names()
     names[rec["org_uuid"]] = {
         k: rec.get(k) for k in ("label", "org_name", "email", "oauthAccount")
     }
     atomic_write(STATE / "names.json", json.dumps(names, indent=2), mode=0o600)
+
+
+def save_login(rec: dict) -> None:
+    ensure_state()
+    remember_name(rec)
     atomic_write(login_path(rec["org_uuid"]), json.dumps(rec, indent=2), mode=0o600)
 
 
@@ -892,12 +896,14 @@ def use_local(query: str) -> int:
     cannot rotate that token mid-switch, and started again afterwards on
     success or failure (see docs/claude-accounts.md)."""
     machine = machine_name()
-    live_org = ((read_live_blob() or {}).get("claudeAiOauth") or {}).get("organizationUuid")
+    live = (read_live_blob() or {}).get("claudeAiOauth") or {}
+    account = matching_account(live, read_oauth_account()) or {}
+    live_org = live.get("organizationUuid") or account.get("organizationUuid")
     # The live org has no stored login after a switch, so offer it by its known name.
     stored = {r["org_uuid"]: r for r in stored_logins()}
     known = known_names().get(live_org) or stored.pop(live_org, None)
     if not known:
-        name = (read_oauth_account() or {}).get("organizationName")
+        name = account.get("organizationName")
         known = {"label": org_label(name, live_org or ""), "org_name": name}
     known = known | {"org_uuid": live_org}
     logins = [r for u, r in stored.items() if u != live_org]
@@ -977,6 +983,7 @@ def switch_local(query: str) -> int:
         # Claude Code owns the incoming token from here on, so the stored copy goes.
         # If this fails, the next switch away overwrites it.
         with contextlib.suppress(OSError):
+            remember_name(target)
             login_path(target["org_uuid"]).unlink()
     print(
         f"{machine}: now on {paint(target['label'], '1')} ({target.get('org_name')}). Restart running Claude Code sessions here."
@@ -1057,7 +1064,7 @@ def prompt_text(pane: str) -> str | None:
         return None
     box = [lines[starts[-1]][1:]]
     for ln in lines[starts[-1] + 1 :]:  # a draft can run over several lines
-        if ln.startswith("─"):
+        if ln.startswith("─" * 4):
             return "\n".join(box).replace("\xa0", " ").strip()
         box.append(ln)
     return None  # no lower border: a menu or a half-drawn screen, not the prompt
