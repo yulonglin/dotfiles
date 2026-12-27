@@ -36,9 +36,12 @@ An org is **running hot** when its 5-hour window is at 85% or more, any weekly w
 | Switch this machine | `claude-accounts use personal` |
 | Switch this Mac and hn | `claude-accounts use personal --everywhere` |
 | See stored logins and when they need a fresh login | `claude-accounts list` |
+| Turn Remote Control back on in this machine's background sessions | `claude-accounts reconnect` |
 | Install or remove the 30-minute job | `scripts/cleanup/setup_claude_accounts.sh [--uninstall]` (deploy does this on macOS; `--no-claude-accounts` opts out) |
 
 `use` first saves the outgoing live login as a stored one, over any older copy for that org, so a failure at any later step cannot lose it and switching back needs no browser. It then writes the new login, reads it back, updates the profile in Claude Code's state file, and drops the new login's stored copy. `add` and `use` take one lock, so they never act on a login the other just replaced. Sessions that have not restarted still hold the parked login in memory and may renew it, which kills the parked copy; **restart running Claude Code sessions on a machine after switching it.** `use` restarts the always-on Remote Control agent (`com.user.remote-control`) itself when it is loaded, since that server would otherwise hold the parked login indefinitely. If a session did renew it, the switch back succeeds but Claude Code then asks for a login; run `claude auth login`.
+
+**Remote Control after a switch.** An account change disconnects Remote Control in every running session. `use` waits up to a minute for that and then runs `reconnect`, which types `/remote-control` into each disconnected background session through a private tmux server. It skips a session that is waiting for an answer or whose prompt holds unsent text, and names it. A session that answers "Unknown command" (seen on 2.1.337) needs `claude respawn <id>`. After `claude auth login`, run `reconnect` by hand. The new link does not show the conversation's earlier messages on other devices.
 
 On macOS the credential is written with `security -i` on stdin when it fits that command's ~4,095-character line, and otherwise through argv, as Claude Code itself does. The live item here is ~25 KB because it also holds MCP OAuth tokens, so in practice it goes through argv, where it is briefly visible to `ps` for this user.
 

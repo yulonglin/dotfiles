@@ -568,3 +568,88 @@ def test_poll_survives_a_stored_record_without_credentials(monkeypatch, tmp_path
     monkeypatch.setattr(ca, "fetch_usage", lambda token: {"limits": []})
     ca.save_login({"org_uuid": PERSONAL, "label": "personal"})
     assert len(ca.collect_local()["readings"]) == 1
+
+
+def test_unreadable_live_login_blocks_the_switch(monkeypatch, tmp_path):
+    install_fake(monkeypatch, tmp_path, FakeMac(None, None))
+    ca.save_login(personal_login())
+    with pytest.raises(SystemExit):
+        ca.use_local("personal")
+    assert ca.login_path(PERSONAL).exists()
+
+
+def test_expired_live_login_does_not_replace_a_stored_one(monkeypatch, tmp_path):
+    blob = live(MATS)
+    blob["claudeAiOauth"] |= {"refreshTokenExpiresAt": 1}
+    install_fake(monkeypatch, tmp_path, FakeMac(blob, {"organizationUuid": MATS}))
+    fresh = live(MATS)["claudeAiOauth"] | {"refreshToken": "fresh"}
+    ca.save_login({"org_uuid": MATS, "label": "mats", "claudeAiOauth": fresh})
+    ca.save_login(personal_login())
+    assert ca.use_local("personal") == 0
+    kept = json.loads(ca.login_path(MATS).read_text())
+    assert kept["claudeAiOauth"]["refreshToken"] == "fresh"
+
+
+# --- reconnect ---------------------------------------------------------------
+
+
+def test_prompt_text():
+    assert ca.prompt_text("❯ old message\n----\n❯\xa0\n----\n  status") == ""
+    assert ca.prompt_text("❯\xa0ma\n----") == "ma"
+    assert ca.prompt_text("loading") is None
+
+
+def fake_tmux(monkeypatch, panes):
+    """Replays panes (the last repeats) and records every key sent."""
+    keys, panes = [], list(panes)
+
+    def run(argv, **kw):
+        out = ""
+        if "send-keys" in argv:
+            keys.append(argv[argv.index("-t") + 2 :])
+        elif "capture-pane" in argv:
+            out = panes.pop(0) if len(panes) > 1 else panes[0]
+        return subprocess.CompletedProcess(argv, 0, out, "")
+
+    monkeypatch.setattr(ca.subprocess, "run", run)
+    monkeypatch.setattr(ca.time, "sleep", lambda s: None)
+    return keys
+
+
+def test_reconnect_never_types_over_unsent_text(monkeypatch):
+    # 2026-12-27: a real session held "ma"; typing would have sent "ma/remote-control".
+    keys = fake_tmux(monkeypatch, ["❯\xa0ma"])
+    assert "unsent text" in ca.send_remote_control({"id": "x"})
+    assert keys == []
+
+
+def test_reconnect_removes_its_text_when_someone_else_is_typing(monkeypatch):
+    keys = fake_tmux(monkeypatch, ["❯\xa0", "❯ hello/remote-control"])
+    assert "someone is typing" in ca.send_remote_control({"id": "x"})
+    assert ["Enter"] not in keys
+    assert "BSpace" in keys[-1]
+
+
+def test_reconnect_reports_a_claude_code_too_old_for_the_command(monkeypatch):
+    fake_tmux(monkeypatch, ["❯\xa0", "❯ /remote-control", "Unknown command: /remote-control"])
+    monkeypatch.setattr(ca, "background_sessions", lambda: [{"id": "x"}])
+    assert ca.send_remote_control({"id": "x"}) == "needs a restart: claude respawn x"
+
+
+def test_reconnect_only_types_into_idle_or_busy_disconnected_sessions(monkeypatch, capsys):
+    monkeypatch.setattr(ca, "read_live_blob", lambda: live(PERSONAL))
+    monkeypatch.setattr(ca.shutil, "which", lambda n: "/usr/bin/tmux")
+    base = {"bridgeSessionId": None, "owner": MATS, "status": "idle"}
+    sessions = [
+        base | {"id": "gone"},
+        base | {"id": "asks", "status": "waiting"},
+        base | {"id": "fine", "bridgeSessionId": "s", "owner": PERSONAL},
+        base | {"id": "old", "bridgeSessionId": "s"},
+    ]
+    monkeypatch.setattr(ca, "background_sessions", lambda: sessions)
+    sent = []
+    monkeypatch.setattr(ca, "send_remote_control", lambda s: sent.append(s["id"]) or "connected")
+    assert ca.reconnect() == 1
+    assert sent == ["gone"]
+    out = capsys.readouterr().out
+    assert "waiting for an answer" in out and "old account" in out and "fine" not in out

@@ -30,6 +30,9 @@ Commands:
                                    make ORG the live login here, on H, or on
                                    this machine and every remote host
   claude-accounts list             stored logins on this machine
+  claude-accounts reconnect        send /remote-control to this machine's background
+                                   sessions that an account change disconnected;
+                                   `use` runs it too
 
 Remote hosts default to `hn` on macOS (CLAUDE_ACCOUNTS_HOSTS="hn other" to
 change; empty to disable). This file is piped to `python3 -` over ssh, so the
@@ -55,6 +58,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from datetime import (
     datetime,
     timedelta,
@@ -857,6 +861,7 @@ def cmd_use(args) -> int:
         try:
             if host in ("local", machine_name()):
                 rc |= use_local(args.org)
+                reconnect(wait=60)
             else:
                 r = subprocess.run(
                     ssh_cmd(host, "use", args.org), stdin=open(__file__, "rb")
@@ -892,7 +897,10 @@ def switch_local(query: str) -> int:
     leaves it on disk, so `use` can always go back to it."""
     machine = machine_name()
     with logins_locked():
-        blob = read_live_blob() or {}
+        blob = read_live_blob()
+        if blob is None:
+            # A failed read looks the same as no login; going on could lose one.
+            die(f"{machine}: could not read the live login; nothing switched. Try `claude auth login`")
         live = blob.get("claudeAiOauth") or {}
         live_account = matching_account(live, read_oauth_account())
         live_org = live.get("organizationUuid") or (live_account or {}).get(
@@ -909,10 +917,11 @@ def switch_local(query: str) -> int:
         if live and not live_org:
             die(f"{machine}: cannot tell which org the live login is; nothing switched")
 
-        # The live login is the one known to work, so it replaces any stored copy for
-        # its org. Sessions still running hold it in memory and may renew it, which
+        # The live login replaces any stored copy for its org, unless it has itself
+        # expired and a stored one exists. Sessions still running hold it in memory and may renew it, which
         # would leave this copy dead, so restart them.
-        if live:
+        dead = login_expired({"claudeAiOauth": live})
+        if live and not (dead and login_path(live_org).exists()):
             live_name = (live_account or {}).get("organizationName")
             try:
                 save_login(
@@ -989,6 +998,128 @@ def start_remote_control(machine: str) -> bool:
         return False
     print(f"{machine}: Remote Control agent restarted")
     return True
+
+
+# --- Remote Control in running sessions -------------------------------------
+
+RC_COMMAND = "/remote-control"
+
+
+def background_sessions() -> list[dict]:
+    """Live background sessions, with the org that owns each Remote Control link."""
+    home = Path.home() / ".claude"
+    out = []
+    for p in sorted((home / "sessions").glob("*.json")):
+        try:
+            s = json.loads(p.read_text())
+            os.kill(s["pid"], 0)
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        if s.get("kind") != "bg":
+            continue
+        s["id"] = s["sessionId"][:8]
+        s["owner"] = None
+        with contextlib.suppress(OSError, ValueError):
+            job = json.loads((home / "jobs" / s["id"] / "state.json").read_text())
+            s["owner"] = job.get("bridgeOwnerOrganizationUuid")
+        out.append(s)
+    return out
+
+
+def prompt_text(pane: str) -> str | None:
+    """What is typed in the session's prompt box; None when no box is on screen."""
+    lines = [ln for ln in pane.splitlines() if ln.startswith("❯")]
+    return lines[-1][1:].replace("\xa0", " ").strip() if lines else None
+
+
+def send_remote_control(session: dict) -> str:
+    """Type /remote-control into one session through a private tmux server.
+
+    Never touches a prompt that holds unsent text, and presses Enter only when the
+    box holds exactly the command."""
+    name = f"rc-{session['id']}"
+
+    def tmux(*a: str) -> str:
+        return subprocess.run(
+            ["tmux", "-L", "claude-accounts", *a], capture_output=True, text=True
+        ).stdout
+
+    def wait_for(test, seconds: float) -> str:
+        pane = ""
+        for _ in range(int(seconds * 2)):
+            time.sleep(0.5)
+            pane = tmux("capture-pane", "-p", "-t", name)
+            if test(pane):
+                break
+        return pane
+
+    tmux(
+        "new-session", "-d", "-s", name, "-x", "150", "-y", "45",
+        f"env -u CLAUDECODE -u TMUX claude attach {session['id']}",
+    )  # fmt: skip
+    try:
+        typed = prompt_text(wait_for(lambda p: prompt_text(p) is not None, 15))
+        if typed is None:
+            return "skipped: could not open it"
+        if typed:
+            return "skipped: its prompt holds unsent text"
+        tmux("send-keys", "-t", name, "-l", RC_COMMAND)
+        typed = prompt_text(wait_for(lambda p: prompt_text(p) == RC_COMMAND, 3))
+        if typed != RC_COMMAND:
+            tmux("send-keys", "-t", name, "-N", str(len(RC_COMMAND)), "BSpace")
+            return "skipped: someone is typing in it"
+        tmux("send-keys", "-t", name, "Enter")
+
+        def linked(_=None) -> bool:
+            return any(
+                s["id"] == session["id"] and s.get("bridgeSessionId")
+                for s in background_sessions()
+            )
+
+        pane = wait_for(lambda p: linked() or "Unknown command" in p, 20)
+        if linked():
+            return "connected"
+        if "Unknown command" in pane:
+            return f"needs a restart: claude respawn {session['id']}"
+        return "sent, but it did not connect"
+    finally:
+        tmux("kill-session", "-t", name)
+
+
+def reconnect(wait: int = 0) -> int:
+    """Reconnect background sessions whose Remote Control link is gone."""
+    org = ((read_live_blob() or {}).get("claudeAiOauth") or {}).get("organizationUuid")
+
+    def on_old_account(s: dict) -> bool:
+        return bool(s.get("bridgeSessionId") and s["owner"] and s["owner"] != org)
+
+    # After a switch, each session drops its old link only once claude.ai confirms.
+    deadline = time.time() + wait
+    while time.time() < deadline and any(map(on_old_account, background_sessions())):
+        time.sleep(3)
+    todo, rc = [], 0
+    for s in background_sessions():
+        if on_old_account(s):
+            result = "still on the old account; run this again in a few minutes"
+        elif s.get("bridgeSessionId"):
+            continue
+        elif s.get("status") not in ("idle", "busy"):
+            result = "skipped: it is waiting for an answer"
+        else:
+            todo.append(s)
+            continue
+        print(f"  {s['id']}  {s.get('name')}: {result}")
+        rc = 1
+    if todo and not shutil.which("tmux"):
+        print(f"tmux is not installed; type {RC_COMMAND} in {len(todo)} session(s) yourself")
+        return 1
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for s, result in zip(todo, pool.map(send_remote_control, todo)):
+            print(f"  {s['id']}  {s.get('name')}: {result}")
+            rc |= result != "connected"
+    if not todo and not rc:
+        print("Remote Control: every background session is connected")
+    return int(rc)
 
 
 def keychain_services() -> set[str]:
@@ -1204,13 +1335,20 @@ def main(argv: list[str] | None = None) -> int:
     )
     li = sub.add_parser("list", help="stored logins on this machine")
     li.add_argument("--json", action="store_true")
+    sub.add_parser(
+        "reconnect", help="turn Remote Control back on in background sessions here"
+    )
     argv = list(sys.argv[1:] if argv is None else argv)
-    if not argv or argv[0] not in ("status", "add", "use", "list", "-h", "--help"):
+    if not argv or argv[0] not in (*sub.choices, "-h", "--help"):
         argv = ["status", *argv]
     args = p.parse_args(argv)
-    return {"status": cmd_status, "add": cmd_add, "use": cmd_use, "list": cmd_list}[
-        args.cmd
-    ](args)
+    return {
+        "status": cmd_status,
+        "add": cmd_add,
+        "use": cmd_use,
+        "list": cmd_list,
+        "reconnect": lambda _: reconnect(),
+    }[args.cmd](args)
 
 
 if __name__ == "__main__":
