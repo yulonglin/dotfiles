@@ -379,7 +379,7 @@ def test_use_decides_already_on_by_org_id_not_the_stale_profile(
     assert fake.blob["claudeAiOauth"]["organizationUuid"] == PERSONAL
     assert "mcpOAuth" in fake.blob
     parked = json.loads(ca.login_path(MATS).read_text())
-    assert parked["parked"] is True
+    assert parked["origin"] == "parked by use"
     assert (
         parked["oauthAccount"] is None
     )  # the stale personal profile is not filed under MATS
@@ -495,25 +495,40 @@ def test_poll_never_renews_a_stored_login(monkeypatch, tmp_path):
     assert "has expired" in ca.collect_local()["errors"][0]
 
 
-def test_use_parks_the_live_login_over_an_expired_stored_copy(monkeypatch, tmp_path):
+def personal_login():
+    return {
+        "org_uuid": PERSONAL,
+        "label": "personal",
+        "claudeAiOauth": live(PERSONAL)["claudeAiOauth"],
+    }
+
+
+@pytest.mark.parametrize("stale", [{"refreshToken": "dead"}, None])
+def test_use_saves_the_live_login_over_any_stored_copy(monkeypatch, tmp_path, stale):
+    # The live login works; a stored copy may be dead whatever its expiry says.
     fake = FakeMac(live(MATS), {"organizationUuid": MATS})
     install_fake(monkeypatch, tmp_path, fake)
-    dead = live(MATS)["claudeAiOauth"] | {"refreshToken": "dead", "refreshTokenExpiresAt": 1}
-    ca.save_login({"org_uuid": MATS, "label": "mats", "claudeAiOauth": dead})
-    ca.save_login(
-        {"org_uuid": PERSONAL, "label": "personal", "claudeAiOauth": live(PERSONAL)["claudeAiOauth"]}
-    )
+    old = stale and live(MATS)["claudeAiOauth"] | stale
+    ca.save_login({"org_uuid": MATS, "label": "mats", "claudeAiOauth": old})
+    ca.save_login(personal_login())
     assert ca.use_local("personal") == 0
     kept = json.loads(ca.login_path(MATS).read_text())
     assert kept["claudeAiOauth"]["refreshToken"] == "r"
 
 
-def test_failed_parking_switches_back(monkeypatch, tmp_path):
+def test_use_saves_a_live_login_that_names_its_org_only_in_the_profile(monkeypatch, tmp_path):
+    blob = live(MATS)
+    del blob["claudeAiOauth"]["organizationUuid"]
+    install_fake(monkeypatch, tmp_path, FakeMac(blob, {"organizationUuid": MATS}))
+    ca.save_login(personal_login())
+    assert ca.use_local("personal") == 0
+    assert ca.login_path(MATS).exists()
+
+
+def test_nothing_is_switched_when_the_outgoing_login_cannot_be_saved(monkeypatch, tmp_path):
     fake = FakeMac(live(MATS), {"organizationUuid": MATS})
     install_fake(monkeypatch, tmp_path, fake)
-    ca.save_login(
-        {"org_uuid": PERSONAL, "label": "personal", "claudeAiOauth": live(PERSONAL)["claudeAiOauth"]}
-    )
+    ca.save_login(personal_login())
 
     def full(rec):
         raise OSError("disk full")
@@ -522,8 +537,30 @@ def test_failed_parking_switches_back(monkeypatch, tmp_path):
     with pytest.raises(SystemExit):
         ca.use_local("personal")
     assert fake.blob == live(MATS)
-    assert fake.account == {"organizationUuid": MATS}
     assert ca.login_path(PERSONAL).exists()
+
+
+def test_outgoing_login_survives_when_the_rollback_also_fails(monkeypatch, tmp_path):
+    install_fake(monkeypatch, tmp_path, FakeMac(live(MATS), {"organizationUuid": MATS}))
+    ca.save_login(personal_login())
+
+    def full(blob):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(ca, "write_live_blob", full)
+    with pytest.raises(SystemExit):
+        ca.use_local("personal")
+    assert ca.login_path(MATS).exists()
+    assert ca.login_path(PERSONAL).exists()
+
+
+def test_use_refuses_a_stored_record_without_credentials(monkeypatch, tmp_path):
+    fake = FakeMac(live(MATS), {"organizationUuid": MATS})
+    install_fake(monkeypatch, tmp_path, fake)
+    ca.save_login({"org_uuid": PERSONAL, "label": "personal"})
+    with pytest.raises(SystemExit):
+        ca.use_local("personal")
+    assert fake.blob == live(MATS)
 
 
 def test_poll_survives_a_stored_record_without_credentials(monkeypatch, tmp_path):
