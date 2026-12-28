@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Global PreToolUse hook for the Artifact tool: BLOCKS publishing an HTML page
-# that lacks the annotation layer.
+# that lacks the comment layer.
 #
-# the `artifact-writing` skill: a page Yulong reviews must be annotatable.
-# An md2artifact page passes on its own marker: it relies on the viewer's
-# native comments. A hand-built page gets the select-to-comment layer from
-# `annotate-html <file>`; without it the publish is refused.
+# the `artifact-writing` skill: comments on a page Yulong reviews must be
+# exportable. Pages are commented on with the viewer's native comments. An
+# md2artifact page passes on its own marker. A hand-built page gets the
+# copy-comments layer from `comment-export page <file>`; without it the publish
+# is refused. The older select-to-comment layer (`annotate-html`) still passes.
 #
 # Gated: only `action` absent or "publish", and only a `file_path` ending in
 # .html. Markdown publishes and every other action (read, list, comments,
@@ -90,6 +91,12 @@ if grep -qE '<div class="md2a-page" data-md2a="v[0-9]+" data-key="[^"]*">' "$FIL
     exit 0
 fi
 
+# The copy-comments layer. The marker is its root start tag, so prose about it
+# (escaped there) does not pass.
+if grep -qE '<div data-comment-export="v[0-9]+"' "$FILE"; then
+    exit 0
+fi
+
 CHECKER=""
 if command -v annotate-html >/dev/null 2>&1; then
     CHECKER=$(command -v annotate-html)
@@ -115,6 +122,6 @@ if [ -z "$CHECKER" ]; then
     fi
 fi
 
-printf 'BLOCKED: Artifact page lacks the annotation layer — run: annotate-html %s\n' "$FILE" >&2
-printf 'Reviewable pages must be annotatable (the artifact-writing skill). Markdown sources go through md2artifact instead.\n' >&2
+printf 'BLOCKED: Artifact page lacks the comment layer — run: comment-export page %s\n' "$FILE" >&2
+printf 'Comments on a reviewable page must be exportable (the artifact-writing skill). Markdown sources go through md2artifact instead.\n' >&2
 exit 2

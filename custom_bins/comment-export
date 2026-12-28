@@ -1,0 +1,365 @@
+#!/usr/bin/env python3
+"""comment-export - export an Artifact's native comment threads as Markdown.
+
+Page code can post native comments but cannot read them, so a page cannot copy
+its own threads. A Claude session can read them. The work is split:
+
+    comment-export collect --artifact SLUG          # threads -> Markdown file
+    comment-export page page.html comments.md       # Markdown -> copy button
+    comment-export page page.html                   # empty layer, no comments yet
+    comment-export check page.html                  # exit 0 if layer present, 2 if not
+
+`collect` takes the text from the session's own transcript, where the results
+of the comment-reading tool are stored verbatim, so no model retypes a comment.
+It fails when a thread was not read in full after the latest thread list. Run
+it after the reads: once without `thread`, then once per thread. The
+`export-comments` skill drives the whole sequence.
+
+`page` puts one block, `<!-- comment-thread-export v1 -->` ...
+`<!-- /comment-thread-export -->`, in the page and replaces an earlier one.
+The export is a snapshot, and everyone who can open the page can read it.
+
+Exit codes: 0 done; 1 usage, file or incomplete-read error; 2 (check) absent.
+"""
+
+from __future__ import annotations
+
+import argparse
+import html
+import json
+import os
+import re
+import sys
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _annotation_layer as old_layer  # noqa: E402
+
+OPEN = "<!-- comment-thread-export v1 -->"
+CLOSE = "<!-- /comment-thread-export -->"
+ROOT = '<div data-comment-export="v1"'
+BLOCK_RE = re.compile(
+    r"<!--\s*comment-thread-export\b.*?-->.*?<!--\s*/comment-thread-export\s*-->\n?", re.S
+)
+MD2A_RE = re.compile(r'<div class="md2a-page" data-md2a="v\d+" data-key="[^"]*">')
+BODY_CLOSE_RE = re.compile(r"</body\s*>", re.I)
+WRAPPER_RE = re.compile(r"<(untrusted-comment-[0-9a-f]+)>(.*)</\1>", re.S)
+
+
+class ExportError(Exception):
+    pass
+
+
+# ---- reading the threads ---------------------------------------------------
+def unwrap(value: object) -> str:
+    """Drop the tag the reading tool puts around each untrusted string."""
+    text = value if isinstance(value, str) else ""
+    m = WRAPPER_RE.fullmatch(text)
+    return m.group(2) if m else text
+
+
+def artifact_id(ref: str) -> str:
+    """The id in a slug or a claude.ai link."""
+    return ref.split("?")[0].split("#")[0].rstrip("/").rsplit("/", 1)[-1]
+
+
+def result_texts(content: object) -> list[str]:
+    if isinstance(content, str):
+        return [content]
+    if isinstance(content, list):
+        return [b["text"] for b in content if isinstance(b, dict) and isinstance(b.get("text"), str)]
+    return []
+
+
+def parse_results(texts: list[str]) -> list[dict]:
+    out = []
+    for text in texts:
+        try:
+            d = json.loads(text)
+        except ValueError:
+            continue
+        if isinstance(d, dict) and ("threads" in d or "thread" in d):
+            out.append(d)
+    return out
+
+
+def transcript_results(path: Path, artifact: str) -> list[dict]:
+    """Comment-tool results for one artifact, in the order they were read."""
+    wanted, results, seen = set(), [], set()
+    with path.open(encoding="utf-8") as fh:
+        for line in fh:
+            try:
+                message = json.loads(line).get("message")
+            except (ValueError, AttributeError):
+                continue
+            blocks = message.get("content") if isinstance(message, dict) else None
+            for b in blocks if isinstance(blocks, list) else []:
+                if not isinstance(b, dict):
+                    continue
+                if b.get("type") == "tool_use" and "comments" in b.get("name", "").lower():
+                    inp = b.get("input") or {}
+                    ref = inp.get("slug") or inp.get("url") or ""
+                    if isinstance(ref, str) and artifact_id(ref) == artifact:
+                        wanted.add(b.get("id"))
+                elif b.get("type") == "tool_result" and b.get("tool_use_id") in wanted - seen:
+                    seen.add(b["tool_use_id"])  # the transcript can hold a line twice
+                    results += parse_results(result_texts(b.get("content")))
+    return results
+
+
+def session_file(session: str | None) -> Path:
+    sid = session or os.environ.get("CLAUDE_CODE_SESSION_ID")
+    if not sid:
+        raise ExportError("no session id: pass --session, or --from with saved results")
+    base = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+    found = sorted((base / "projects").glob(f"*/{sid}.jsonl"), key=lambda p: p.stat().st_mtime)
+    if not found:
+        raise ExportError(f"no transcript for session {sid} under {base / 'projects'}")
+    return found[-1]
+
+
+def complete_threads(results: list[dict]) -> list[dict]:
+    """The full threads behind the latest list, or an error naming the gaps."""
+    lists = [i for i, r in enumerate(results) if isinstance(r.get("threads"), list)]
+    if not lists:
+        raise ExportError("no thread list found: read the comments once without `thread` first")
+    full = {
+        r["thread"]["id"]: r["thread"]
+        for r in results[lists[-1] + 1 :]
+        if isinstance(r.get("thread"), dict) and r["thread"].get("id")
+    }
+    out, gaps = [], []
+    for t in results[lists[-1]]["threads"]:
+        got = full.get(t["id"])
+        have, want = len((got or {}).get("comments") or []), t.get("comment_count", 1)
+        if have < want:
+            gaps.append(f"{t['id']} ({have} of {want} comments)")
+        else:
+            out.append(got)
+    if gaps:
+        raise ExportError(
+            "read these threads in full after the latest thread list, then retry: " + ", ".join(gaps)
+        )
+    return out
+
+
+# ---- Markdown --------------------------------------------------------------
+def stamp(iso: str, tz: ZoneInfo | None) -> str:
+    try:
+        when = datetime.fromisoformat(iso.replace("Z", "+00:00"))
+    except ValueError:
+        return iso
+    return when.astimezone(tz).strftime("%Y-%m-%d %H:%M %Z")
+
+
+def one_line(text: str) -> str:
+    return " ".join(text.split())
+
+
+def author(c: dict, me: str | None) -> str:
+    if c.get("author_role") == "assistant":
+        return "Claude"
+    if c.get("by_user") and me:
+        return me
+    name = one_line(unwrap(c.get("author_name")))
+    if any(ch.isalnum() for ch in name):
+        return name
+    return "Artifact owner" if c.get("author_access") == "owner" else "Unnamed reader"
+
+
+def counts(threads: list[dict]) -> str:
+    n, c = len(threads), sum(len(t["comments"]) for t in threads)
+    return f"{n} thread{'' if n == 1 else 's'}, {c} comment{'' if c == 1 else 's'}"
+
+
+def markdown(
+    threads: list[dict], *, title: str, url: str | None, me: str | None, tz: ZoneInfo | None
+) -> str:
+    now = datetime.now().astimezone(tz).strftime("%Y-%m-%d %H:%M %Z")
+    lines = [f"# Comments on {one_line(title)}", ""]
+    lines += [f"{counts(threads)}. Snapshot taken {now}." + (f" Page: {url}" if url else "")]
+    for i, t in enumerate(threads, 1):
+        a = t.get("anchor") or {}
+        where = one_line(unwrap(a.get("quote")) or unwrap(a.get("label")) or unwrap(a.get("detail")))
+        lines += ["", f"## Thread {i}", "", f"On: {where or 'the page as a whole'}"]
+        for c in t["comments"]:
+            edited = ", edited" if c.get("edited_at") else ""
+            lines += ["", f"**{author(c, me)}**, {stamp(c.get('created_at', ''), tz)}{edited}", ""]
+            # Every body line is quoted, so a comment cannot pass for structure.
+            lines += [f"> {ln}".rstrip() for ln in unwrap(c.get("text")).splitlines()]
+    return "\n".join(lines) + "\n"
+
+
+# ---- the page layer --------------------------------------------------------
+# The Markdown sits in a <template>, whose content is not page text: a native
+# comment is re-found by searching that text for its quote, and a second copy
+# of every quote would compete with the real one. It is still plain text in the
+# HTML, so a Claude that reads the page can read it. The block is ASCII only,
+# because a hand-built page may declare no charset.
+CSS = """
+[data-comment-export]{max-width:48rem;margin:3rem auto 1rem;padding:0 1rem;font:.86rem/1.5 ui-sans-serif,-apple-system,"Segoe UI",sans-serif}
+[data-comment-export][hidden]{display:none}
+[data-comment-export] button{font:inherit;font-weight:600;color:inherit;background:transparent;border:1px solid;border-radius:5px;padding:.3rem .75rem;cursor:pointer}
+[data-comment-export] button:focus-visible{outline:2px solid;outline-offset:2px}
+[data-comment-export] textarea{box-sizing:border-box;display:block;width:100%;height:18rem;margin-top:.6rem;font:.82rem/1.5 ui-monospace,Menlo,monospace;color:inherit;background:transparent;border:1px solid;border-radius:5px;padding:.6rem}
+[data-comment-export] textarea[hidden]{display:none}
+@media print{[data-comment-export]{display:none}}
+"""
+
+JS = r"""
+(function () {
+"use strict";
+var root = document.querySelector("[data-comment-export]");
+if (!root || root.hidden) return;
+var text = root.querySelector("template").content.textContent;
+var copy = root.querySelector("[data-ce-copy]"), show = root.querySelector("[data-ce-show]");
+var area = root.querySelector("textarea"), status = root.querySelector("[role=status]");
+function reveal(on) {
+  area.value = on ? text : "";
+  area.hidden = !on;
+  show.setAttribute("aria-expanded", on ? "true" : "false");
+  show.textContent = on ? "Hide text" : "Show text";
+}
+// The viewer can refuse the clipboard API; a selected field still copies.
+function fallback() {
+  var wasHidden = area.hidden, ok = false;
+  reveal(true); area.focus(); area.select();
+  try { ok = document.execCommand("copy") === true; } catch (e) { ok = false; }
+  if (ok && wasHidden) { reveal(false); copy.focus(); }
+  return ok;
+}
+function report(ok) {
+  status.textContent = ok ? "Copied" : "Clipboard blocked here. The text is selected below: copy it by hand.";
+}
+copy.addEventListener("click", function () {
+  var p;
+  try { p = navigator.clipboard.writeText(text); } catch (e) { report(fallback()); return; }
+  Promise.resolve(p).then(function () { report(true); }, function () { report(fallback()); });
+});
+show.addEventListener("click", function () { reveal(area.hidden); });
+})();
+"""
+
+
+def block(md_text: str | None) -> str:
+    if md_text is None:
+        return f"{OPEN}\n<style>{CSS}</style>\n{ROOT} hidden></div>\n{CLOSE}\n"
+    data = html.escape(md_text.replace("\r\n", "\n").replace("\r", "\n"), quote=False)
+    data = data.encode("ascii", "xmlcharrefreplace").decode("ascii")
+    return (
+        f"{OPEN}\n<style>{CSS}</style>\n{ROOT}>\n"
+        '<button type="button" data-ce-copy>Copy all comments and replies</button>\n'
+        '<button type="button" data-ce-show aria-expanded="false">Show text</button>\n'
+        '<span role="status"></span>\n'
+        '<textarea readonly hidden aria-label="Comments and replies"></textarea>\n'
+        f"<template>{data}</template>\n</div>\n<script>{JS}</script>\n{CLOSE}\n"
+    )
+
+
+def has_layer(page: str) -> bool:
+    return ROOT in page and BLOCK_RE.search(page) is not None
+
+
+def put_block(page: str, md_text: str | None) -> str:
+    new = block(md_text)
+    old = list(BLOCK_RE.finditer(page))
+    if old:
+        if md_text is None:
+            return page  # never blank an export that is already there
+        page = page[: old[0].start()] + new + BLOCK_RE.sub("", page[old[0].end() :])
+        return page
+    # Before md2artifact's own row, whose script snapshots the page parsed so
+    # far for Copy HTML: a block after it would be missing from that copy.
+    spots = list(MD2A_RE.finditer(page)) or list(BODY_CLOSE_RE.finditer(page))
+    if spots:
+        at = spots[-1].start()
+        return page[:at] + new + page[at:]
+    return page + ("" if page.endswith("\n") or not page else "\n") + new
+
+
+# ---- commands --------------------------------------------------------------
+def cmd_collect(args: argparse.Namespace) -> int:
+    artifact = artifact_id(args.artifact)
+    if args.saved:
+        results = parse_results([p.read_text(encoding="utf-8") for p in args.saved])
+    else:
+        results = transcript_results(session_file(args.session), artifact)
+    threads = complete_threads(results)
+    try:
+        tz = ZoneInfo(args.tz) if args.tz else None
+    except (ZoneInfoNotFoundError, ValueError) as exc:
+        raise ExportError(f"unknown time zone: {args.tz}") from exc
+    text = markdown(threads, title=args.title or "this page", url=args.url, me=args.me, tz=tz)
+    out = args.output
+    if out is None:
+        cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
+        out = cache / "comment-export" / f"{re.sub(r'[^A-Za-z0-9_-]', '_', artifact)}.md"
+        out.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    out.write_text(text, encoding="utf-8")
+    print(f"{counts(threads)} -> {out}")
+    return 0
+
+
+def cmd_page(args: argparse.Namespace) -> int:
+    page = args.file.read_text(encoding="utf-8")
+    text = args.comments.read_text(encoding="utf-8") if args.comments else None
+    if args.drop_annotation_layer:
+        page = old_layer.strip_layer(page)
+    new = put_block(page, text)
+    args.file.write_text(new, encoding="utf-8")
+    print(f"comment export layer {'filled' if text is not None else 'present'}: {args.file}")
+    if old_layer.has_layer(new):
+        print(
+            "note: the old annotation layer is still on this page. Its notes live only in each "
+            "reader's browser; copy them out, then pass --drop-annotation-layer.",
+            file=sys.stderr,
+        )
+    return 0
+
+
+def cmd_check(args: argparse.Namespace) -> int:
+    present = has_layer(args.file.read_text(encoding="utf-8"))
+    print(f"comment export layer {'present' if present else 'absent'}: {args.file}")
+    return 0 if present else 2
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(
+        prog="comment-export",
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    c = sub.add_parser("collect", help="write the threads this session read as Markdown")
+    c.add_argument("--artifact", required=True, help="the slug or link given to the comment tool")
+    c.add_argument("--session", help="session id (default: $CLAUDE_CODE_SESSION_ID)")
+    c.add_argument("--from", dest="saved", type=Path, nargs="+", metavar="FILE",
+                   help="saved tool results, thread list first, instead of a transcript")
+    c.add_argument("--title", help="page title for the heading")
+    c.add_argument("--url", help="page link for the header line")
+    c.add_argument("--me", help="name to show on the user's own comments")
+    c.add_argument("--tz", help="IANA time zone for the times (default: this machine's)")
+    c.add_argument("-o", "--output", type=Path,
+                   help="output file (default: ~/.cache/comment-export/<slug>.md)")
+    c.set_defaults(run=cmd_collect)
+    p = sub.add_parser("page", help="add or refresh the copy button, editing the page in place")
+    p.add_argument("file", type=Path)
+    p.add_argument("comments", type=Path, nargs="?", help="Markdown from collect; omit for an empty layer")
+    p.add_argument("--drop-annotation-layer", action="store_true",
+                   help="also remove the old select-to-comment layer (its unsaved notes become unreachable)")
+    p.set_defaults(run=cmd_page)
+    k = sub.add_parser("check", help="exit 0 if the layer is present, 2 if absent")
+    k.add_argument("file", type=Path)
+    k.set_defaults(run=cmd_check)
+    args = ap.parse_args(argv)
+    try:
+        return args.run(args)
+    except (ExportError, OSError, UnicodeDecodeError) as exc:
+        print(f"comment-export: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

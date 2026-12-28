@@ -56,6 +56,11 @@ MD2A="$WORK/md2a.html"
 printf '<title>M</title>\n<p>x</p>\n<div class="md2a-page" data-md2a="v1" data-key="review-m">\n</div>\n' > "$MD2A"
 test_case "publish of an md2artifact page (data-md2a root, no layer)" \
     "{\"tool_name\":\"Artifact\",\"tool_input\":{\"file_path\":\"$MD2A\"}}" 0
+EXPORTED="$WORK/exported.html"
+cp "$BARE" "$EXPORTED"
+python3 "$HOOK_DIR/../../custom_bins/comment-export" page "$EXPORTED" >/dev/null
+test_case "publish of html with the copy-comments layer" \
+    "{\"tool_name\":\"Artifact\",\"tool_input\":{\"file_path\":\"$EXPORTED\"}}" 0
 PROSE="$WORK/prose.html"
 printf '<title>G</title>\n<p>md2artifact pages carry <code>&lt;div class="md2a-page" data-md2a="v1" data-key="k"&gt;</code> and data-md2a="v1".</p>\n' > "$PROSE"
 echo "=== SHOULD BLOCK: the marker in prose is not the root (exit 2) ==="
@@ -105,7 +110,7 @@ test_case "empty payload" "" 0
 
 echo "=== BLOCK MESSAGE ==="
 MSG=$(printf '%s' "{\"tool_input\":{\"file_path\":\"$BARE\"}}" | bash "$HOOK" 2>&1 >/dev/null || true)
-if printf '%s' "$MSG" | grep -q "annotate-html $BARE"; then
+if printf '%s' "$MSG" | grep -q "comment-export page $BARE"; then
     printf '  PASS: block message names the fix command\n'; PASS=$((PASS + 1))
 else
     printf '  FAIL: block message missing fix command: %s\n' "$MSG"; FAIL=$((FAIL + 1))
