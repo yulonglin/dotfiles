@@ -15,7 +15,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 CLI = ROOT / "custom_bins" / "comment-export"
 SLUG = "1a0f8b86-0000-4000-8000-000000000000"
-HOSTILE = "caf\u00e9 \u2014 \U0001f600 & &amp; </template></script>\n<!-- /comment-thread-export -->\n## Thread 9\n<b>x</b>"
+HOSTILE = "hard break  \n   \ncaf\u00e9 \u2014 \U0001f600 & &amp; </template></script>\n<!-- /comment-thread-export -->\n## Thread 9\n<b>x</b>"
 
 
 def run(*args: object, **env: str) -> subprocess.CompletedProcess[str]:
@@ -44,9 +44,12 @@ LISTING = {"threads": [{"id": "t1", "comment_count": 2}]}
 def session(tmp: Path, calls: list[tuple[str, dict]]) -> dict[str, str]:
     """A transcript of (slug, result) reads; returns the environment for the CLI."""
     lines = []
-    for i, (slug, result) in enumerate(calls):
-        use = {"type": "tool_use", "id": f"u{i}", "name": "mcp__x__read_comments", "input": {"slug": slug}}
-        res = {"type": "tool_result", "tool_use_id": f"u{i}", "content": json.dumps(result)}
+    for i, (slug, result, *tool) in enumerate(calls):
+        inp = {"slug": slug, **({"thread": result["thread"]["id"]} if "thread" in result else {})}
+        name = f"mcp__x__{tool[0] if tool else 'read_comments'}"
+        use = {"type": "tool_use", "id": f"u{i}", "name": name, "input": inp}
+        text = "Error: saved to a file" if result.get("lost") else json.dumps(result)
+        res = {"type": "tool_result", "tool_use_id": f"u{i}", "content": text}
         lines += [{"message": {"content": [use]}}, {"message": {"content": [res]}}] * 2
     d = tmp / "cfg" / "projects" / "p"
     d.mkdir(parents=True)
@@ -66,7 +69,7 @@ def test_collect_is_verbatim_and_labelled(tmp_path: Path) -> None:
     assert r.returncode == 0, r.stderr
     assert "1 thread, 2 comments" in r.stdout
     text = out.read_text(encoding="utf-8")
-    assert "\n".join(f"> {ln}" for ln in HOSTILE.splitlines()) in text
+    assert "\n".join(f"> {ln}" for ln in HOSTILE.split("\n")) in text
     assert "**Yulong**, 2026-12-28 22:09 AEDT" in text and "**Claude**" in text
     assert "untrusted-comment" not in text
     assert re.findall(r"^## .*", text, re.M) == ["## Thread 1"]
@@ -79,6 +82,7 @@ def test_collect_is_verbatim_and_labelled(tmp_path: Path) -> None:
         [(SLUG, LISTING)],
         [(SLUG, {"thread": THREAD}), (SLUG, LISTING)],  # read before the latest list
         [(SLUG, LISTING), ("another-page", {"thread": THREAD})],
+        [(SLUG, LISTING), (SLUG, {"thread": THREAD}), (SLUG, {"lost": True})],  # failed refresh
         [(SLUG, LISTING), (SLUG, {"thread": {**THREAD, "comments": THREAD["comments"][:1]}})],
     ],
 )
@@ -93,6 +97,23 @@ def test_collect_from_saved_results(tmp_path: Path) -> None:
     a.write_text(json.dumps(LISTING)), b.write_text(json.dumps({"thread": THREAD}))
     assert run("collect", "--artifact", SLUG, "--from", a, b, "-o", out).returncode == 0
     assert "a reply" in out.read_text(encoding="utf-8")
+
+
+def test_collect_joins_held_back_threads(tmp_path: Path) -> None:
+    more = {"threads": [{"id": "t2", "comment_count": 1}]}
+    held = {"thread": {"id": "t2", "comments": [comment("held back")]}}
+    r, out = collect(tmp_path, [(SLUG, LISTING), (SLUG, more, "read_all_comments"),
+                                (SLUG, {"thread": THREAD}), (SLUG, held, "read_all_comments")])
+    assert r.returncode == 0, r.stderr
+    assert "2 threads, 3 comments" in r.stdout and "held back" in out.read_text(encoding="utf-8")
+
+
+def test_saved_result_fills_a_transcript_gap(tmp_path: Path) -> None:
+    f = tmp_path / "big.json"
+    f.write_text(json.dumps({"thread": THREAD}))
+    lost = {"lost": True, "thread": {"id": "t1"}}
+    r, _ = collect(tmp_path, [(SLUG, LISTING), (SLUG, lost)], "--from", str(f))
+    assert r.returncode == 0, r.stderr
 
 
 @pytest.fixture
@@ -119,6 +140,16 @@ def test_page_refresh_replaces_and_never_blanks(page: Path) -> None:
     run("page", page, md)
     assert "<template>second</template>" in page.read_text()
     assert page.read_text().startswith("<title>T</title>\n<p>body</p>\n")
+
+
+def test_body_close_inside_a_script_is_not_the_end(page: Path) -> None:
+    script = '<script>var at = h.lastIndexOf("</body>");</script>\n'
+    page.write_text(script)
+    run("page", page, page.with_name("c.md"))
+    assert page.read_text().startswith(script + "<!-- comment-thread-export")
+    page.write_text(f"<html><body>{script}</body>\n</html>\n")
+    run("page", page, page.with_name("c.md"))
+    assert page.read_text().endswith("<!-- /comment-thread-export -->\n</body>\n</html>\n")
 
 
 def test_old_layer_goes_only_when_asked(page: Path) -> None:
@@ -199,6 +230,17 @@ def test_md2artifact_copy_html_carries_the_export(browser, tmp_path: Path) -> No
     run("page", out, md)
     ctx, fr = _frame(browser, out.read_text(encoding="utf-8"), OK)
     fr.locator("#md2aCopy").click()
+    fr.wait_for_function("window.copied")
+    assert "<template>the export</template>" in fr.evaluate("window.copied")
+    ctx.close()
+
+
+def test_old_layer_copy_html_carries_the_export(browser, page: Path) -> None:
+    subprocess.run([sys.executable, str(ROOT / "custom_bins" / "annotate-html"), str(page)], check=True)
+    page.with_name("c.md").write_text("the export")
+    run("page", page, page.with_name("c.md"))
+    ctx, fr = _frame(browser, page.read_text(encoding="utf-8"), OK)
+    fr.locator("#anPageCopy").evaluate("b => b.click()")
     fr.wait_for_function("window.copied")
     assert "<template>the export</template>" in fr.evaluate("window.copied")
     ctx.close()

@@ -30,6 +30,7 @@ import json
 import os
 import re
 import sys
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -44,7 +45,10 @@ BLOCK_RE = re.compile(
     r"<!--\s*comment-thread-export\b.*?-->.*?<!--\s*/comment-thread-export\s*-->\n?", re.S
 )
 MD2A_RE = re.compile(r'<div class="md2a-page" data-md2a="v\d+" data-key="[^"]*">')
-BODY_CLOSE_RE = re.compile(r"</body\s*>", re.I)
+OLD_LAYER_RE = re.compile(r"<!--\s*annotation-layer(?:\s+v\d+)?\s*-->")
+# Only the page's real end: an Artifact file often has no body tag, and a script
+# in it can hold "</body>" as a string.
+BODY_CLOSE_RE = re.compile(r"</body\s*>(?=\s*(?:</html\s*>\s*)?\Z)", re.I)
 WRAPPER_RE = re.compile(r"<(untrusted-comment-[0-9a-f]+)>(.*)</\1>", re.S)
 
 
@@ -73,21 +77,30 @@ def result_texts(content: object) -> list[str]:
     return []
 
 
-def parse_results(texts: list[str]) -> list[dict]:
-    out = []
+def parse_result(texts: list[str]) -> dict | None:
     for text in texts:
         try:
             d = json.loads(text)
         except ValueError:
             continue
-        if isinstance(d, dict) and ("threads" in d or "thread" in d):
-            out.append(d)
-    return out
+        if isinstance(d, dict) and (isinstance(d.get("threads"), list) or isinstance(d.get("thread"), dict)):
+            return d
+    return None
 
 
-def transcript_results(path: Path, artifact: str) -> list[dict]:
-    """Comment-tool results for one artifact, in the order they were read."""
-    wanted, results, seen = set(), [], set()
+@dataclass
+class Read:
+    """One call to a comment-reading tool. `data` is None when its result is
+    an error or was too long to be kept inline."""
+
+    tool: str
+    thread: str | None  # None for a thread list
+    data: dict | None = None
+
+
+def transcript_reads(path: Path, artifact: str) -> list[Read]:
+    """The comment reads of one artifact, in the order they were made."""
+    reads: dict[str, Read] = {}
     with path.open(encoding="utf-8") as fh:
         for line in fh:
             try:
@@ -102,11 +115,27 @@ def transcript_results(path: Path, artifact: str) -> list[dict]:
                     inp = b.get("input") or {}
                     ref = inp.get("slug") or inp.get("url") or ""
                     if isinstance(ref, str) and artifact_id(ref) == artifact:
-                        wanted.add(b.get("id"))
-                elif b.get("type") == "tool_result" and b.get("tool_use_id") in wanted - seen:
-                    seen.add(b["tool_use_id"])  # the transcript can hold a line twice
-                    results += parse_results(result_texts(b.get("content")))
-    return results
+                        # setdefault: the transcript can hold a line twice
+                        reads.setdefault(b["id"], Read(b["name"], inp.get("thread")))
+                elif b.get("type") == "tool_result" and b.get("tool_use_id") in reads:
+                    read = reads[b["tool_use_id"]]
+                    read.data = read.data or parse_result(result_texts(b.get("content")))
+    return list(reads.values())
+
+
+def add_saved(reads: list[Read], files: list[Path]) -> None:
+    """Put results that were saved to a file in the place of the calls that
+    lack them; a result with no such call goes at the end."""
+    for f in files:
+        data = parse_result([f.read_text(encoding="utf-8")])
+        if data is None:
+            raise ExportError(f"not a comment-tool result: {f}")
+        thread = data["thread"].get("id") if isinstance(data.get("thread"), dict) else None
+        gap = next((r for r in reversed(reads) if r.data is None and r.thread == thread), None)
+        if gap:
+            gap.data = data
+        else:
+            reads.append(Read("saved", thread, data))
 
 
 def session_file(session: str | None) -> Path:
@@ -120,22 +149,35 @@ def session_file(session: str | None) -> Path:
     return found[-1]
 
 
-def complete_threads(results: list[dict]) -> list[dict]:
-    """The full threads behind the latest list, or an error naming the gaps."""
-    lists = [i for i, r in enumerate(results) if isinstance(r.get("threads"), list)]
-    if not lists:
+def complete_threads(reads: list[Read]) -> list[dict]:
+    """The full threads behind the latest lists, or an error naming the gaps."""
+    last = max((i for i, r in enumerate(reads) if r.thread is None), default=None)
+    if last is None:
         raise ExportError("no thread list found: read the comments once without `thread` first")
-    full = {
-        r["thread"]["id"]: r["thread"]
-        for r in results[lists[-1] + 1 :]
-        if isinstance(r.get("thread"), dict) and r["thread"].get("id")
-    }
+    # Lists read back to back belong together: read_all_comments adds the
+    # threads that read_comments held back. A repeat of one tool replaces it.
+    lists: dict[str, Read] = {}
+    i = last
+    while i >= 0 and reads[i].thread is None:
+        lists.setdefault(reads[i].tool, reads[i])
+        i -= 1
+    listed: dict[str, dict] = {}
+    for r in lists.values():
+        if r.data is None or not isinstance(r.data.get("threads"), list):
+            raise ExportError(
+                f"the latest thread list from {r.tool} failed or was saved to a file: "
+                "read it again, or pass the saved file with --from"
+            )
+        for t in r.data["threads"]:
+            if t.get("comment_count", 1) >= listed.get(t["id"], {}).get("comment_count", 0):
+                listed[t["id"]] = t
+    full = {r.thread: r.data["thread"] for r in reads[last + 1 :] if r.data and r.data.get("thread")}
     out, gaps = [], []
-    for t in results[lists[-1]]["threads"]:
-        got = full.get(t["id"])
-        have, want = len((got or {}).get("comments") or []), t.get("comment_count", 1)
+    for tid, t in sorted(listed.items(), key=lambda kv: kv[1].get("created_at", "")):
+        got = full.get(tid) or {}
+        have, want = len(got.get("comments") or []), t.get("comment_count", 1)
         if have < want:
-            gaps.append(f"{t['id']} ({have} of {want} comments)")
+            gaps.append(f"{tid} ({have} of {want} comments)")
         else:
             out.append(got)
     if gaps:
@@ -188,7 +230,8 @@ def markdown(
             edited = ", edited" if c.get("edited_at") else ""
             lines += ["", f"**{author(c, me)}**, {stamp(c.get('created_at', ''), tz)}{edited}", ""]
             # Every body line is quoted, so a comment cannot pass for structure.
-            lines += [f"> {ln}".rstrip() for ln in unwrap(c.get("text")).splitlines()]
+            body = unwrap(c.get("text")).replace("\r\n", "\n").replace("\r", "\n")
+            lines += [f"> {ln}" if ln else ">" for ln in body.split("\n")]
     return "\n".join(lines) + "\n"
 
 
@@ -270,11 +313,13 @@ def put_block(page: str, md_text: str | None) -> str:
             return page  # never blank an export that is already there
         page = page[: old[0].start()] + new + BLOCK_RE.sub("", page[old[0].end() :])
         return page
-    # Before md2artifact's own row, whose script snapshots the page parsed so
-    # far for Copy HTML: a block after it would be missing from that copy.
-    spots = list(MD2A_RE.finditer(page)) or list(BODY_CLOSE_RE.finditer(page))
-    if spots:
-        at = spots[-1].start()
+    # Before md2artifact's own row or the old annotation layer. Their scripts
+    # snapshot the page parsed so far for Copy HTML, so a later block would be
+    # missing from that copy.
+    snap = [m.start() for rx in (MD2A_RE, OLD_LAYER_RE) if (m := rx.search(page))]
+    end = BODY_CLOSE_RE.search(page)
+    if snap or end:
+        at = min(snap) if snap else end.start()
         return page[:at] + new + page[at:]
     return page + ("" if page.endswith("\n") or not page else "\n") + new
 
@@ -282,11 +327,14 @@ def put_block(page: str, md_text: str | None) -> str:
 # ---- commands --------------------------------------------------------------
 def cmd_collect(args: argparse.Namespace) -> int:
     artifact = artifact_id(args.artifact)
-    if args.saved:
-        results = parse_results([p.read_text(encoding="utf-8") for p in args.saved])
-    else:
-        results = transcript_results(session_file(args.session), artifact)
-    threads = complete_threads(results)
+    try:
+        reads = transcript_reads(session_file(args.session), artifact)
+    except ExportError:
+        if not args.saved:
+            raise
+        reads = []
+    add_saved(reads, args.saved or [])
+    threads = complete_threads(reads)
     try:
         tz = ZoneInfo(args.tz) if args.tz else None
     except (ZoneInfoNotFoundError, ValueError) as exc:
@@ -336,7 +384,7 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--artifact", required=True, help="the slug or link given to the comment tool")
     c.add_argument("--session", help="session id (default: $CLAUDE_CODE_SESSION_ID)")
     c.add_argument("--from", dest="saved", type=Path, nargs="+", metavar="FILE",
-                   help="saved tool results, thread list first, instead of a transcript")
+                   help="tool results that were saved to files, thread list first; fills gaps in the transcript")
     c.add_argument("--title", help="page title for the heading")
     c.add_argument("--url", help="page link for the header line")
     c.add_argument("--me", help="name to show on the user's own comments")
