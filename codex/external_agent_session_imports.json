@@ -3491,6 +3491,15 @@
       "source_modified_at": 1798548649019000000,
       "connector_names": [],
       "title": "session-sweep-daily"
+    },
+    {
+      "source_path": "/Users/yulong/code/dotfiles/claude/projects/-Users-yulong-code-dotfiles/5946d85c-c564-4014-bde4-54de7e723bdc.jsonl",
+      "content_sha256": "df558cdd983061c16fe8327b773bfbc57e54be9237d03325e6182aaa0ac69aa4",
+      "imported_thread_id": "01a2cef7-2faa-7242-ac32-b66f99e7c5d1",
+      "imported_at": 1798768636,
+      "source_modified_at": 1798688849778482473,
+      "connector_names": [],
+      "title": "session-sweep-daily"
     }
   ],
   "detected_connector_records": []
