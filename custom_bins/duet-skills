@@ -1,0 +1,301 @@
+#!/usr/bin/env python3
+"""duet-skills - build self-contained SKILL.md copies for Claude Duet and claude.ai.
+
+A skill saved to a Claude account is a single SKILL.md: no references/ folder,
+no scripts, no ~/.claude/checklists/. This folds what a skill points at into
+that one file, so the copy works where only the account's skills are visible.
+
+What is folded, per config/duet-skills/skills.toml:
+  - the skill's own reference files, found by the paths its SKILL.md names
+    (references/x.md or ~/.claude/skills/<name>/references/x.md), appended
+  - the checklists the entry lists, appended
+  - every other ~/.claude/... path is reworded as "not in this copy"
+  - frontmatter keeps only name and description (claude.ai rejects other keys)
+  - an entry's `note` goes under the title; `source` exports a hand-written file
+
+Saving a copy to the account stays manual: one card or upload per skill.
+
+Usage:
+  duet-skills                      # every configured skill into out/duet-skills/
+  duet-skills read-paper sharpen   # just these
+  duet-skills --out DIR            # somewhere else
+  duet-skills --list               # configured skills and where each comes from
+  duet-skills --check              # build in memory, report problems, write nothing
+
+Exit codes: 0 fine, 1 a skill failed a check, 2 bad arguments or config.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import subprocess
+import sys
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+DESCRIPTION_MAX = 1024
+SIZE_WARN = 40_000  # bytes: past this, a skill is costly to load in every session
+
+
+def paint(text: str, code: str) -> str:
+    if sys.stdout.isatty() and not os.environ.get("NO_COLOR"):
+        return f"\033[{code}m{text}\033[0m"
+    return text
+
+
+@dataclass
+class Skill:
+    name: str
+    description: str
+    body: str
+    appendices: list[tuple[str, str]] = field(default_factory=list)
+    problems: list[str] = field(default_factory=list)
+
+
+def split_frontmatter(text: str) -> tuple[dict[str, str], str]:
+    """Return (name/description, body). Handles quoted values and `|`/`>-` blocks."""
+    if not text.startswith("---\n"):
+        return {}, text
+    end = text.find("\n---\n", 4)
+    if end < 0:
+        return {}, text
+    head, body = text[4:end], text[end + 5 :]
+    fields: dict[str, str] = {}
+    lines = head.splitlines()
+    i = 0
+    while i < len(lines):
+        m = re.match(r"^([A-Za-z_-]+):\s*(.*)$", lines[i])
+        i += 1
+        if not m:
+            continue
+        key, value = m.group(1), m.group(2).strip()
+        if value in ("|", ">", "|-", ">-", "|+", ">+"):
+            block = []
+            while i < len(lines) and (lines[i].startswith((" ", "\t")) or not lines[i].strip()):
+                block.append(lines[i].strip())
+                i += 1
+            joiner = "\n" if value.startswith("|") else " "
+            value = joiner.join(b for b in block if b).strip()
+        elif len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+            if m.group(2).strip().startswith('"'):
+                value = value.replace('\\"', '"')
+        fields[key] = value
+    return fields, body.lstrip("\n")
+
+
+def yaml_quote(value: str) -> str:
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def demote(markdown: str, levels: int) -> str:
+    """Push ATX headings down so a folded file nests under its appendix heading."""
+    out, fence = [], None
+    for line in markdown.splitlines():
+        m = re.match(r"^\s*(`{3,}|~{3,})", line)
+        if m:
+            marker = m.group(1)[0] * 3
+            if fence is None:
+                fence = marker
+            elif marker == fence:
+                fence = None
+        elif fence is None and re.match(r"^#{1,6} ", line):
+            hashes = len(line) - len(line.lstrip("#"))
+            line = "#" * min(6, hashes + levels) + line[hashes:]
+        out.append(line)
+    return "\n".join(out)
+
+
+def strip_title(markdown: str) -> tuple[str, str]:
+    """Split off a leading '# Title' line, returning (title, rest)."""
+    lines = markdown.lstrip("\n").splitlines()
+    if lines and lines[0].startswith("# "):
+        return lines[0][2:].strip(), "\n".join(lines[1:]).lstrip("\n")
+    return "", "\n".join(lines)
+
+
+def appendix_label(kind: str, stem: str) -> str:
+    return f"the {stem} {kind} (appended below)"
+
+
+def capitalise_starts(text: str) -> str:
+    """A rewrite that lands at the start of a sentence or line gets its capital back."""
+    return re.sub(
+        r"(^\s*(?:[-*]\s+)?(?:\*\*)?|[.!?]\s+(?:\*\*)?)(the )(?=[\w.-]+ (?:reference|checklist|rule) \()",
+        lambda m: m.group(1) + "The ",
+        text,
+        flags=re.M,
+    )
+
+
+def rewrite_paths(text: str, skill_dir: Path, folded: dict[str, str]) -> str:
+    """Reword local paths: folded files point at their appendix, the rest say they are absent."""
+
+    def ref(m: re.Match[str]) -> str:
+        path = m.group(0)
+        if path in folded:
+            return folded[path]
+        stem = Path(path).stem
+        if "/checklists/" in path:
+            return f"the {stem} checklist (Claude Code only)"
+        if "/rules/" in path:
+            return f"the {stem} rule (Claude Code only)"
+        return f"{path} (Claude Code only)"
+
+    # Backticked paths first, so the backticks go with them.
+    pattern = r"~/\.claude/[\w./-]+\.\w+|(?<![\w/])references/[\w.-]+\.md"
+    text = re.sub(r"`(" + pattern + r")`", lambda m: ref(re.match(pattern, m.group(1))), text)
+    return re.sub(pattern, ref, text)
+
+
+def build(name: str, entry: dict, skills_dir: Path, checklists_dir: Path) -> Skill:
+    source = REPO / entry["source"] if "source" in entry else skills_dir / name / "SKILL.md"
+    if not source.is_file():
+        raise FileNotFoundError(f"{name}: no SKILL.md at {source}")
+    fields, body = split_frontmatter(source.read_text(encoding="utf-8"))
+    skill_dir = source.parent
+    skill = Skill(
+        name=fields.get("name", name),
+        description=entry.get("description", fields.get("description", "")),
+        body=body,
+    )
+
+    folded: dict[str, str] = {}
+    if "source" not in entry:
+        for m in re.finditer(r"(?:~/\.claude/skills/" + re.escape(name) + r"/)?references/[\w.-]+\.md", body):
+            rel = m.group(0).split(f"skills/{name}/")[-1]
+            target = skill_dir / rel
+            if not target.is_file():
+                skill.problems.append(f"names {rel}, which does not exist")
+                continue
+            folded[m.group(0)] = appendix_label("reference", target.stem)
+            if all(title != target.stem for title, _ in skill.appendices):
+                skill.appendices.append((target.stem, target.read_text(encoding="utf-8")))
+
+    for checklist in entry.get("checklists", []):
+        target = checklists_dir / f"{checklist}.md"
+        if not target.is_file():
+            skill.problems.append(f"checklist {checklist} not found")
+            continue
+        label = appendix_label("checklist", checklist)
+        folded[f"~/.claude/checklists/{checklist}.md"] = label
+        folded[f"checklists/{checklist}.md"] = label
+        skill.appendices.append((f"{checklist} checklist", target.read_text(encoding="utf-8")))
+
+    # A bare "results-analysis.md" in prose means the folded checklist too.
+    for checklist in entry.get("checklists", []):
+        skill.body = re.sub(
+            r"(?<![\w/~.-])`?" + re.escape(checklist) + r"\.md`?",
+            appendix_label("checklist", checklist),
+            skill.body,
+        )
+    skill.body = capitalise_starts(rewrite_paths(skill.body, skill_dir, folded))
+    skill.appendices = [
+        (t, capitalise_starts(rewrite_paths(a, skill_dir, folded))) for t, a in skill.appendices
+    ]
+
+    if note := entry.get("note"):
+        title, rest = strip_title(skill.body)
+        head = f"# {title}\n\n" if title else ""
+        skill.body = f"{head}> **In Claude Duet:** {note}\n\n{rest}"
+
+    if not NAME_RE.match(skill.name):
+        skill.problems.append(f"name {skill.name!r} is not lowercase letters, digits and hyphens")
+    if not skill.description:
+        skill.problems.append("no description")
+    elif len(skill.description) > DESCRIPTION_MAX:
+        skill.problems.append(f"description is {len(skill.description)} chars, over {DESCRIPTION_MAX}")
+    return skill
+
+
+def render(skill: Skill, commit: str) -> str:
+    parts = [
+        "---",
+        f"name: {skill.name}",
+        f"description: {yaml_quote(skill.description)}",
+        "---",
+        "",
+        f"<!-- Built by duet-skills from yulonglin/dotfiles at {commit}. Edit the source there, not this copy. -->",
+        "",
+        skill.body.rstrip("\n"),
+    ]
+    for title, text in skill.appendices:
+        _, rest = strip_title(text)
+        parts += ["", "---", "", f"## Appendix: {title}", "", demote(rest, 1).rstrip("\n")]
+    return "\n".join(parts) + "\n"
+
+
+def head_commit() -> str:
+    try:
+        out = subprocess.run(
+            ["git", "-C", str(REPO), "rev-parse", "--short", "HEAD"],
+            capture_output=True, text=True, check=True,
+        )
+        return out.stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return "unknown commit"
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(prog="duet-skills", description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("names", nargs="*", help="skills to build (default: all configured)")
+    ap.add_argument("--out", type=Path, default=REPO / "out" / "duet-skills")
+    ap.add_argument("--config", type=Path, default=REPO / "config" / "duet-skills" / "skills.toml")
+    ap.add_argument("--skills-dir", type=Path, default=REPO / "claude" / "skills")
+    ap.add_argument("--checklists-dir", type=Path, default=REPO / "claude" / "checklists")
+    ap.add_argument("--list", action="store_true", help="list configured skills and exit")
+    ap.add_argument("--check", action="store_true", help="build in memory and report; write nothing")
+    args = ap.parse_args()
+
+    try:
+        config = tomllib.loads(args.config.read_text(encoding="utf-8")).get("skills", {})
+    except (OSError, tomllib.TOMLDecodeError) as e:
+        print(f"duet-skills: cannot read {args.config}: {e}", file=sys.stderr)
+        return 2
+    unknown = [n for n in args.names if n not in config]
+    if unknown:
+        print(f"duet-skills: not in {args.config.name}: {', '.join(unknown)}", file=sys.stderr)
+        return 2
+
+    if args.list:
+        for name, entry in config.items():
+            origin = entry.get("source", f"claude/skills/{name}/SKILL.md")
+            extra = f" + checklists: {', '.join(entry['checklists'])}" if entry.get("checklists") else ""
+            print(f"{paint(name, '1')}  {origin}{extra}")
+        return 0
+
+    commit = head_commit()
+    failed = False
+    for name in args.names or list(config):
+        try:
+            skill = build(name, config[name], args.skills_dir, args.checklists_dir)
+        except FileNotFoundError as e:
+            print(f"{paint('failed', '31')}  {e}")
+            failed = True
+            continue
+        text = render(skill, commit)
+        size = len(text.encode("utf-8"))
+        folded = f", {len(skill.appendices)} folded in" if skill.appendices else ""
+        if skill.problems:
+            failed = True
+            print(f"{paint('failed', '31')}  {paint(name, '1')}: {'; '.join(skill.problems)}")
+            continue
+        if not args.check:
+            dest = args.out / name / "SKILL.md"
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_text(text, encoding="utf-8")
+        state = paint("large", "33") if size > SIZE_WARN else paint("ok", "32")
+        print(f"{state}  {paint(name, '1')}  {size / 1000:.1f} KB{folded}")
+    if not args.check and not failed:
+        print(paint(f"written to {args.out}", "2"))
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
