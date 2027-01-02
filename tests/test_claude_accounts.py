@@ -336,7 +336,6 @@ def test_use_restores_and_keeps_the_stored_login_when_readback_fails(
         "oauthAccount": {"organizationUuid": PERSONAL},
     }
     ca.save_login(target)
-    monkeypatch.setattr(ca, "fresh_stored_token", lambda u: target)
     real_write = ca.write_live_blob
     first = {"done": False}
 
@@ -376,12 +375,11 @@ def test_use_decides_already_on_by_org_id_not_the_stale_profile(
         },
     }
     ca.save_login(target)
-    monkeypatch.setattr(ca, "fresh_stored_token", lambda u: target)
     assert ca.use_local("personal") == 0
     assert fake.blob["claudeAiOauth"]["organizationUuid"] == PERSONAL
     assert "mcpOAuth" in fake.blob
     parked = json.loads(ca.login_path(MATS).read_text())
-    assert parked["parked"] is True
+    assert parked["origin"] == "parked by use"
     assert (
         parked["oauthAccount"] is None
     )  # the stale personal profile is not filed under MATS
@@ -410,25 +408,20 @@ def test_use_stops_remote_control_before_reading_the_login_and_restarts_it(
     monkeypatch.setattr(ca, "stop_remote_control", lambda m: events.append("stop") or True)
     monkeypatch.setattr(ca, "start_remote_control", lambda m: events.append("start") or True)
 
-    monkeypatch.setattr(ca, "fresh_stored_token", lambda u: target)
     assert ca.use_local("personal") == 0
     stop = events.index("stop")
     assert "read" in events[stop:], "the login switched must be read after the stop"
     assert events[-1] == "start"
 
-    # Failure path: the refresh dies, the agent still comes back.
+    # Failure path: the stored login has expired, the agent still comes back.
     events.clear()
     fake.blob = live(MATS)
+    target["claudeAiOauth"]["refreshTokenExpiresAt"] = 1
     ca.save_login(target)
-
-    def boom(u):
-        raise RuntimeError("refresh failed")
-
-    monkeypatch.setattr(ca, "fresh_stored_token", boom)
-    try:
+    with pytest.raises(SystemExit):
         ca.use_local("personal")
-    except SystemExit:
-        pass
+    assert fake.blob == live(MATS)
+    assert ca.login_path(PERSONAL).exists()
     assert events[-1] == "start"
 
 
@@ -451,3 +444,255 @@ def test_loaded_agent_without_plist_blocks_the_switch(monkeypatch, tmp_path):
     with pytest.raises(SystemExit):
         REAL_STOP_RC("m")
     assert calls == [], "must not boot out an agent it cannot restart"
+
+
+def test_use_installs_a_login_whose_access_token_has_expired(monkeypatch, tmp_path):
+    # 2026-12-27: `use` renewed first, the endpoint answered 403 and a good login
+    # was unusable. Claude Code renews it on its next run, so `use` makes no request.
+    fake = FakeMac(live(MATS), {"organizationUuid": MATS})
+    install_fake(monkeypatch, tmp_path, fake)
+
+    def no_network(*a, **k):
+        raise AssertionError("use must not make a request")
+
+    monkeypatch.setattr(ca.urllib.request, "urlopen", no_network)
+    oauth = live(PERSONAL)["claudeAiOauth"] | {"expiresAt": 1}
+    ca.save_login(
+        {"org_uuid": PERSONAL, "label": "personal", "org_name": "p", "claudeAiOauth": oauth}
+    )
+    assert ca.use_local("personal") == 0
+    assert fake.blob["claudeAiOauth"] == oauth
+
+
+def test_state_file_is_the_one_claude_code_uses(monkeypatch, tmp_path):
+    monkeypatch.setattr(ca.Path, "home", lambda: tmp_path)
+    (tmp_path / ".claude").mkdir()
+    old, legacy = tmp_path / ".claude.json", tmp_path / ".claude/.config.json"
+    old.write_text('{"oauthAccount": {"organizationUuid": "stale"}}')
+    assert ca.claude_json_path() == old
+    legacy.write_text('{"oauthAccount": {"organizationUuid": "x"}, "numStartups": 3}')
+    ca.write_oauth_account({"organizationUuid": MATS})
+    assert json.loads(legacy.read_text()) == {
+        "oauthAccount": {"organizationUuid": MATS},
+        "numStartups": 3,
+    }
+    assert "stale" in old.read_text()
+
+
+def test_poll_never_renews_a_stored_login(monkeypatch, tmp_path):
+    install_fake(monkeypatch, tmp_path, FakeMac(live(MATS), None))
+    reads = []
+    monkeypatch.setattr(
+        ca, "fetch_usage", lambda token: reads.append(token) or {"limits": []}
+    )
+    stored = live(PERSONAL)["claudeAiOauth"] | {"accessToken": "stored", "expiresAt": 1}
+    rec = {"org_uuid": PERSONAL, "label": "personal", "claudeAiOauth": stored}
+    ca.save_login(rec)
+    assert ca.collect_local()["errors"] == []
+    assert reads == ["a"]  # only the live login was read
+    stored["refreshTokenExpiresAt"] = 1
+    ca.save_login(rec)
+    assert "has expired" in ca.collect_local()["errors"][0]
+
+
+def personal_login():
+    return {
+        "org_uuid": PERSONAL,
+        "label": "personal",
+        "claudeAiOauth": live(PERSONAL)["claudeAiOauth"],
+    }
+
+
+@pytest.mark.parametrize("stale", [{"refreshToken": "dead"}, None])
+def test_use_saves_the_live_login_over_any_stored_copy(monkeypatch, tmp_path, stale):
+    # The live login works; a stored copy may be dead whatever its expiry says.
+    fake = FakeMac(live(MATS), {"organizationUuid": MATS})
+    install_fake(monkeypatch, tmp_path, fake)
+    old = stale and live(MATS)["claudeAiOauth"] | stale
+    ca.save_login({"org_uuid": MATS, "label": "mats", "claudeAiOauth": old})
+    ca.save_login(personal_login())
+    assert ca.use_local("personal") == 0
+    kept = json.loads(ca.login_path(MATS).read_text())
+    assert kept["claudeAiOauth"]["refreshToken"] == "r"
+
+
+def test_use_saves_a_live_login_that_names_its_org_only_in_the_profile(monkeypatch, tmp_path):
+    blob = live(MATS)
+    del blob["claudeAiOauth"]["organizationUuid"]
+    install_fake(monkeypatch, tmp_path, FakeMac(blob, {"organizationUuid": MATS}))
+    ca.save_login(personal_login())
+    assert ca.use_local("personal") == 0
+    assert ca.login_path(MATS).exists()
+
+
+def test_nothing_is_switched_when_the_outgoing_login_cannot_be_saved(monkeypatch, tmp_path):
+    fake = FakeMac(live(MATS), {"organizationUuid": MATS})
+    install_fake(monkeypatch, tmp_path, fake)
+    ca.save_login(personal_login())
+
+    def full(rec):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(ca, "save_login", full)
+    with pytest.raises(SystemExit):
+        ca.use_local("personal")
+    assert fake.blob == live(MATS)
+    assert ca.login_path(PERSONAL).exists()
+
+
+def test_outgoing_login_survives_when_the_rollback_also_fails(monkeypatch, tmp_path):
+    install_fake(monkeypatch, tmp_path, FakeMac(live(MATS), {"organizationUuid": MATS}))
+    ca.save_login(personal_login())
+
+    def full(blob):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(ca, "write_live_blob", full)
+    with pytest.raises(SystemExit):
+        ca.use_local("personal")
+    assert ca.login_path(MATS).exists()
+    assert ca.login_path(PERSONAL).exists()
+
+
+def test_use_refuses_a_stored_record_without_credentials(monkeypatch, tmp_path):
+    fake = FakeMac(live(MATS), {"organizationUuid": MATS})
+    install_fake(monkeypatch, tmp_path, fake)
+    ca.save_login({"org_uuid": PERSONAL, "label": "personal"})
+    with pytest.raises(SystemExit):
+        ca.use_local("personal")
+    assert fake.blob == live(MATS)
+
+
+def test_poll_survives_a_stored_record_without_credentials(monkeypatch, tmp_path):
+    install_fake(monkeypatch, tmp_path, FakeMac(live(MATS), None))
+    monkeypatch.setattr(ca, "fetch_usage", lambda token: {"limits": []})
+    ca.save_login({"org_uuid": PERSONAL, "label": "personal"})
+    assert len(ca.collect_local()["readings"]) == 1
+
+
+def test_a_custom_label_survives_a_round_trip(monkeypatch, tmp_path, capsys):
+    fake = FakeMac(live(MATS), {"organizationUuid": MATS, "organizationName": "MATS Team"})
+    install_fake(monkeypatch, tmp_path, fake)
+    ca.save_login(personal_login() | {"label": "home", "oauthAccount": {"organizationUuid": PERSONAL}})
+    assert ca.use_local("home") == 0
+    assert ca.use_local("home") == 0  # repeating it is not an error
+    assert "already on home" in capsys.readouterr().out
+    fake.account = None  # a missing profile must not lose the name either
+    assert ca.use_local("mats") == 0
+    assert ca.use_local("home") == 0
+    assert fake.account == {"organizationUuid": PERSONAL}
+
+
+@pytest.mark.parametrize("raises", [False, True])
+def test_add_keeps_the_old_login_when_it_cannot_be_put_back(monkeypatch, tmp_path, raises):
+    fake = FakeMac(live(MATS), {"organizationUuid": MATS, "organizationName": "MATS Team"})
+    install_fake(monkeypatch, tmp_path, fake)
+    monkeypatch.setattr(ca, "IS_MAC", False)
+    monkeypatch.setattr(ca.shutil, "which", lambda _: "claude")
+
+    def login(*a, **k):  # Claude Code writes the new login over the live one
+        fake.blob = live(PERSONAL)
+        return subprocess.CompletedProcess(a, 0, "", "")
+
+    monkeypatch.setattr(ca.subprocess, "run", login)
+    monkeypatch.setattr(ca, "read_live_blob", lambda: fake.blob)
+
+    def fail(blob):
+        if raises:
+            raise OSError("disk full")
+        return False
+
+    monkeypatch.setattr(ca, "write_live_blob", fail)
+    monkeypatch.setattr(ca, "read_one", lambda *a: {"windows": []})
+    ca.cmd_add(ca.argparse.Namespace(email=None, label=None))
+    saved = {r["org_uuid"]: r for r in ca.stored_logins()}
+    assert saved[MATS]["claudeAiOauth"] == live(MATS)["claudeAiOauth"]
+    assert PERSONAL in saved
+
+
+def test_unreadable_live_login_blocks_the_switch(monkeypatch, tmp_path):
+    install_fake(monkeypatch, tmp_path, FakeMac(None, None))
+    ca.save_login(personal_login())
+    with pytest.raises(SystemExit):
+        ca.use_local("personal")
+    assert ca.login_path(PERSONAL).exists()
+
+
+def test_expired_live_login_does_not_replace_a_stored_one(monkeypatch, tmp_path):
+    blob = live(MATS)
+    blob["claudeAiOauth"] |= {"refreshTokenExpiresAt": 1}
+    install_fake(monkeypatch, tmp_path, FakeMac(blob, {"organizationUuid": MATS}))
+    fresh = live(MATS)["claudeAiOauth"] | {"refreshToken": "fresh"}
+    ca.save_login({"org_uuid": MATS, "label": "mats", "claudeAiOauth": fresh})
+    ca.save_login(personal_login())
+    assert ca.use_local("personal") == 0
+    kept = json.loads(ca.login_path(MATS).read_text())
+    assert kept["claudeAiOauth"]["refreshToken"] == "fresh"
+
+
+# --- reconnect ---------------------------------------------------------------
+
+
+def test_prompt_text():
+    assert ca.prompt_text("❯ old message\n────\n❯\xa0\n────\n  status") == ""
+    assert ca.prompt_text("❯\xa0ma\n────") == "ma"
+    assert ca.prompt_text("❯\xa0\n  second line\n────") == "\n  second line"
+    assert ca.prompt_text("❯\xa0\n  \n────") != ""  # blank lines are a draft
+    assert ca.prompt_text("❯ 1. Yes\n  2. No") is None
+    assert ca.prompt_text("loading") is None
+
+
+def fake_tmux(monkeypatch, panes):
+    """Replays panes (the last repeats) and records every key sent."""
+    keys, panes = [], list(panes)
+
+    def run(argv, **kw):
+        out = ""
+        if "send-keys" in argv:
+            keys.append(argv[argv.index("-t") + 2 :])
+        elif "capture-pane" in argv:
+            out = panes.pop(0) if len(panes) > 1 else panes[0]
+        return subprocess.CompletedProcess(argv, 0, out, "")
+
+    monkeypatch.setattr(ca.subprocess, "run", run)
+    monkeypatch.setattr(ca.time, "sleep", lambda s: None)
+    return keys
+
+
+def test_reconnect_never_types_over_unsent_text(monkeypatch):
+    # 2026-12-27: a real session held "ma"; typing would have sent "ma/remote-control".
+    keys = fake_tmux(monkeypatch, ["❯\xa0ma\n────"])
+    assert "unsent text" in ca.send_remote_control({"id": "x"})
+    assert keys == []
+
+
+def test_reconnect_removes_its_text_when_someone_else_is_typing(monkeypatch):
+    keys = fake_tmux(monkeypatch, ["❯\xa0\n────", "❯ hello/remote-control\n────"])
+    assert "someone is typing" in ca.send_remote_control({"id": "x"})
+    assert ["Enter"] not in keys
+    assert "BSpace" in keys[-1]
+
+
+def test_reconnect_reports_a_claude_code_too_old_for_the_command(monkeypatch):
+    fake_tmux(monkeypatch, ["❯\xa0\n────", "❯ /remote-control\n────", "Unknown command: /remote-control"])
+    monkeypatch.setattr(ca, "background_sessions", lambda: [{"id": "x"}])
+    assert ca.send_remote_control({"id": "x"}) == "needs a restart: claude respawn x"
+
+
+def test_reconnect_only_types_into_idle_or_busy_disconnected_sessions(monkeypatch, capsys):
+    monkeypatch.setattr(ca, "read_live_blob", lambda: live(PERSONAL))
+    monkeypatch.setattr(ca.shutil, "which", lambda n: "/usr/bin/tmux")
+    base = {"bridgeSessionId": None, "owner": MATS, "status": "idle"}
+    sessions = [
+        base | {"id": "gone"},
+        base | {"id": "asks", "status": "waiting"},
+        base | {"id": "fine", "bridgeSessionId": "s", "owner": PERSONAL},
+        base | {"id": "old", "bridgeSessionId": "s"},
+    ]
+    monkeypatch.setattr(ca, "background_sessions", lambda: sessions)
+    sent = []
+    monkeypatch.setattr(ca, "send_remote_control", lambda s: sent.append(s["id"]) or "connected")
+    assert ca.reconnect() == 1
+    assert sent == ["gone"]
+    out = capsys.readouterr().out
+    assert "waiting for an answer" in out and "old account" in out and "fine" not in out
